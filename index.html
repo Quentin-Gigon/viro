@@ -65,7 +65,7 @@
   #menu .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.16); }
   #menu #stop { background: #ffcf8f; border-color: #ffcf8f; color: #2a1b0a; font-weight: 600; text-shadow: none; padding: 8px 16px; }
   #menu #stop:hover { background: #ffdcae; }
-  #wx, #season, #pwait, #laptarget { display: flex; flex-wrap: wrap; gap: 4px; }
+  #wx, #season, #pwait, #laptarget, #snd { display: flex; flex-wrap: wrap; gap: 4px; }
   #menu #pacer { flex: 1; }
   #h-pacer b { color: #ffcf8f; }
   #menu #ghost { flex: 1; } #menu #ghost:disabled { opacity: .55; cursor: default; }
@@ -148,6 +148,10 @@
   <div class="lab">Lap target</div>
   <span id="laptarget" title="A lap time to ride against. Four times a lap, a line of text says how you are doing, then goes. Your best lap on each course is kept in this browser."><button data-l="off" class="on">Off</button><button data-l="easy">Easy</button><button data-l="steady">Steady</button><button data-l="strong">Strong</button><button data-l="best" disabled>My best</button></span>
   <div id="lapnote"></div>
+  <div class="lab">Sound</div>
+  <span id="snd" title="World sounds: birds, a stream, cowbells and a far church bell, each in its own place on the road. Music: a slow piece that plays on a loop. Also by voice: “music on”, “music off”."><button data-k="world">World sounds</button><button data-k="music">Music</button></span>
+  <div class="step" id="wvrow"><span>World</span><input id="wv" type="range" min="0" max="100" step="5" value="60" aria-label="World sounds volume"></div>
+  <div class="step" id="mvrow"><span>Music</span><input id="mv" type="range" min="0" max="100" step="5" value="50" aria-label="Music volume"></div>
   <div class="acts">
     <button id="skip" title="Jump 250 m up the road (→ key; ← goes back)">Skip 250 m ›</button>
     <button id="logbtn" title="Distance you have ridden, kept in this browser">Ride log</button>
@@ -175,6 +179,7 @@
     <dt>Hills</dt><dd>“easier”, “harder”</dd>
     <dt>Move</dt><dd>“skip”, “back”</dd>
     <dt>Ghost</dt><dd>“ghost”, “ghost off”</dd>
+    <dt>Music</dt><dd>“music on”, “music off”</dd>
     <dt>Finish</dt><dd>“stop”, “carry on”</dd>
     <dt>Screen</dt><dd>“hide”, “show”</dd>
   </dl>
@@ -193,6 +198,8 @@
   <p>Ride a course for five minutes or more and stop, and your fastest ride there is kept. Turn on <b>Ghost</b> in Settings to race it: a see-through rider sets off beside you and rides it again.</p>
   <h3>Lap target</h3>
   <p>Choose <b>Easy</b>, <b>Steady</b> or <b>Strong</b> under Lap target in Settings, or <b>My best</b> once you have finished a lap. At each quarter of the lap a line of text says how you are doing against that lap time, then fades. A lap you skip part of does not count.</p>
+  <h3>Sound</h3>
+  <p>Under Sound in Settings, <b>World sounds</b> adds birds, a stream, cowbells and a far church bell, each in its own place on the road. <b>Music</b> plays a slow piece on a loop. Each has its own volume.</p>
   <h3>Finishing</h3>
   <p><b>Stop ride</b> shows what you did. From there you can download the ride and upload it to Strava.</p>
   <button id="helpclose">Close</button>
@@ -1999,6 +2006,8 @@ setHills(HILLS * 100);
     [/\b(mist|misty|fog|foggy)\b/, NOW, () => setWeather('mist')],
     [/\b(overcast|cloud|clouds|cloudy|grey|gray)\b/, NOW, () => setWeather('overcast')],
     [/\b(golden|sun|sunny|sunshine|sunset|clear|evening)\b/, NOW, () => setWeather('golden')],
+    [/\bmusic off\b/, () => setSound('music', false), () => {}],
+    [/\bmusic\b/, () => setSound('music', true), () => {}],
     [/\bghost off\b/, () => setGhost(false), () => {}],
     [/\bghost\b/, () => bestGhost ? setGhost(true) : 'No ghost yet', () => {}],
     [/\b(stop|pause|finish)\b/, 'Stopped', () => stopRide()],
@@ -2122,13 +2131,13 @@ function stepXmas(dt) {
   x.grain += Math.min(32, st.v * 3.2) * dt * (st.v > 0.5);
   for (; x.grain >= 1; x.grain--) grain(t + Math.random() * 0.03, 0.02 + Math.random() * 0.04, 'bandpass', 650 + Math.random() * 900, 1.2, 0.08 + Math.random() * 0.1, x.crunch.g);
   x.crunch.g.gain.setTargetAtTime(Math.min(1, st.v / 9) * 1.1, t, 0.2);
-  if (t > x.nextSleigh) { sleighBy(); x.nextSleigh = t + 60 + Math.random() * 70; }
-  if (t > x.nextChurch) { churchBells(); x.nextChurch = t + 200 + Math.random() * 150; }
+  if (t > x.nextSleigh) { if (snd.world) sleighBy(); x.nextSleigh = t + 60 + Math.random() * 70; }
+  if (t > x.nextChurch) { if (snd.world) churchBells(); x.nextChurch = t + 200 + Math.random() * 150; }
   // the nearest chalet: how near, and which side
   let best = 1e9, cx = 0, cz = 0;
   for (const c of chalets) { const d = (c[0] - camera.position.x) ** 2 + (c[1] - camera.position.z) ** 2; if (d < best) { best = d; cx = c[0]; cz = c[1]; } }
   const dist = Math.sqrt(best), near = Math.max(0, 1 - dist / 110) ** 2;
-  x.house.g.gain.setTargetAtTime(near * 0.9, t, 0.3);
+  x.house.g.gain.setTargetAtTime(snd.world ? near * 0.9 * Math.min(1.5, snd.wv / 0.6) : 0, t, 0.3);
   if (near > 0) {
     const e = camera.matrixWorld.elements, dx = cx - camera.position.x, dz = cz - camera.position.z;
     x.house.p.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, (e[0] * dx + e[2] * dz) / (dist || 1))), t, 0.2);
@@ -2144,6 +2153,80 @@ function stepXmas(dt) {
     }
   } else x.box.on = false;                                  // out of earshot; the tune starts again at the next chalet
 }
+/* ---------- world sounds and music ----------
+   Made in ElevenLabs (tools/make-sounds.mjs), kept in assets/sound/, and loaded only once their layer is turned on.
+   World sounds belong to places, not to a clock: a stream by one bend, cowbells in one meadow, a church far down the
+   valley, sheep where the flocks are. Each is a short loop that gets louder as you ride up to it and sits on the side
+   it is on, so the same sounds come round each lap in the same places, however fast you ride. Birdsong lies under it all
+   and thins out in the rain. The Christmas ride keeps its own sounds, made in the browser; the switch covers those too.
+   Music is one slow piece per season. It never restarts with a jump: each time round, the last six seconds fade out
+   while the first six fade in over them, and the next time round is always queued before the present one ends. */
+const SND_KEY = 'golden-hour-ride-sound', MUSIC_X = 6;
+const snd = { world: true, music: false, wv: 0.6, mv: 0.5, bufs: {}, emit: null, mus: { next: 0, last: -1, live: [] }, spose: mkPose() };
+try { const k = JSON.parse(localStorage.getItem(SND_KEY)); if (k) for (const f of ['world', 'music', 'wv', 'mv']) if (typeof k[f] === typeof snd[f]) snd[f] = k[f]; } catch {}
+const sndBuf = name => snd.bufs[name] ||= fetch(`assets/sound/${name}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => audio.ac.decodeAudioData(b)).catch(() => null);
+// where each sound lives: [file, how far round the course (0 to 1), which side (+1 right, -1 left), metres off the road, how far it carries, how loud]
+const WORLD = XMAS ? { bed: null, at: [] }
+  : real ? { bed: ['skylark', 0.15], at: [['church', 0.04, -1, 320, 620, 0.5]] }
+  : { bed: ['birds', 2], at: [['stream', 0.18, 1, 12, 130, 0.5], ['cowbells', 0.45, -1, 70, 300, 0.75], ['pines', 0.62, 1, 14, 150, 0.8], ['church', 0.85, -1, 320, 620, 0.5]] };
+function startWorld() {
+  const ac = audio.ac, bus = ac.createGain(); bus.gain.value = 0; bus.connect(ac.destination);
+  const mk = (name, x, z, range, gain) => {
+    const g = ac.createGain(), pan = ac.createStereoPanner(); g.gain.value = 0; g.connect(pan).connect(bus);
+    sndBuf(name).then(buf => { if (!buf) return; const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(g); src.start(); });
+    return { name, x, z, range, gain, g, pan };
+  };
+  const list = WORLD.at.map(([name, f, side, off, range, gain]) => { const q = at(f * LEN, snd.spose); return mk(name, q.p.x + q.r.x * side * off, q.p.z + q.r.z * side * off, range, gain); });
+  if (real) for (const [x, z] of (st.built.spots || []).slice(st.built.fields || 0).sort((a, b) => b[2] - a[2]).slice(0, 3)) list.push(mk('sheep', x, z, 190, 0.8));   // the three biggest flocks
+  snd.emit = { bus, list, bed: WORLD.bed && mk(WORLD.bed[0], 0, 0, 0, WORLD.bed[1]) };
+}
+function startMusic() {
+  const ac = audio.ac, m = snd.mus; m.bus = ac.createGain(); m.bus.gain.value = 0;
+  m.lp = ac.createBiquadFilter(); m.lp.type = 'lowpass'; m.lp.frequency.value = 18000; m.bus.connect(m.lp).connect(ac.destination);
+  m.fadeIn = Float32Array.from({ length: 64 }, (_, i) => Math.sin(i / 63 * Math.PI / 2)); m.fadeOut = Float32Array.from(m.fadeIn).reverse();
+  sndBuf(XMAS ? 'music-christmas' : 'music-golden').then(b => { m.buf = b; });
+}
+function stepSound() {
+  const ac = audio.ac, t = ac.currentTime;
+  if (snd.world && !snd.emit) startWorld();
+  if (snd.emit) {
+    const e = snd.emit, m = camera.matrixWorld.elements, cx = camera.position.x, cz = camera.position.z;
+    e.bus.gain.setTargetAtTime(snd.world ? snd.wv : 0, t, 0.4);
+    for (const s of e.list) {
+      const dx = s.x - cx, dz = s.z - cz, d = Math.hypot(dx, dz), near = Math.max(0, 1 - d / s.range);
+      s.g.gain.setTargetAtTime(near * near * s.gain, t, 0.3);
+      if (near > 0) s.pan.pan.setTargetAtTime(Math.max(-0.85, Math.min(0.85, (m[0] * dx + m[2] * dz) / (d || 1))), t, 0.3);
+    }
+    if (e.bed) e.bed.g.gain.setTargetAtTime(e.bed.gain * (1 - 0.85 * wx.rain), t, 0.8);      // the birds go quiet in the rain
+  }
+  const mu = snd.mus;
+  if (snd.music && !mu.bus) startMusic();
+  if (mu.bus) {
+    mu.bus.gain.setTargetAtTime(snd.music ? snd.mv * 0.8 : 0, t, 0.5);
+    mu.lp.frequency.setTargetAtTime(18000 - 14500 * wx.rain, t, 1);                           // softer and duller in the rain
+    if (snd.music && mu.buf && t >= mu.last) {              // the present time round has begun: queue the one after it
+      const first = !mu.next || mu.next < t, when = first ? t + 0.1 : mu.next, dur = mu.buf.duration;
+      const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = mu.buf; src.connect(g).connect(mu.bus);
+      g.gain.setValueAtTime(0, when); g.gain.setValueCurveAtTime(mu.fadeIn, when, first ? 3 : MUSIC_X);
+      g.gain.setValueCurveAtTime(mu.fadeOut, when + dur - MUSIC_X, MUSIC_X);
+      src.start(when); src.stop(when + dur + 0.1); mu.live.push(src); if (mu.live.length > 3) mu.live.shift();
+      mu.last = when; mu.next = when + dur - MUSIC_X;
+    }
+    if (!snd.music && mu.next && t > mu.off) { for (const s of mu.live) try { s.stop(); } catch {} mu.live = []; mu.next = 0; mu.last = -1; }   // faded out: start afresh next time
+  }
+}
+const sndLabel = () => {
+  for (const b of $('snd').children) b.classList.toggle('on', snd[b.dataset.k]);
+  $('wvrow').hidden = !snd.world; $('mvrow').hidden = !snd.music; $('wv').value = Math.round(snd.wv * 100); $('mv').value = Math.round(snd.mv * 100);
+  try { localStorage.setItem(SND_KEY, JSON.stringify({ world: snd.world, music: snd.music, wv: snd.wv, mv: snd.mv })); } catch {}
+};
+const setSound = (k, on) => { snd[k] = on; if (k === 'music' && !on && audio) snd.mus.off = audio.ac.currentTime + 2.5; sndLabel(); return (k === 'music' ? 'Music ' : 'World sounds ') + (on ? 'on' : 'off'); };
+const setVol = (k, v) => { snd[k === 'music' ? 'mv' : 'wv'] = Math.max(0, Math.min(1, Math.round(v * 20) / 20)); sndLabel(); };
+for (const b of $('snd').children) b.addEventListener('click', () => setSound(b.dataset.k, !snd[b.dataset.k]));
+$('wv').addEventListener('input', e => setVol('world', e.target.value / 100)); $('mv').addEventListener('input', e => setVol('music', e.target.value / 100));
+sndLabel();
+st.snd = snd; st.setSound = setSound; st.setVol = setVol;   // for the phone remote, and for testing
+
 st.sleigh = () => audio && xmas ? sleighBy() : 'No sound yet'; st.church = () => audio && xmas ? churchBells() : 'No sound yet'; st.audio = () => ({ audio, xmas });
 addEventListener('pointerdown', startAudio); addEventListener('keydown', startAudio);
 
@@ -2472,6 +2555,7 @@ function tick() {
     audio.tyre.g.gain.setTargetAtTime(Math.min(0.35, st.v / 15 * 0.25) * (XMAS ? 0.4 : 1), t, 0.2);   // on snow the hiss is mostly crunch
     audio.rain.g.gain.setTargetAtTime(wx.rain * 0.1, t, 0.4);
     if (xmas) stepXmas(Math.min(dt, 0.1));
+    stepSound();
   }
 
   huT -= dt;
