@@ -65,11 +65,21 @@
   #menu .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.16); }
   #menu #stop { background: #ffcf8f; border-color: #ffcf8f; color: #2a1b0a; font-weight: 600; text-shadow: none; padding: 8px 16px; }
   #menu #stop:hover { background: #ffdcae; }
-  #wx, #season, #pwait { display: flex; flex-wrap: wrap; gap: 4px; }
+  #wx, #season, #pwait, #laptarget { display: flex; flex-wrap: wrap; gap: 4px; }
   #menu #pacer { flex: 1; }
   #h-pacer b { color: #ffcf8f; }
   #menu #ghost { flex: 1; } #menu #ghost:disabled { opacity: .55; cursor: default; }
   #h-ghost b { color: #cfe4ff; }
+  #lapnote { font-size: 11px; opacity: .75; margin-top: -4px; font-variant-numeric: tabular-nums; }
+  #lapbar { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: rgba(255,255,255,.2); pointer-events: none; }
+  #lapbar i { position: absolute; inset: 0; background: rgba(255,255,255,.75); transform-origin: 0 50%; transform: scaleX(0); }
+  #lapbar u { position: absolute; top: 0; width: 2px; height: 7px; background: #ffcf8f; }
+  #lapsay { position: fixed; left: 0; right: 0; top: 17%; text-align: center; pointer-events: none; opacity: 0; transition: opacity 1.2s; text-shadow: 0 1px 12px rgba(0,0,0,.6); }
+  #lapsay.on { opacity: 1; }
+  #lapsay small { display: block; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; opacity: .8; margin-bottom: 6px; }
+  #lapsay b { font-size: clamp(20px, 2.6vw, 30px); font-weight: 300; font-variant-numeric: tabular-nums; }
+  #lapsay.gold b { color: #ffcf8f; }
+  #done #d-laps { margin: -6px 0 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.18); font-size: 14px; font-variant-numeric: tabular-nums; }
   #done #d-ghost { margin: -6px 0 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.18); color: #cfe4ff; font-size: 14px; }
   #done #d-pacer { margin: -6px 0 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.18); color: #ffcf8f; font-size: 14px; }
   #done { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); width: min(360px, calc(100vw - 36px)); box-sizing: border-box; padding: 22px 24px;
@@ -94,7 +104,7 @@
   #log td:last-child { text-align: right; }
   #log .muted { opacity: .65; }
   #log button { margin-top: 12px; font: inherit; font-size: 11px; color: #fff; background: none; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
-  body.clean #hud, body.clean #ctl, body.clean #place, body.clean #menu, body.clean #devices, body.clean #toast, body.clean #help, body.clean #log, body.clean #credit { display: none; }
+  body.clean #hud, body.clean #ctl, body.clean #place, body.clean #menu, body.clean #devices, body.clean #toast, body.clean #help, body.clean #log, body.clean #credit, body.clean #lapbar, body.clean #lapsay { display: none; }
   body.clean { cursor: none; }
   #credit { position: fixed; right: 14px; bottom: 10px; font-size: 10px; letter-spacing: .04em; opacity: .7; text-shadow: 0 1px 6px rgba(0,0,0,.7); max-width: 46vw; text-align: right; }
 </style>
@@ -135,6 +145,9 @@
   <div class="step" title="A computer rider who holds this many watts on your road, obeying the same hills you do. The number at the bottom is the gap: minus when they are ahead of you, plus when you are ahead."><button id="pless" aria-label="Pacer easier">−</button><button id="pacer">Pacer: off</button><button id="pmore" aria-label="Pacer harder">+</button></div>
   <span id="pwait" title="Waits for you: the pacer eases off when you fall more than 20 seconds behind. Strict: they ride away."><button data-wait="1" class="on">Waits for you</button><button data-wait="0">Strict</button></span>
   <div class="step"><button id="ghost" disabled>Ghost: none yet</button></div>
+  <div class="lab">Lap target</div>
+  <span id="laptarget" title="A lap time to ride against. Four times a lap, a line of text says how you are doing, then goes. Your best lap on each course is kept in this browser."><button data-l="off" class="on">Off</button><button data-l="easy">Easy</button><button data-l="steady">Steady</button><button data-l="strong">Strong</button><button data-l="best" disabled>My best</button></span>
+  <div id="lapnote"></div>
   <div class="acts">
     <button id="skip" title="Jump 250 m up the road (→ key; ← goes back)">Skip 250 m ›</button>
     <button id="logbtn" title="Distance you have ridden, kept in this browser">Ride log</button>
@@ -149,6 +162,8 @@
   <div class="dev"><div class="t"><b>Voice</b><span id="ds-voice">Off</span></div><button id="voice" title="Say: rain, mist, overcast, sunny, skip, back, stop, carry on, hide or show. For a smart trainer: gear up, gear down, a gear number such as “four” or “gear four”, easier, harder, flat, full">Turn on</button></div>
 </div>
 <div id="toast"></div>
+<div id="lapbar" hidden><i id="lapfill"></i><u style="left:25%"></u><u style="left:50%"></u><u style="left:75%"></u></div>
+<div id="lapsay" aria-live="polite"><small id="lapsay-a"></small><b id="lapsay-b"></b></div>
 <div id="help" hidden role="dialog" aria-label="Help">
   <h3>Riding</h3>
   <p>Click <b>Connect bike</b> at the top right, connect your trainer and pedal. It needs Chrome or Edge. With no trainer, set your power with the slider in the menu.</p>
@@ -176,6 +191,8 @@
   <p>Both need a smart trainer. A gear changes how hard the pedals feel. Hills sets how much of each slope you feel: 50 % makes a 10 % climb pedal like 5 %.</p>
   <h3>Ghost</h3>
   <p>Ride a course for five minutes or more and stop, and your fastest ride there is kept. Turn on <b>Ghost</b> in Settings to race it: a see-through rider sets off beside you and rides it again.</p>
+  <h3>Lap target</h3>
+  <p>Choose <b>Easy</b>, <b>Steady</b> or <b>Strong</b> under Lap target in Settings, or <b>My best</b> once you have finished a lap. At each quarter of the lap a line of text says how you are doing against that lap time, then fades. A lap you skip part of does not count.</p>
   <h3>Finishing</h3>
   <p><b>Stop ride</b> shows what you did. From there you can download the ride and upload it to Strava.</p>
   <button id="helpclose">Close</button>
@@ -188,6 +205,7 @@
   </div>
   <div id="d-pacer" hidden></div>
   <div id="d-ghost" hidden></div>
+  <div id="d-laps" hidden></div>
   <div class="acts"><button id="resume">Keep riding</button><button id="again">New ride</button></div>
   <div class="acts" style="margin-top:8px"><button id="tcx" title="Saves a .tcx file of this ride. Upload it at strava.com/upload/select, or to Garmin Connect, TrainingPeaks and others.">Download for Strava</button></div>
 </div>
@@ -1453,7 +1471,7 @@ const st = { s: START, v: 6, power: 220, target: 220, dist: 0, trainer: false, s
 window.ride = st; st.haze = hazeCol; st.built = st0;
 st.goNear = (x, z) => { let b = 0, bd = 1e12; for (let i = 0; i < N; i++) { const d = (P[i].x - x) ** 2 + (P[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } st.s = Math.max(0, b * LEN / N - 60); return Math.round(Math.sqrt(bd)); };   // for checking: ride to the road nearest a point
 st.weather = (n, i) => setWeather(n, i);
-const skip = m => { st.s = (((st.s + m) % LEN) + LEN) % LEN; };
+const skip = m => { st.s = (((st.s + m) % LEN) + LEN) % LEN; if (st.lapVoid) st.lapVoid(); };   // a lap with a skip in it does not count
 const setTarget = w => { st.target = Math.min(900, Math.max(0, w)); $('pwr').value = st.target; };
 addEventListener('keydown', e => {
   if (e.key === 'ArrowUp') setTarget(st.target + 10);
@@ -1485,6 +1503,7 @@ const stopRide = () => {
   const spooked = st.ghostResult ? st.ghostResult() : '', best = st.keepGhost ? st.keepGhost() : false;
   const gtext = [spooked, best ? 'Your fastest ride here: it is your ghost now' : ''].filter(Boolean).join('. ');
   $('d-ghost').hidden = !gtext; $('d-ghost').textContent = gtext;
+  const ltext = st.lapResult ? st.lapResult() : ''; $('d-laps').hidden = !ltext; $('d-laps').textContent = ltext;
   $('done').hidden = false; $('resume').focus();
   if (st.saveRide) st.saveRide();
 };
@@ -1542,7 +1561,7 @@ $('tcx').addEventListener('click', () => {
 const resumeRide = () => { st.stopped = false; $('done').hidden = true; if (st.v < 3) st.v = 3; };
 $('stop').addEventListener('click', stopRide);
 $('resume').addEventListener('click', resumeRide);
-$('again').addEventListener('click', () => { if (st.newRide) st.newRide(); st.dist = st.time = st.work = st.climb = 0; st.track = []; st.sampled = -1; if (st.pacerReset) st.pacerReset(); if (st.ghostReset) st.ghostReset(); resumeRide(); });
+$('again').addEventListener('click', () => { if (st.newRide) st.newRide(); st.dist = st.time = st.work = st.climb = 0; st.track = []; st.sampled = -1; if (st.pacerReset) st.pacerReset(); if (st.ghostReset) st.ghostReset(); if (st.lapReset) st.lapReset(); resumeRide(); });
 // the menu: one button, the M key, and a click on the scenery closes it. The ride log shares its corner, so only one is open.
 let toastT = 0;
 const toast = t => { $('toast').textContent = t; $('toast').style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').style.opacity = 0; }, 1600); };
@@ -2286,6 +2305,97 @@ function stepGhost(dt) {
 }
 let lean = 0, phase = 0, grade = 0, huT = 0, first = true;
 // scenery mode's weather, in order, and how many seconds each one stays
+/* ---------- laps and the lap target ----------
+   The lap runs from where the ride begins, once round the course. Every lap is timed, and the best on each course is
+   kept in this browser with its time at every 25 m. A lap target is a lap time to ride against: Easy, Steady and Strong
+   are riders at a fixed power, whose lap the game works out by riding the course itself with the same sums it uses for
+   you; My best is your own best lap. It is deliberately quiet: one line of text at each quarter, gold when you are ahead,
+   plain when you are behind, never red, and past a minute behind it stops counting. A lap with a skip in it does not count. */
+const LAP_KEY = 'golden-hour-ride-lap-' + COURSE, LAP_SET = 'golden-hour-ride-laptarget', LSTEP = 25, LN = Math.ceil(LEN / LSTEP);
+const LEVELS = { easy: ['Easy', 130], steady: ['Steady', 170], strong: ['Strong', 240] };   // on the Alps lap: about 11:00, 8:40 and 7:00
+const lap = { live: true, n: 1, t: 0, p: 0, splits: [0], done: [], target: 'off', said: 0, sayT: 0, tables: {} }, lpose = mkPose();
+let bestLap = (() => { try { const b = JSON.parse(localStorage.getItem(LAP_KEY)); return b && Array.isArray(b.s) && b.s.length === LN + 1 ? b : null; } catch { return null; } })();
+let slopes = null;
+// the time at every 25 m of a lap ridden at steady watts: two laps, keeping the second, so it starts at speed
+const levelTable = watts => {
+  if (!slopes) { slopes = new Float32Array(LN + 1); for (let i = 0; i <= LN; i++) slopes[i] = at((START + i * LSTEP) % LEN, lpose).t.y; }
+  const T = new Array(LN + 1); let v = 6;
+  for (let pass = 0; pass < 2; pass++) {
+    let p = 0, t = 0, next = 0;
+    while (p < LEN) {
+      while (next < LN && p >= next * LSTEP) T[next++] = t;
+      const y = slopes[Math.min(LN, Math.round(p / LSTEP))], slope = y > 0 ? y : y * 0.5, brake = v > 15 ? MASS * 0.5 * (v - 15) : 0;
+      v = Math.max(0.5, v + (watts / Math.max(v, 2) - MASS * 9.81 * (slope + 0.004) - 0.5 * 1.2 * 0.32 * v * v - brake) / MASS * 0.1);
+      p += v * 0.1; t += 0.1;
+    }
+    T[LN] = t;
+  }
+  return T;
+};
+const targetTable = () => lap.target === 'best' ? (bestLap && bestLap.s) : LEVELS[lap.target] ? (lap.tables[lap.target] ||= levelTable(LEVELS[lap.target][1])) : null;
+const targetName = () => lap.target === 'best' ? 'your best' : LEVELS[lap.target][0];
+const timeAt = (T, p) => { const i = Math.min(LN - 1, Math.floor(p / LSTEP)), len = i === LN - 1 ? LEN - i * LSTEP : LSTEP; return T[i] + (T[i + 1] - T[i]) * Math.min(1, (p - i * LSTEP) / len); };
+const secs = x => Math.max(1, Math.round(x)) + ' s';
+const lapSay = (a, b, gold, hold = 6) => { $('lapsay-a').textContent = a; $('lapsay-b').textContent = b; $('lapsay').className = 'on' + (gold ? ' gold' : ''); lap.sayT = hold; };
+const lapNote = () => {
+  const T = LEVELS[lap.target] && targetTable();
+  $('lapnote').textContent = [T ? `${LEVELS[lap.target][0]} · a ${clockTime(T[LN])} lap` : '', bestLap ? `Your best · ${clockTime(bestLap.t)}` : ''].filter(Boolean).join(' · ') || 'Now and then, a line of text says how your lap is going.';
+  for (const b of $('laptarget').children) { b.classList.toggle('on', b.dataset.l === lap.target); if (b.dataset.l === 'best') b.disabled = !bestLap; }
+};
+const setLapTarget = k => {
+  if (k !== 'off' && k !== 'best' && !LEVELS[k]) return;
+  if (k === 'best' && !bestLap) return;
+  lap.target = k; try { localStorage.setItem(LAP_SET, k); } catch {}
+  lapNote(); return k === 'off' ? 'Lap target off' : 'Lap target: ' + (k === 'best' ? 'my best' : LEVELS[k][0]);
+};
+for (const b of $('laptarget').children) b.addEventListener('click', () => setLapTarget(b.dataset.l));
+try { const k = localStorage.getItem(LAP_SET); if (k && (k !== 'best' || bestLap)) lap.target = LEVELS[k] || k === 'best' ? k : 'off'; } catch {}
+lapNote();
+const startLap = () => { lap.live = true; lap.t = 0; lap.splits = [0]; lap.said = 0; };
+const finishLap = () => {
+  const t = lap.t, T = targetTable(), prev = bestLap;
+  while (lap.splits.length < LN) lap.splits.push(t);
+  lap.splits[LN] = t; lap.done.push(t);
+  // the end of a lap is good news or no news
+  const good = !prev ? 'Your first lap here' : t < prev.t ? `Your best here, by ${secs(prev.t - t)}` : T && lap.target !== 'best' && t < T[LN] ? `${secs(T[LN] - t)} inside ${targetName()}` : '';
+  if (!prev || t < prev.t) { bestLap = { t: +t.toFixed(1), s: lap.splits.map(x => +x.toFixed(1)) }; try { localStorage.setItem(LAP_KEY, JSON.stringify(bestLap)); } catch {} lapNote(); }
+  if (lap.target !== 'off') good ? lapSay(`Lap ${lap.n} · ${clockTime(t)}`, good, true, 8) : lapSay(`Lap ${lap.n}`, clockTime(t), false, 8);
+  lap.n++; startLap();
+};
+function stepLap(dt) {
+  if (SCENERY !== null) return;
+  const p = (((st.s - START) % LEN) + LEN) % LEN;
+  if (lap.sayT > 0 && (lap.sayT -= dt) <= 0) $('lapsay').classList.remove('on');
+  if (lap.p === null) lap.p = p;                           // just skipped: pick the road up from here, no lap running
+  else if (!st.stopped) {
+    const crossed = p < lap.p - LEN / 2;                   // round past the line
+    if (lap.live) {
+      lap.t += dt;
+      if (crossed) finishLap();
+      else {
+        const i = Math.floor(p / LSTEP); while (lap.splits.length <= i && lap.splits.length < LN) lap.splits.push(lap.t);
+        const q = Math.floor(p / LEN * 4), T = q > lap.said && q < 4 && targetTable();
+        if (q > lap.said) lap.said = q;
+        if (T) {
+          const gap = timeAt(T, p) - lap.t, where = ['', 'A quarter round', 'Halfway', 'Three quarters'][q];
+          if (gap >= 1.5) lapSay(where, `${secs(gap)} ahead of ${targetName()}`, true);
+          else if (gap > -1.5) lapSay(where, `Level with ${targetName()}`, true);
+          else if (gap > -60) lapSay(where, `${secs(-gap)} to find`, false);
+          else lapSay(where, `${clockTime(lap.t)} so far`, false);     // too far back to be worth counting
+        }
+      }
+    } else if (crossed) startLap();
+    lap.p = p;
+  }
+  const show = lap.target !== 'off' && lap.live;
+  if ($('lapbar').hidden === show) $('lapbar').hidden = !show;
+  if (show) $('lapfill').style.transform = `scaleX(${(p / LEN).toFixed(4)})`;
+}
+st.lapVoid = () => { lap.live = false; lap.p = null; };
+st.lapReset = () => { lap.done = []; lap.n = 1; };          // New ride: the count starts again; the lap in progress carries on
+st.lapResult = () => lap.done.length ? `Lap${lap.done.length > 1 ? 's' : ''}: ${lap.done.slice(-8).map(clockTime).join(' · ')}${bestLap ? `. Your best here: ${clockTime(bestLap.t)}` : ''}` : '';
+st.lap = lap; st.setLapTarget = setLapTarget; st.levelTable = levelTable;                // for testing
+
 const SCENE_PLAN = XMAS ? [['snow', 280], ['mist', 100], ['snow', 180], ['golden', 95]] : [['golden', 200], ['mist', 110], ['rain', 130], ['overcast', 70], ['golden', 90]];
 let scene_t = 0, scene_i = 0;
 // the first time someone opens the ride in this browser, Devices opens by itself as the "get ready" step
@@ -2336,6 +2446,7 @@ function tick() {
 
   stepPacer(dt);
   stepGhost(dt);
+  stepLap(dt);
   stepWeather(dt);
   rainU.uVel.value.copy(pose.t).multiplyScalar(st.v);
 
