@@ -38,8 +38,27 @@
   const show = t => { if (ride().toast) ride().toast(t); };   // each tap is confirmed with the ride's own toast
   const state = () => ({ gear: +(($('gval') || {}).textContent || '').replace(/\D/g, '') || null, trainer: !!(ride().bike && ride().bike.point),
     weather: (document.querySelector('#wx .on') || {}).textContent || '', weathers: [...document.querySelectorAll('#wx button')].map(b => [b.dataset.w, b.textContent]),
-    pacer: ride().pacer.on ? ride().pacer.watts : 0, watts: ride().pacer.watts, wait: !!ride().pacer.wait, stopped: !!ride().stopped });
-  let sentState = '';
+    pacer: ride().pacer.on ? ride().pacer.watts : 0, watts: ride().pacer.watts, wait: !!ride().pacer.wait, stopped: !!ride().stopped,
+    snd: ride().snd ? { world: ride().snd.world, music: ride().snd.music, wv: Math.round(ride().snd.wv * 100), mv: Math.round(ride().snd.mv * 100) } : null,
+    // once stopped, what the ride came to, for the phone's summary
+    sum: ride().stopped ? { place: ride().place || '', km: +(ride().dist / 1000).toFixed(2), secs: Math.round(ride().time), watts: ride().time > 1 ? Math.round(ride().work / ride().time) : 0, up: Math.round(ride().climb),
+      laps: ride().laps ? ride().laps() : null, file: fileAt } : null });
+  let sentState = '', fileAt = 0;                           // fileAt: when the ride file last reached the relay (0 = not sent, -1 = failed)
+  // The ride file goes to the relay gzipped and in parts, for the phone to fetch. Nothing is sent until the phone asks.
+  const sendFile = async () => {
+    const f = ride().rideFile && ride().rideFile(); if (!f) { fileAt = -1; return; }
+    try {
+      const zipped = new Uint8Array(await new Response(new Blob([f.text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+      let b64 = ''; for (let i = 0; i < zipped.length; i += 0x8000) b64 += String.fromCharCode.apply(null, zipped.subarray(i, i + 0x8000)); b64 = btoa(b64);
+      const SIZE = 180000, of = Math.ceil(b64.length / SIZE); if (of > 12) throw new Error('too long');
+      for (let part = 0; part < of; part++) {
+        const r = await fetch('/api/remote/file', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, part, of, name: f.name, data: b64.slice(part * SIZE, (part + 1) * SIZE) }) });
+        if (!(await r.json()).ok) throw new Error('refused');
+      }
+      fileAt = Date.now();
+    } catch (err) { fileAt = -1; }
+    report();
+  };
   const report = () => { const st = JSON.stringify(state()); if (st === sentState) return; sentState = st;
     fetch('/api/remote/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, state: JSON.parse(st) }) }).catch(() => { sentState = ''; }); };
   let started = false, after = Date.now() - 1000, skew = 0, taps = 0, sum = 0;
@@ -52,7 +71,14 @@
     'pacer+': () => { $('pmore').click(); return 'Pacer ' + ride().pacer.watts + ' W'; }, 'pacer-': () => { $('pless').click(); return 'Pacer ' + ride().pacer.watts + ' W'; },
     'pacer:on': () => { if (!ride().pacer.on) ride().setPacer(true); return 'Pacer on · ' + ride().pacer.watts + ' W'; }, 'pacer:off': () => { ride().setPacer(false); return 'Pacer off'; },
     'pacer:wait': () => { document.querySelector('#pwait [data-wait="1"]').click(); return 'Pacer waits for you'; }, 'pacer:strict': () => { document.querySelector('#pwait [data-wait="0"]').click(); return 'Pacer is strict'; },
+    resume: () => { if (ride().stopped) ride().say('carry on'); return 'Riding'; },
+    newride: () => { if (ride().stopped && $('again')) $('again').click(); fileAt = 0; return 'New ride'; },
+    file: () => { fileAt = 0; sendFile(); return 'Sending the ride file to your phone'; },
     hello: () => { setTimeout(closeCode, 0); return 'Phone connected'; } };
+  // sound:world:on, sound:music:off, vol:music+, vol:world-
+  const sound = a => { const m = /^(sound|vol):(world|music)(:on|:off|[+-])$/.exec(a); if (!m || !ride().setSound) return null;
+    if (m[1] === 'sound') return ride().setSound(m[2], m[3] === ':on');
+    const k = m[2] === 'music' ? 'mv' : 'wv'; ride().setVol(m[2], ride().snd[k] + (m[3] === '+' ? 0.1 : -0.1)); return (m[2] === 'music' ? 'Music ' : 'World sounds ') + Math.round(ride().snd[k] * 100) + ' %'; };
   const poll = async () => {
     inflight++;
     try {
@@ -62,7 +88,7 @@
         if (t.at <= after) continue;                        // already acted on by the overlapping ask
         after = t.at;
         const named = /^weather:/.test(t.action) && document.querySelector('#wx [data-w="' + t.action.slice(8) + '"]');   // a weather picked by name
-        const did = named ? (named.click(), 'Weather: ' + named.textContent) : act[t.action] ? act[t.action]() : null, took = Math.max(0, Date.now() + skew - t.at);
+        const did = named ? (named.click(), 'Weather: ' + named.textContent) : act[t.action] ? act[t.action]() : sound(t.action), took = Math.max(0, Date.now() + skew - t.at);
         if (t.action !== 'hello') { taps++; sum += took; }
         if (did) show(did);
         seen = Date.now(); phoneState();

@@ -1557,12 +1557,14 @@ ${body}
 </TrainingCenterDatabase>`;
 };
 st.rideFile = rideFile;                                    // for testing
+const rideFileName = () => { const d = new Date(st.track[0][0]), two = n => String(n).padStart(2, '0'); return `golden-hour-ride-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.tcx`; };
+st.rideFile = () => st.track.length < 2 ? null : { name: rideFileName(), text: rideFile() };   // for the phone remote, which can fetch the file
+st.place = real ? 'Leckhampton Hill' : XMAS ? 'Alps at Christmas' : 'Alps';
 $('tcx').addEventListener('click', () => {
   if (st.track.length < 2) return;
-  const d = new Date(st.track[0][0]), two = n => String(n).padStart(2, '0');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([rideFile()], { type: 'application/vnd.garmin.tcx+xml' }));
-  a.download = `golden-hour-ride-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.tcx`;
+  a.download = rideFileName();
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
 const resumeRide = () => { st.stopped = false; $('done').hidden = true; if (st.v < 3) st.v = 3; };
@@ -2477,6 +2479,7 @@ function stepLap(dt) {
 st.lapVoid = () => { lap.live = false; lap.p = null; };
 st.lapReset = () => { lap.done = []; lap.n = 1; };          // New ride: the count starts again; the lap in progress carries on
 st.lapResult = () => lap.done.length ? `Lap${lap.done.length > 1 ? 's' : ''}: ${lap.done.slice(-8).map(clockTime).join(' · ')}${bestLap ? `. Your best here: ${clockTime(bestLap.t)}` : ''}` : '';
+st.laps = () => ({ done: lap.done.slice(-8).map(t => Math.round(t)), best: bestLap ? Math.round(bestLap.t) : 0 });   // for the phone's summary
 st.lap = lap; st.setLapTarget = setLapTarget; st.levelTable = levelTable;                // for testing
 
 const SCENE_PLAN = XMAS ? [['snow', 280], ['mist', 100], ['snow', 180], ['golden', 95]] : [['golden', 200], ['mist', 110], ['rain', 130], ['overcast', 70], ['golden', 90]];

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Gear shifter</title>
+<title>Golden Hour Ride remote</title>
 <style>
   :root { color-scheme: dark; }
   html, body { height: 100%; margin: 0; background: #14110d; color: #fff; font: 16px/1.3 -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
@@ -11,7 +11,7 @@
     padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   #now { text-align: center; } #now b { display: block; font-size: 54px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
   #now span { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; opacity: .65; }
-  .small button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; } .small small { font-size: 11px; opacity: .7; } .small small:empty { display: none; }
+  .small button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; } .small small, #sheet small { font-size: 11px; opacity: .7; } .small small:empty { display: none; }
   .small button.live { border-color: #ffcf8f; }
   body { -webkit-touch-callout: none; }
   #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; }
@@ -25,7 +25,19 @@
   #sheet .done { background: none; opacity: .8; }
   #status { font-size: 13px; letter-spacing: .06em; opacity: .75; text-align: center; min-height: 18px; }
   .gears { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .small { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .small { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .small button { font-size: 14px; padding: 16px 2px; border-radius: 18px; }
+  #sum { position: fixed; inset: 0; background: #14110d; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
+    padding: max(18px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  #sum[hidden] { display: none; }
+  #sum .top { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; opacity: .65; text-align: center; }
+  #sum h1 { margin: 2px 0 6px; font-size: 22px; font-weight: 600; text-align: center; }
+  #sum .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #sum .cell, #sum .laps { background: #1d1913; border-radius: 16px; padding: 12px 14px; }
+  #sum .cell b { display: block; font-size: 30px; font-weight: 300; font-variant-numeric: tabular-nums; } #sum .cell span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; opacity: .65; }
+  #sum .laps { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; font-variant-numeric: tabular-nums; font-size: 15px; } #sum .laps .best { color: #ffcf8f; }
+  #sum .gold { background: #ffcf8f; color: #2a1b0a; border-color: #ffcf8f; font-weight: 600; } #sum .line { background: none; }
+  #sum .fine { font-size: 13px; opacity: .7; text-align: center; min-height: 18px; }
+  #sum .sp { flex: 1; }
   button { font: inherit; color: #fff; background: #2a241c; border: 1px solid rgba(255,255,255,.3); border-radius: 22px; padding: 18px 8px; }
   button:active, button.hit { background: #ffcf8f; color: #2a1b0a; border-color: #ffcf8f; }
   .gears button { font-size: 64px; font-weight: 300; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
@@ -44,9 +56,24 @@
   <div class="small">
     <button data-a="weather">Weather<small id="s-weather"></small></button>
     <button data-a="pacer" id="b-pacer">Pacer<small id="s-pacer">off</small></button>
+    <button data-a="sound" id="b-sound">Sound<small id="s-sound"></small></button>
     <button data-a="stop" id="stop"><span id="s-stop">Stop</span></button>
   </div>
 </main>
+<div id="sum" hidden>
+  <div class="top">Ride stopped</div>
+  <h1 id="su-place"></h1>
+  <div class="grid">
+    <div class="cell"><b id="su-km">0</b><span>km</span></div><div class="cell"><b id="su-time">0:00</b><span>riding time</span></div>
+    <div class="cell"><b id="su-pw">0</b><span>average watts</span></div><div class="cell"><b id="su-up">0</b><span>metres climbed</span></div>
+  </div>
+  <div class="laps" id="su-laps" hidden></div>
+  <div class="sp"></div>
+  <div class="fine" id="su-note"></div>
+  <button class="gold" id="su-file">Get the ride file on this phone</button>
+  <button class="line" id="su-resume">Keep riding</button>
+  <button class="line" id="su-new">New ride</button>
+</div>
 <div id="sheet" hidden><div class="in"><h2 id="sh-title"></h2><div id="sh-body"></div><button class="done" id="sh-done">Done</button></div></div>
 <script>
   // The phone side of the remote. The pairing code comes from the QR code, after the # in the address.
@@ -74,6 +101,12 @@
     if (kind === 'weather') {
       $('sh-title').textContent = 'Weather';
       body.innerHTML = '<div class="opts">' + (s.weathers || []).map(([w, t]) => `<button data-a="weather:${w}" class="${t === s.weather ? 'sel' : ''}">${t}</button>`).join('') + '</div>';
+    } else if (kind === 'sound') {
+      const n = s.snd || {};
+      $('sh-title').textContent = 'Sound';
+      body.innerHTML = `<div class="opts"><button data-a="sound:world:${n.world ? 'off' : 'on'}" class="${n.world ? 'sel' : ''}">World sounds<br><small>${n.world ? 'on · ' + n.wv + ' %' : 'off'}</small></button>`
+        + `<button data-a="sound:music:${n.music ? 'off' : 'on'}" class="${n.music ? 'sel' : ''}">Music<br><small>${n.music ? 'on · ' + n.mv + ' %' : 'off'}</small></button>`
+        + `<button data-a="vol:world-">World −</button><button data-a="vol:world+">World +</button><button data-a="vol:music-">Music −</button><button data-a="vol:music+">Music +</button></div>`;
     } else {
       $('sh-title').textContent = 'Pacer';
       body.innerHTML = `<div class="big">${s.watts || '–'} W</div><div class="opts"><button data-a="pacer-">− 10 W</button><button data-a="pacer+">+ 10 W</button>`
@@ -94,17 +127,59 @@
       if (Date.now() > holdGear) $('gear').textContent = s.gear || '–';   /* just after a shift, trust the phone's own count */ $('s-weather').textContent = s.weather || '';
       $('s-pacer').textContent = s.pacer ? s.pacer + ' W' : 'off'; $('b-pacer').classList.toggle('live', !!s.pacer);
       $('s-stop').textContent = s.stopped ? 'Resume' : 'Stop';
+      $('s-sound').textContent = s.snd ? [s.snd.world ? 'world' : '', s.snd.music ? 'music' : ''].filter(Boolean).join(' + ') || 'ride only' : ''; $('b-sound').classList.toggle('live', !!(s.snd && s.snd.music));
+      summary(s);
     } catch (err) {}
   };
+  // After Stop the phone shows what the ride came to, and can fetch the ride file from the laptop.
+  const clock = t => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), ss = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; };
+  let file = null, asked = 0, before = 0, shown = false;   // before: the laptop's file stamp when we asked, so only a fresh file is fetched
+  const summary = s => {
+    const u = s.stopped && s.sum;
+    if (!u) { if (shown) { shown = false; $('sum').hidden = true; file = null; asked = 0; $('su-file').textContent = 'Get the ride file on this phone'; $('su-note').textContent = ''; } return; }
+    if (!shown) { shown = true; closeSheet(); $('sum').hidden = false; }
+    $('su-place').textContent = u.place; $('su-km').textContent = u.km; $('su-time').textContent = clock(u.secs); $('su-pw').textContent = u.watts; $('su-up').textContent = u.up;
+    const L = u.laps, best = L && L.done.length > 1 ? Math.min(...L.done) : 0;
+    $('su-laps').hidden = !(L && L.done.length);
+    if (L && L.done.length) $('su-laps').innerHTML = L.done.map((t, i) => `<span class="${t === best ? 'best' : ''}">Lap ${i + 1}</span><span class="best">${t === best ? 'quickest today' : ''}</span><span class="${t === best ? 'best' : ''}">${clock(t)}</span>`).join('')
+      + (L.best ? `<span>Your best here</span><span></span><span>${clock(L.best)}</span>` : '');
+    $('su-file').hidden = u.km <= 0;
+    if (asked && !file) { if (u.file === -1) { asked = 0; $('su-file').textContent = 'Get the ride file on this phone'; $('su-note').textContent = 'The laptop could not send the file. Try again.'; } else if (u.file > 0 && u.file !== before) fetchFile(); }
+  };
+  const fetchFile = async () => {
+    try {
+      const j = await (await fetch('/api/remote/file?code=' + code, { cache: 'no-store' })).json(); if (!j.file || file) return;
+      const bin = Uint8Array.from(atob(j.file.data), c => c.charCodeAt(0));
+      const text = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+      file = new File([text], j.file.name, { type: 'application/vnd.garmin.tcx+xml' });
+      $('su-file').textContent = 'Save or share the file'; $('su-note').textContent = j.file.name + ' is ready.';
+      fetch('/api/remote/file', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, clear: true }) }).catch(() => {});   // nothing is left on the relay
+    } catch (err) { asked = 0; $('su-file').textContent = 'Get the ride file on this phone'; $('su-note').textContent = 'Could not fetch the file. Try again.'; }
+  };
+  // Two taps on purpose: the first fetches the file, the second saves or shares it, because a phone only opens its share sheet straight from a tap.
+  $('su-file').addEventListener('click', async () => {
+    if (file) {
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Golden Hour Ride' }); return; } } catch (err) { if (err && err.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      $('su-note').textContent = 'Saved to this phone’s downloads. Upload it at strava.com/upload/select.';
+      return;
+    }
+    if (asked) return;
+    asked = Date.now(); before = (last && last.sum && last.sum.file) || 0; $('su-file').textContent = 'Fetching from the laptop…'; $('su-note').textContent = ''; send('file');
+    for (const ms of [700, 1500, 2500, 4000, 6000, 9000, 13000]) setTimeout(refresh, ms);
+    setTimeout(() => { if (asked && !file) { asked = 0; $('su-file').textContent = 'Get the ride file on this phone'; $('su-note').textContent = 'No answer from the laptop. Is the ride still open?'; } }, 20000);
+  });
+  $('su-resume').addEventListener('click', () => { send('resume'); soon(); });
+  $('su-new').addEventListener('click', () => { send('newride'); soon(); });
   const soon = () => { for (const ms of [450, 900, 1600]) setTimeout(refresh, ms); };
   if (!/^[a-z0-9]{6,12}$/.test(code)) say('Open this page by scanning the code on the ride.');
   else {
     send('hello');
     const fire = b => { if (navigator.vibrate) navigator.vibrate(15); if (b.dataset.a === 'gear+' || b.dataset.a === 'gear-') shiftNow(b.dataset.a === 'gear+'); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 140); send(b.dataset.a); soon(); };
-    // gears and Stop act the instant you touch them; a tap on Weather or Pacer opens its choices
+    // gears and Stop act the instant you touch them; a tap on Weather, Pacer or Sound opens its choices
     for (const b of document.querySelectorAll('main button')) b.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if (b.dataset.a === 'weather' || b.dataset.a === 'pacer') { if (navigator.vibrate) navigator.vibrate(10); sheet(b.dataset.a); }
+      if (b.dataset.a === 'weather' || b.dataset.a === 'pacer' || b.dataset.a === 'sound') { if (navigator.vibrate) navigator.vibrate(10); sheet(b.dataset.a); }
       else fire(b);
     });
     soon(); setInterval(() => { if (!document.hidden) refresh(); }, 4000);
