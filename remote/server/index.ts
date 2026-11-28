@@ -40,7 +40,7 @@ export default capsule({
       const row = await ctx.db.states.withIndex("by_code", (r) => r.eq("code", code)).first();
       return json({ state: row ? JSON.parse(row.data) : null, at: row ? Number(row.at) : 0 });
     }),
-    // The ride file, on its way from the laptop to the phone: gzipped, base64, in parts of up to 200,000 characters.
+    // The ride file, on its way from the laptop to the phone: gzipped, base64, in parts of up to 60,000 characters (the runtime refuses a bigger row).
     // Part 0 clears whatever was there before. The phone clears it again once it has the file.
     putFile: endpoint({ mode: "write", method: "POST", path: "/api/remote/file" }, async (ctx, req) => {
       const body = (await req.json()) as { code?: string; part?: number; of?: number; name?: string; data?: string; clear?: boolean };
@@ -49,7 +49,7 @@ export default capsule({
       if (body.clear || body.part === 0) for (const row of old) await ctx.db.files.delete(row.id);
       if (body.clear) return json({ ok: true });
       const part = Number(body.part), of = Number(body.of), data = String(body.data ?? ""), name = String(body.name ?? "");
-      if (!(part >= 0 && part < of && of <= 12) || data.length > 200000 || !/^[A-Za-z0-9+/=]+$/.test(data) || !/^[a-z0-9-]{1,60}\.tcx$/.test(name)) return json({ ok: false });
+      if (!(part >= 0 && part < of && of <= 40) || data.length > 60000 || !/^[A-Za-z0-9+/=]+$/.test(data) || !/^[a-z0-9-]{1,60}\.tcx$/.test(name)) return json({ ok: false });
       await ctx.db.files.insert({ code: body.code!, part: part + "/" + of, name, data, at: String(Date.now()) });
       return json({ ok: true });
     }),

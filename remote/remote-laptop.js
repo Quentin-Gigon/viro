@@ -50,7 +50,7 @@
     try {
       const zipped = new Uint8Array(await new Response(new Blob([f.text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
       let b64 = ''; for (let i = 0; i < zipped.length; i += 0x8000) b64 += String.fromCharCode.apply(null, zipped.subarray(i, i + 0x8000)); b64 = btoa(b64);
-      const SIZE = 180000, of = Math.ceil(b64.length / SIZE); if (of > 12) throw new Error('too long');
+      const SIZE = 50000, of = Math.ceil(b64.length / SIZE); if (of > 40) throw new Error('too long');
       for (let part = 0; part < of; part++) {
         const r = await fetch('/api/remote/file', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, part, of, name: f.name, data: b64.slice(part * SIZE, (part + 1) * SIZE) }) });
         if (!(await r.json()).ok) throw new Error('refused');
