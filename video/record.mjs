@@ -54,19 +54,24 @@ async function clip(name, secs, query, setup) {
   await ctx.close();
 }
 
-const ride = (w, at) => `const r = window.ride; r.target = ${w}; r.power = ${w}; ${at != null ? `r.s = ${at};` : ''}`;
-// 1. Into the low sun: the shot the ride opens on.
-await clip('golden', 14, '', ride(280) + `ride.weather('golden', true);`);
-// 2. Mist in the valley.
-await clip('mist', 12, '', ride(280, 2600) + `ride.weather('mist', true);`);
-// 3. Rain: streaks in the air, a wet road, drops on the lens.
-await clip('rain', 12, '', ride(280, 4300) + `ride.weather('rain', true);`);
-// 4. Leckhampton: the real hill, in the evening light, passing under the quarry face.
-// 2780 m: the climb under the old quarry (found by stills every kilometre or so). LECK_AT=metres overrides the place.
-await clip('leck', 12, '?course=leckhampton', ride(270) + `ride.weather('golden', true);
-  const f = [...ride.built.spots].sort((a, b) => b[2] - a[2])[0]; ${process.env.LECK_AT ? `ride.s = ${process.env.LECK_AT};` : 'ride.s = 2780;'}`);
-// 5. The pacer pulling away up the road in the golden light.
-await clip('pacer', 12, '', ride(220, 6200) + `ride.weather('golden', true); ride.pacer.watts = 300; ride.pacer.set = true; ride.setPacer(true); ride.pacer.gap = 3;`);
-// 6. Christmas: snow at dusk, fairy lights, a chalet, and a sleigh going by.
-await clip('xmas', 16, '?theme=christmas', ride(270) + `ride.weather('snow', true); setTimeout(() => ride.sleigh(), 2500);`);
+// Every shot is ridden hard (450 W, already at speed) so the road flies by: the 3.2 km valley loop has its fastest,
+// most open stretches at about 700 m (peaks ahead), 1400 m (the big peaks and cloud) and 2100 m (the dive into the valley).
+const ride = (w, at) => `const r = window.ride; r.target = ${w}; r.power = ${w}; r.v = 12; ${at != null ? `r.s = ${at};` : ''}`;
+const FAST = 450;
+// 1. The dive into the valley, peaks ahead, in the golden light: the opening.
+await clip('dive', 12, '', ride(FAST, 1900) + `ride.weather('golden', true);`);
+// 2. Peaks ahead across the meadows.
+await clip('peaks', 10, '', ride(FAST, 560) + `ride.weather('golden', true);`);
+// 3. Over the brow and down into the valley at about 49 km/h, peaks ahead: the shot most like the video's "it's beautiful".
+await clip('valley', 10, '', ride(FAST, 2060) + `ride.weather('golden', true);`);
+// 4. Say "rain" and it rains: golden for two and a half seconds, then the weather turns inside the shot.
+await clip('sayrain', 13, '', ride(FAST, 2500) + `ride.weather('golden', true); setTimeout(() => ride.say('make it rain'), 4000);`);
+// 5. Mist, into the sun.
+await clip('mist', 10, '', ride(FAST, 3050) + `ride.weather('mist', true);`);
+// 6. Leckhampton: the real hill, in the evening light, under the old quarry (2780 m, found by stills along the loop).
+await clip('leck', 12, '?course=leckhampton', ride(330, process.env.LECK_AT || 2780) + `ride.weather('golden', true);`);
+// 7. Christmas: snow at dusk, a chalet with lit windows, and a sleigh going by.
+await clip('xmas', 14, '?theme=christmas', ride(FAST) + `ride.weather('snow', true); setTimeout(() => ride.sleigh(), 2000);`);
+// 8. The last light, for the closing words: the sun low over the meadow, mountains to the left.
+await clip('end', 14, '', ride(300, 2950) + `ride.weather('golden', true);`);
 await b.close();
