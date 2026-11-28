@@ -1993,8 +1993,8 @@ if (XMAS) {
   const sleigh = new THREE.Sprite(smat); sleigh.scale.set(270, 56.25, 1); sleigh.renderOrder = 4; sleigh.visible = false; scene.add(sleigh);
   const TAIL = 20 / 384;                               // the spark rides at the back of the sleigh, and the glitter falls from there
   let t0 = -1, az0 = 0, dir = 1, next = 45 + rnd() * 60;
-  const at = (u, out) => {                             // where on its way across: a long shallow arc, with a little rise and fall
-    const az = az0 + dir * (u - 0.5) * 1.5, el = 0.2 + 0.085 * Math.sin(u * Math.PI) + 0.008 * Math.sin(u * 23);
+  const at = (u, out) => {                             // where on its way across: up from behind the hills on one side, climbing in one long arc and away over the top
+    const da = dir * (u - 0.5) * 1.15, az = az0 + da, el = Math.atan((0.06 + 0.3 * Math.sin(u * Math.PI * 0.62)) * Math.cos(da)) + 0.004 * Math.sin(u * 23);   // drawn as the screen sees it: a quick climb that eases as it goes, cresting near the end and fading out high
     return out.set(camera.position.x + Math.sin(az) * Math.cos(el) * DIST, camera.position.y + Math.sin(el) * DIST, camera.position.z + Math.cos(az) * Math.cos(el) * DIST);
   };
   const v = new V3(), f = new V3();
@@ -2005,9 +2005,11 @@ if (XMAS) {
     if (u >= 1.12) { t0 = -1; next = t + 170 + rnd() * 160; trail.visible = sleigh.visible = false; return; }
     const env = Math.min(1, Math.sin(Math.min(1, u) * Math.PI) * 2.6);
     uAmt.value = Math.max(0, env); smat.opacity = Math.max(0, env) * 0.85;
-    for (let i = 0; i < K; i++) { const a = age[i], uu = Math.max(0, Math.min(1, u) - a * 0.2); at(uu, v); pos[i * 3] = v.x + (ph[i] - 0.5) * 30 * a; pos[i * 3 + 1] = v.y - a * a * 55 - ph[i] * 26 * a; pos[i * 3 + 2] = v.z + (ph[(i * 7) % K] - 0.5) * 30 * a; }
+    for (let i = 0; i < K; i++) { const a = age[i], uu = Math.max(0, Math.min(1, u) - a * 0.2); at(uu, v); pos[i * 3] = v.x + (ph[i] - 0.5) * 30 * a; pos[i * 3 + 1] = v.y - a * a * 16 - ph[i] * 12 * a; pos[i * 3 + 2] = v.z + (ph[(i * 7) % K] - 0.5) * 30 * a; }
     g.attributes.position.needsUpdate = true;
     at(Math.min(1, u), v); sleigh.position.copy(v);
+    v.project(camera); at(Math.min(1, u) + 0.012, f).project(camera);             // lean the sleigh along its climb, as the screen shows it
+    smat.rotation = Math.atan2(f.y - v.y, Math.abs(f.x - v.x) * camera.aspect) * (f.x < v.x ? -1 : 1);
   };
 }
 
