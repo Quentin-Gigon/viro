@@ -5,4 +5,6 @@ for n in valley dive sayrain mist leck xmas end; do
   ffmpeg -v error -y -i raw/$n.webm -r 30 -c:v libx264 -preset slow -crf 14 -pix_fmt yuv420p -af "volume=20dB,alimiter=limit=0.9" -c:a aac -b:a 256k -ar 48000 trailer/assets/$n.mp4
 done
 # after rendering, bring the film to -14 LUFS:
-#   ffmpeg -i trailer/renders/<latest>.mp4 -c:v copy -af afade=t=out:st=34.4:d=1.6,loudnorm=I=-14:TP=-1.5:LRA=11 -c:a aac -b:a 256k ../golden-hour-ride-trailer.mp4
+#   ffmpeg -i trailer/renders/<latest>.mp4 -c:v copy -af loudnorm=I=-14:TP=-1.5:LRA=11 -c:a aac -b:a 256k ../golden-hour-ride-trailer.mp4
+# The music is the bed from the "This Little Thing" film (music14.mp3), from 17 s in, lifted 12 dB with fades:
+#   ffmpeg -ss 17 -t 36 -i <this-little-thing>/assets/music14.mp3 -af "volume=12dB,afade=t=in:d=0.6,afade=t=out:st=32.6:d=3.4,alimiter=limit=0.95" -ar 48000 trailer/assets/music-bed.wav
