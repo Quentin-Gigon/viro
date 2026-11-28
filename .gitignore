@@ -2,3 +2,10 @@ dist/
 index.v*.html
 .DS_Store
 __pycache__/
+# trailer footage and renders: large, and made again by video/record.mjs
+video/raw/
+video/trailer/assets/*.mp4
+video/trailer/renders/
+video/trailer/.hyperframes/
+*.mp4
+*.webm
