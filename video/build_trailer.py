@@ -5,10 +5,13 @@ valley with the peaks ahead, and a few short lines of serif type laid over the r
 over the last light. No separate end card. The music is the bed from that video (music14.mp3 of "This Little Thing",
 from 17 s in, the part under "it's beautiful"), with the ride's own wind, rain and sleigh bells under it,
 mixed smooth across the cuts (see mix_ride).
+Music: music14.mp3 is one 27.5 s ElevenLabs clip looped, joined end to start with a hard restart. Any 36 s of it holds
+one join, so the bed starts at 0 (the clip's own start) and the one restart falls exactly on the cut to the last shot,
+at 27.5 s, under "Have a go." (convert.sh makes it).
 Record first (node record.mjs), then ./convert.sh, then from video/:
     python3 build_trailer.py && cd trailer && npm run check && npm run render"""
 # (start in the trailer, clip, where in the clip to start). Each shot runs until the next begins.
-CUTS = [(0, 'valley', 0.3), (5.2, 'dive', 1.0), (9.0, 'sayrain', 1.4), (15.4, 'mist', 2.0), (18.6, 'leck', 5.0), (22.8, 'xmas', 0.2), (27.4, 'end', 0.8)]
+CUTS = [(0, 'valley', 0.3), (5.2, 'dive', 1.0), (9.0, 'sayrain', 1.4), (15.4, 'mist', 2.0), (18.6, 'leck', 5.0), (22.8, 'xmas', 0.2), (27.5, 'end', 0.8)]
 END = 36.0
 # The ride's own sound is mixed here into one track, assets/ride.wav, not left on the shots: at 50 km/h the wind roars
 # and at 30 it hushes, so hard cuts made the whole mix lurch (it sounded as if the music changed). Each shot's sound is
