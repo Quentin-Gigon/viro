@@ -384,7 +384,7 @@ if (COURSE !== 'valley') {
   const YEAR = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
   for (const b of list.children) {
     if (b.dataset.p === PLACE) { b.classList.add('on'); $('course').textContent = b.textContent + ' ▾'; }
-    b.addEventListener('click', () => { if (b.dataset.p === PLACE) list.hidden = true; else go(b.dataset.p, PLACE === 'seasons' ? 'summer' : LOOK); });
+    b.addEventListener('click', () => { if (b.dataset.p === PLACE) list.hidden = true; else go(b.dataset.p, b.dataset.p === 'seasons' ? 'autumn' : PLACE === 'seasons' ? 'summer' : LOOK); });   // the lane always begins in autumn, like the film
   }
   $('course').addEventListener('click', () => { list.hidden = !list.hidden; $('course').setAttribute('aria-expanded', !list.hidden); });
   if (PLACE === 'seasons') {                             // on the lane the season buttons choose where in the year the ride begins; each lap moves on one season
