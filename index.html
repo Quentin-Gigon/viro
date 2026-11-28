@@ -1998,7 +1998,7 @@ if (XMAS) {
     return out.set(camera.position.x + Math.sin(az) * Math.cos(el) * DIST, camera.position.y + Math.sin(el) * DIST, camera.position.z + Math.cos(az) * Math.cos(el) * DIST);
   };
   const v = new V3(), f = new V3();
-  santaGo = (t, d) => { camera.getWorldDirection(f); az0 = Math.atan2(f.x, f.z); dir = d || (rnd() < 0.5 ? -1 : 1); t0 = t; stex.repeat.x = dir > 0 ? -1 : 1; stex.offset.x = dir > 0 ? 1 : 0; sleigh.center.set(dir > 0 ? 1 - TAIL : TAIL, 0.4); trail.visible = sleigh.visible = true; return 'Look up'; };
+  santaGo = (t, d) => { camera.getWorldDirection(f); az0 = Math.atan2(f.x, f.z); dir = d || (rnd() < 0.5 ? -1 : 1); t0 = t; stex.repeat.x = dir > 0 ? -1 : 1; stex.offset.x = dir > 0 ? 1 : 0; sleigh.center.set(dir > 0 ? 1 - TAIL : TAIL, 0.4); trail.visible = sleigh.visible = true; if (st.santaBells) st.santaBells(dir); return 'Look up'; };
   santaStep = t => {
     if (t0 < 0) { if (t > next && wx.fog < 0.0016) santaGo(t); return; }
     const u = (t - t0) / LAST;
@@ -3127,7 +3127,7 @@ function startXmas(a) {
     return { g, p };
   };
   xmas = {
-    crunch: bus(0.05), sleigh: bus(0.35), church: bus(0.9, 0.25), house: bus(0.12),
+    crunch: bus(0.05), sleigh: bus(0.35), santa: bus(1.0, 0.3), church: bus(0.9, 0.25), house: bus(0.12),
     nextSleigh: ac.currentTime + 25 + Math.random() * 20, nextChurch: ac.currentTime + 45 + Math.random() * 30,
     grain: 0, pop: 0, box: { i: 0, t: 0, on: false },
   };
@@ -3164,6 +3164,15 @@ function sleighBy() {                                       // a sleigh passes, 
   for (let t = t0; t < t0 + len; t += shake * (0.9 + Math.random() * 0.2))
     for (let k = 3 + Math.random() * 4 | 0; k > 0; k--) strike(t + Math.random() * 0.035, 2300 + Math.random() * 900, SLEIGH, 0.05, g);
   return 'Sleigh';
+}
+
+function santaBells(dir) {                                  // Father Christmas, far off: the same bells at a steady trot, faint and mostly echo, crossing the sky with him
+  const ac = audio.ac, t0 = ac.currentTime + 0.4, len = 15, from = 0.6 * dir, { g, p } = xmas.santa;
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.3, t0 + len * 0.4); g.gain.linearRampToValueAtTime(0.3, t0 + len * 0.6); g.gain.linearRampToValueAtTime(0, t0 + len);
+  p.pan.cancelScheduledValues(t0); p.pan.setValueAtTime(from, t0); p.pan.linearRampToValueAtTime(-from, t0 + len);
+  for (let t = t0; t < t0 + len; t += 0.21 * (0.96 + Math.random() * 0.08))
+    for (let k = 2 + Math.random() * 3 | 0; k > 0; k--) strike(t + Math.random() * 0.03, 2500 + Math.random() * 800, SLEIGH, 0.03, g);
+  return 'Bells';
 }
 
 const CHURCH = [[0.5, 0.5, 6], [1, 1, 4.5], [1.2, 0.55, 3.6], [1.5, 0.35, 3], [2, 0.4, 2.4], [2.5, 0.18, 1.8], [3, 0.12, 1.4]];
@@ -3285,6 +3294,7 @@ $('wv').addEventListener('input', e => setVol('world', e.target.value / 100)); $
 sndLabel();
 st.snd = snd; st.setSound = setSound; st.setVol = setVol;   // for the phone remote, and for testing
 
+st.santaBells = d => audio && xmas && snd.world ? santaBells(d) : null;
 st.santa = d => santaGo ? santaGo(uTime.value, d) : 'Christmas ride only';
 st.sleigh = () => audio && xmas ? sleighBy() : 'No sound yet'; st.church = () => audio && xmas ? churchBells() : 'No sound yet'; st.audio = () => ({ audio, xmas });
 addEventListener('pointerdown', startAudio); addEventListener('keydown', startAudio);
