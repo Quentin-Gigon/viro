@@ -2,11 +2,12 @@
 
 A proof-of-concept indoor cycling ride that runs in the browser (Three.js, one `index.html`).
 
-Live: https://golden-hour-ride.space.fast/ · Leckhampton loop: https://golden-hour-ride.space.fast/?course=leckhampton
+Live: https://golden-hour-ride.space.fast/ · Leckhampton loop: https://golden-hour-ride.space.fast/?course=leckhampton · The Four Seasons: https://golden-hour-ride.space.fast/?season=autumn
 
 ## What's in it
 
-- Two courses: an invented mountain valley, and a real 11.9 km Leckhampton loop built from Environment Agency lidar, dressed as the 19th-century hill (sheep, hay stooks, quarry smoke).
+- The Four Seasons: a 5.2 km country lane through an avenue of trees, past a lake, a wheat field, a flower meadow, a field of rape and a lone tree on a hill. Each lap moves on one season: the leaves turn and fall, snow settles, blossom comes, then summer. The weather follows the year (a spring shower, autumn mist, the first snow), and so does the sound. Choose it under the course button; the season buttons in Settings choose where in the year the ride begins. It keeps its own lap times, ghost and ride log.
+- Two more courses: an invented mountain valley, and a real 11.9 km Leckhampton loop built from Environment Agency lidar, dressed as the 19th-century hill (sheep, hay stooks, quarry smoke).
 - Four looks: Golden, Overcast, Rain and Mist. Buttons at the top, keys 1–4, or by voice.
 - Skip forward and back 250 m with the arrow keys.
 - Hide everything on screen for a clean view: the Hide info button, the H key, or say "hide". Press H, click, or say "show" to bring it back.
