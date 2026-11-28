@@ -2,17 +2,16 @@
 """Builds the Golden Hour Ride trailer as a HyperFrames project in trailer/.
 Styled on James's YouTube video (the part after "it's beautiful"): real gameplay ridden fast, the road diving into the
 valley with the peaks ahead, and a few short lines of serif type laid over the ride itself, ending with "Have a go."
-over the last light. No separate end card. The music is the bed from that video (music14.mp3 of "This Little Thing",
-from 17 s in, the part under "it's beautiful"), with the ride's own wind, rain and sleigh bells under it,
-mixed smooth across the cuts (see mix_ride).
-Music: music14.mp3 is one 27.5 s ElevenLabs clip looped, joined end to start with a hard restart. Any 36 s of it holds
-one join, so the bed starts at 0 (the clip's own start) and the one restart falls exactly on the cut to the last shot,
-at 27.5 s, under "Have a go." (convert.sh makes it).
-Record first (node record.mjs), then ./convert.sh, then from video/:
+over the last light. No separate end card.
+Music: one ElevenLabs piece scored for the trailer (node music.mjs -> assets/score.mp3): piano and strings, one key and
+tempo, with the Christmas bells inside the same piece. The picture is cut to the music as it came back: the Christmas
+shot starts on the first bell strike (25.4 s) and leaves as the bells fall away (31 s), into the resolve.
+The ride's own wind, rain and sleigh bells sit under it, mixed smooth across the cuts (see mix_ride).
+Record first (node record.mjs), then ./convert.sh and node music.mjs, then from video/:
     python3 build_trailer.py && cd trailer && npm run check && npm run render"""
 # (start in the trailer, clip, where in the clip to start). Each shot runs until the next begins.
-CUTS = [(0, 'valley', 0.3), (5.2, 'dive', 1.0), (9.0, 'sayrain', 1.4), (15.4, 'mist', 2.0), (18.6, 'leck', 5.0), (22.8, 'xmas', 0.2), (27.5, 'end', 0.8)]
-END = 36.0
+CUTS = [(0, 'valley', 0.3), (5.2, 'dive', 1.0), (9.0, 'sayrain', 1.4), (15.4, 'mist', 2.0), (18.6, 'leck', 4.4), (25.4, 'xmas', 0.2), (31.0, 'end', 0.8)]
+END = 37.0
 # The ride's own sound is mixed here into one track, assets/ride.wav, not left on the shots: at 50 km/h the wind roars
 # and at 30 it hushes, so hard cuts made the whole mix lurch (it sounded as if the music changed). Each shot's sound is
 # brought to the same level, overlaps its neighbours by a short crossfade, and sits well under the music.
@@ -43,10 +42,10 @@ NL = '\n'
 WORDS = [
     ('w1', 5.8, 8.7, [('big', 'A ride at golden hour.'), ('sub', 'From your living room.')]),
     ('w2', 9.5, 15.0, [('big', 'God mode.'), ('sub', 'Say &ldquo;rain&rdquo;. It rains.')]),
-    ('w3', 19.2, 22.5, [('big', 'A real hill.'), ('sub', 'Drawn by a laser, fired from a plane.')]),
-    ('w4', 23.4, 27.1, [('big', 'And at Christmas, it snows.')]),
+    ('w3', 19.6, 24.8, [('big', 'A real hill.'), ('sub', 'Drawn by a laser, fired from a plane.')]),
+    ('w4', 26.0, 30.6, [('big', 'And at Christmas, it snows.')]),
 ]
-END_AT = 28.4           # "Have a go." and what follows, over the last shot until the end
+END_AT = 31.5           # "Have a go." and what follows, over the last shot until the end
 
 vids = []
 for i, (t0, clip, m0) in enumerate(CUTS):
@@ -98,7 +97,7 @@ open('trailer/index.html', 'w').write(f"""<!doctype html>
     <div id="root" data-composition-id="main" data-start="0" data-duration="{END}" data-width="1920" data-height="1080">
 {NL.join(vids)}
       <audio id="ride" class="clip" src="assets/ride.wav" data-start="0" data-duration="{END}" data-track-index="5" data-volume="{GAME}"></audio>
-      <audio id="music" class="clip" src="assets/music-bed.wav" data-start="0" data-duration="{END}" data-track-index="6" data-volume="1"></audio>
+      <audio id="music" class="clip" src="assets/score.mp3" data-start="0" data-duration="{END}" data-track-index="6" data-volume="1.4"></audio>
       <div id="shade" class="clip" data-start="5.2" data-duration="{round(END - 5.2, 2)}" data-track-index="1"></div>
 {NL.join(els)}
     </div>
