@@ -27,6 +27,15 @@
   #place { position: fixed; top: 18px; left: 18px; }
   #places { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
   #places[hidden] { display: none; }
+  #course.new::after, #places button.new::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #ffcf8f; margin-left: 8px; vertical-align: middle; }
+  #newcourse { position: fixed; top: 62px; left: 18px; width: 270px; max-width: calc(100vw - 36px); box-sizing: border-box; padding: 14px 16px 15px; border-radius: 14px; display: flex; flex-direction: column; gap: 6px;
+    background: rgba(20,16,12,.84); border: 1px solid rgba(255,255,255,.3); backdrop-filter: blur(6px); opacity: 0; transition: opacity .9s; }
+  #newcourse.on { opacity: 1; } #newcourse[hidden], body.clean #newcourse { display: none; }
+  #newcourse small { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #ffcf8f; }
+  #newcourse b { font-size: 20px; font-weight: 300; } #newcourse span { font-size: 12px; line-height: 1.4; opacity: .82; }
+  #newcourse div { display: flex; gap: 8px; margin-top: 8px; }
+  #newcourse button { font: inherit; font-size: 11px; letter-spacing: .08em; color: #fff; background: none; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+  #newcourse button:first-child { background: #ffcf8f; border-color: #ffcf8f; color: #1a1408; font-weight: 600; }
   #ctl { position: fixed; top: 18px; right: 18px; display: flex; align-items: center; gap: 8px; }
   #place, #ctl, #menu { font-size: 11px; letter-spacing: .08em; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
   #place button, #ctl button, #menu button { font: inherit; color: #fff; background: rgba(20,16,12,.45); border: 1px solid rgba(255,255,255,.35);
@@ -136,6 +145,7 @@
 <div id="place"><button id="course" title="Choose where to ride. Changing place reloads the ride." aria-expanded="false">Course</button>
   <div id="places" hidden><button data-p="alps">Alps</button><button data-p="leckhampton">Leckhampton Hill</button><button data-p="seasons">The Four Seasons</button></div>
 </div>
+<div id="newcourse" hidden role="status"><small>New course</small><b id="nc-name"></b><span id="nc-text"></span><div><button id="nc-go">Ride it</button><button id="nc-later">Later</button></div></div>
 <div id="ctl">
   <button id="devbtn" aria-expanded="false" title="Connect your bike, and turn on voice control"><span class="dd" id="dd-trainer"></span><span class="dd" id="dd-voice"></span><span id="devlabel">Connect bike</span></button>
   <button id="menubtn" aria-label="Settings" aria-expanded="false" title="Settings: season, weather, gears, hills, pacer and more (M key)"><!-- cog icon from Feather, MIT licence --><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -3649,6 +3659,40 @@ const lapPost = (() => {
 
 const SCENE_PLAN = SEASON ? [['golden', 1e9]] : ALPINE ? [['alpine', 260], ['snow', 200], ['alpine', 180], ['mist', 70], ['golden', 110]] : XMAS ? [['snow', 280], ['mist', 100], ['snow', 180], ['golden', 95]] : [['golden', 200], ['mist', 110], ['rain', 130], ['overcast', 70], ['golden', 90]];
 // the first time someone opens the ride in this browser, Devices opens by itself as the "get ready" step
+/* ---------- a new course: one small card, once ----------
+   The browser remembers which courses this rider has been told about. A course they have not seen gets one quiet card
+   near the course button, a few seconds after the ride loads: Ride it, or Later. Left alone it fades after 20 seconds and
+   gets one more chance on the next visit. After that only a dot on the course button remains, until the course is opened.
+   Someone here for the first time is told nothing: every course is new to them. Christmas is announced each year from
+   1 December to 6 January. (?today=2026-12-02 pretends it is that day, for testing.) */
+{
+  const KEY = 'golden-hour-ride-courses', now = new Date(QS.get('today') || Date.now()), yr = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
+  const xmasOn = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6);
+  const NEW = [
+    { id: 'seasons', p: 'seasons', name: 'The Four Seasons', text: 'A country lane through the year. Each lap is one season.', go: '?season=autumn', here: YEARLANE },
+    ...(xmasOn ? [{ id: 'christmas-' + yr, p: null, name: 'Alps at Christmas', text: 'The valley under snow at dusk, with lights in the trees and a star over the mountains.', go: '?theme=christmas', here: XMAS }] : [])
+  ];
+  let seen = {}, fresh = false;
+  try { seen = JSON.parse(localStorage.getItem(KEY)) || {}; fresh = !localStorage.getItem('golden-hour-ride-welcomed'); } catch {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch {} };
+  for (const c of NEW) if (c.here || fresh) seen[c.id] = 'done';
+  save();
+  const dots = () => { const left = NEW.filter(c => c.p && seen[c.id] !== 'done'); $('course').classList.toggle('new', left.length > 0); for (const b of $('places').children) b.classList.toggle('new', left.some(c => c.p === b.dataset.p)); };
+  dots();
+  const c = NEW.find(c => !seen[c.id] || seen[c.id] === 'shown'), card = $('newcourse');
+  if (c && SCENERY === null) {
+    let fade = null;
+    const close = how => { clearTimeout(fade); seen[c.id] = how; save(); dots(); card.classList.remove('on'); setTimeout(() => { card.hidden = true; }, 900); };
+    setTimeout(() => {
+      $('nc-name').textContent = c.name; $('nc-text').textContent = c.text; card.hidden = false; void card.offsetWidth; card.classList.add('on');
+      fade = setTimeout(() => close(seen[c.id] === 'shown' ? 'later' : 'shown'), 20000);
+    }, 4000);
+    $('nc-later').addEventListener('click', () => close('later'));
+    $('course').addEventListener('click', () => { if (!card.hidden && card.classList.contains('on')) close('later'); });   // opening the course list is an answer too, and the list sits where the card is
+    $('nc-go').addEventListener('click', () => { seen[c.id] = 'done'; save(); location.search = c.go; });
+  }
+  st.newCourses = () => seen;
+}
 try { if (SCENERY === null && !localStorage.getItem('golden-hour-ride-welcomed')) { localStorage.setItem('golden-hour-ride-welcomed', '1'); setDevices(true); } } catch {}
 let scene_t = 0, scene_i = 0;
 // The alpine film: weather that follows the road, lap by lap. Sun; cloud and rain in the valley; then on the third lap it turns cold,
