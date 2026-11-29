@@ -119,8 +119,8 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
-  <div id="h-power"><b id="h-pw">220</b><span id="h-pwl">watts</span></div>
-  <div><b id="h-sp">0.0</b><span>km/h</span></div>
+  <div id="h-power"><b id="h-pw">220</b><span id="h-pwl">avg watts</span></div>
+  <div><b id="h-sp">0:00</b><span>time</span></div>
   <div><b id="h-gr">0.0</b><span>gradient %</span></div>
   <div><b id="h-di">0.00</b><span>km</span></div>
   <div id="h-gear" hidden><b id="h-ge">6</b><span>gear</span></div>
@@ -3679,8 +3679,9 @@ function tick() {
   if (huT <= 0) {
     huT = 0.25;
     drawHeadUnit(st.v * 3.6, st.power);
-    $('h-pw').textContent = st.power.toFixed(0);
-    $('h-sp').textContent = (st.v * 3.6).toFixed(1);
+    // down here is the ride so far: average watts and time ridden. Right now (speed, watts) is on the bike computer.
+    $('h-pw').textContent = (st.time > 3 ? st.work / st.time : st.power).toFixed(0);
+    $('h-sp').textContent = clockTime(st.time);
     $('h-gr').textContent = (grade >= 0 ? '+' : '') + grade.toFixed(1);
     $('h-di').textContent = (st.dist / 1000).toFixed(2);
     $('h-gear').hidden = $('gearrow').hidden = !bike.point; // gears only mean something while a trainer is taking the gradient
@@ -3689,8 +3690,8 @@ function tick() {
     $('pwrrow').hidden = !!bike.dev;                        // and the power slider only while there is no trainer to read
     // say when the watts are not the rider's: no trainer at all, or one that has sent no power yet
     const mute = bike.dev && !bike.heard && performance.now() - bike.since > 5000;
-    const pl = !bike.dev ? 'watts · no trainer' : mute ? 'watts · no reading' : 'watts';
-    if ($('h-pwl').textContent !== pl) { $('h-pwl').textContent = pl; $('h-power').classList.toggle('idle', pl !== 'watts'); }
+    const pl = !bike.dev ? 'avg watts · no trainer' : mute ? 'avg watts · no reading' : 'avg watts';
+    if ($('h-pwl').textContent !== pl) { $('h-pwl').textContent = pl; $('h-power').classList.toggle('idle', pl !== 'avg watts'); }
   }
 
   composer.render();
