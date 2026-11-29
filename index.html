@@ -2932,6 +2932,29 @@ $('bt').addEventListener('click', async () => {
 btLabel();
 setHills(HILLS * 100);
 
+// Choosing another course reloads the page, and a reload drops the trainer. So as the page goes, note that a trainer was
+// connected; and as the next page arrives, go straight back to it, with no click where the browser allows that. Where it
+// does not, Connect bike opens with one Reconnect button to press.
+const REJOIN_KEY = 'golden-hour-ride-rejoin';
+addEventListener('pagehide', () => { try { if (bike.dev) sessionStorage.setItem(REJOIN_KEY, Date.now()); } catch {} });
+(async () => {
+  let t = 0; try { t = +sessionStorage.getItem(REJOIN_KEY); sessionStorage.removeItem(REJOIN_KEY); } catch {}
+  if (!t || Date.now() - t > 120000 || !navigator.bluetooth) return;
+  const ask = () => { btLabel(); setDevices(true); $('ds-trainer').textContent = 'Press Reconnect to carry on'; };
+  if (!navigator.bluetooth.getDevices) { ask(); return; }
+  bike.busyJoin = true; $('ds-trainer').textContent = 'Reconnecting…'; $('devlabel').textContent = 'Reconnecting bike…';
+  try {
+    for (let go = 0; go < 3 && !bike.dev; go++) {            // the trainer may still be letting go of the last page, so try a few times
+      if (go) await new Promise(r => setTimeout(r, 1500));
+      for (const dev of await knownTrainers()) {
+        try { await useTrainer(dev); break; } catch (err) { clearInterval(bike.timer); bike.dev = bike.point = null; }
+      }
+    }
+  } finally { bike.busyJoin = false; }
+  if (bike.dev) btLabel(); else ask();
+})();
+st.rejoinKey = REJOIN_KEY;
+
 /* ---------- handlebar controller (Bluetooth) ----------
    Two kinds connect here. Zwift Ride handlebars talk to the ride directly: after a "RideOn" greeting they send
    [0x23, protobuf], where field 1 is a bit per button (a 0 bit means pressed) and field 3 lists the two paddles.

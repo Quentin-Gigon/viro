@@ -5,7 +5,11 @@
   // Quick while the phone is in use, slower once it has been quiet for two minutes.
   const FAST_MS = 110, IDLE_MS = 600;
   let inflight = 0;
-  const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+  // The pairing code lasts as long as the tab, not the page: choosing another course reloads the page, and the phone should carry on working.
+  const KEEP = 'golden-hour-ride-remote';
+  let kept = null; try { kept = JSON.parse(sessionStorage.getItem(KEEP)); } catch (e) {}
+  if (!kept || !/^[a-z0-9]{8}$/.test(kept.code)) kept = null;
+  const code = kept ? kept.code : Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
   const url = location.origin + '/remote#' + code;
   const box = document.createElement('div');
   box.innerHTML = `<div id="rm-panel" hidden><button id="rm-close" aria-label="Close">✕</button><div id="rm-title">Change gear from your phone</div><div id="rm-sub">Scan this with your phone's camera, then tap − and + to shift.</div><div id="rm-qr"></div><div id="rm-url"></div><div id="rm-status">Waiting for your phone</div></div>`;
@@ -61,7 +65,8 @@
   };
   const report = () => { const st = JSON.stringify(state()); if (st === sentState) return; sentState = st;
     fetch('/api/remote/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, state: JSON.parse(st) }) }).catch(() => { sentState = ''; }); };
-  let started = false, after = Date.now() - 1000, skew = 0, taps = 0, sum = 0;
+  let started = false, after = kept && kept.after > Date.now() - 600000 ? kept.after : Date.now() - 1000, skew = 0, taps = 0, sum = 0;
+  const keep = () => { try { sessionStorage.setItem(KEEP, JSON.stringify({ code, seen, after })); } catch (e) {} };
   const status = t => { $('rm-status').textContent = t; };
   const ride = () => window.ride;
   const act = {
@@ -91,7 +96,7 @@
         const did = named ? (named.click(), 'Weather: ' + named.textContent) : act[t.action] ? act[t.action]() : sound(t.action), took = Math.max(0, Date.now() + skew - t.at);
         if (t.action !== 'hello') { taps++; sum += took; }
         if (did) show(did);
-        seen = Date.now(); phoneState();
+        seen = Date.now(); phoneState(); keep();
         status((did || t.action) + ' · ' + took + ' ms' + (taps > 1 ? ' · average ' + Math.round(sum / taps) + ' ms' : ''));
       }
       if (j.taps.length) report();
@@ -103,11 +108,17 @@
   btn.onclick = () => {
     panel.hidden = !panel.hidden;
     if (!panel.hidden && ride().setDevices) ride().setDevices(false);   // close Devices so the code is in clear view
-    if (started) { phoneState(); return; } started = true; phoneState();
+    if (!qr) { qr = true; drawCode(); }
+    begin();
+  };
+  let qr = false;
+  const begin = () => { if (started) { phoneState(); return; } started = true; phoneState(); keep(); tick(); setInterval(report, 3000); };   // and keep the phone up to date with changes made on the laptop
+  const drawCode = () => {
     const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
     s.onload = () => { const q = qrcode(0, 'M'); q.addData(url); q.make(); $('rm-qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); $('rm-qr').firstChild.style.cssText = 'background:#fff;border-radius:10px;display:block;margin:0 auto;width:min(260px,100%);height:auto'; };
     s.onerror = () => { $('rm-qr').textContent = 'Could not draw the code. Type the address below into your phone.'; };
     document.head.appendChild(s);
-    tick(); setInterval(report, 3000);                     // and keep the phone up to date with changes made on the laptop
   };
+  // a phone that was in use within the last half hour, in this tab: carry straight on, without showing the code again
+  if (kept && kept.seen && Date.now() - kept.seen < 30 * 60000) { seen = kept.seen; begin(); }
 })();
