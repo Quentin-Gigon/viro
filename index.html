@@ -14,7 +14,12 @@
   #loading q.long { font-size: clamp(19px, 2.5vw, 30px); max-width: 26em; }
   #loading q { font: italic 400 clamp(24px, 3.6vw, 44px)/1.25 Georgia, "Times New Roman", serif; letter-spacing: 0; text-transform: none; color: #f1e6d2; max-width: 20em; quotes: "\201C" "\201D"; }
   #loading cite { font-style: normal; font-size: 11px; letter-spacing: .2em; color: #cdb99a; }
-  #loading small { font-size: 10px; letter-spacing: .18em; opacity: .55; margin-top: 26px; }
+  #loading small { font-size: 10px; letter-spacing: .18em; opacity: .55; margin-top: 26px; animation: loadpulse 2.6s ease-in-out infinite; }
+  /* a hairline that fills while the quote is up, so it is plain the ride is on its way */
+  #loadbar { width: 132px; height: 1px; background: rgba(205,185,154,.22); overflow: hidden; margin-top: -6px; }
+  #loadbar b { display: block; height: 100%; background: #cdb99a; transform-origin: left; transform: scaleX(0); animation: loadfill var(--t, 5s) cubic-bezier(.3,.1,.5,1) forwards; }
+  @keyframes loadfill { to { transform: scaleX(1); } }
+  @keyframes loadpulse { 0%, 100% { opacity: .4; } 50% { opacity: .8; } }
   #hud { position: fixed; left: 30px; bottom: 26px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 22px;
     text-shadow: 0 1px 12px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; pointer-events: none; }
   #hud div { text-align: left; min-width: 58px; }
@@ -234,7 +239,7 @@
   <div class="acts" style="margin-top:8px"><button id="tcx" title="Saves a .tcx file of this ride. Upload it at strava.com/upload/select, or to Garmin Connect, TrainingPeaks and others.">Download for Strava</button></div>
 </div>
 <div id="credit"></div>
-<div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><small id="loadmsg">Building the valley…</small></div></div>
+<div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><small id="loadmsg">Building the valley…</small><i id="loadbar"><b></b></i></div></div>
 <script>
 // Something to read while the valley is built: one of ten lines about riding, a different one each visit. ?quote=3 shows a chosen one.
 // The screen stays long enough to read it (window.quoteUntil), or until a click or a key.
@@ -258,6 +263,7 @@
   const [text, by] = Q[i - 1], q = document.getElementById('quote');
   q.textContent = text; document.getElementById('quoteby').textContent = by; if (text.length > 80) q.className = 'long';
   window.quoteUntil = performance.now() + 2600 + text.split(' ').length * 190;      // about four seconds for a short line, eight for the longest
+  document.getElementById('loadbar').style.setProperty('--t', Math.round(window.quoteUntil - performance.now()) + 'ms');
   const skip = () => { window.quoteUntil = 0; };
   addEventListener('pointerdown', skip, { once: true }); addEventListener('keydown', skip, { once: true });
 })();
