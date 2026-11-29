@@ -10,6 +10,11 @@
   canvas#c { display: block; width: 100vw; height: 100vh; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0a09;
     letter-spacing: .18em; text-transform: uppercase; font-size: 12px; color: #cdb99a; transition: opacity .8s; }
+  #loading > div { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 0 24px; text-align: center; }
+  #loading q.long { font-size: clamp(19px, 2.5vw, 30px); max-width: 26em; }
+  #loading q { font: italic 400 clamp(24px, 3.6vw, 44px)/1.25 Georgia, "Times New Roman", serif; letter-spacing: 0; text-transform: none; color: #f1e6d2; max-width: 20em; quotes: "\201C" "\201D"; }
+  #loading cite { font-style: normal; font-size: 11px; letter-spacing: .2em; color: #cdb99a; }
+  #loading small { font-size: 10px; letter-spacing: .18em; opacity: .55; margin-top: 26px; }
   #hud { position: fixed; left: 30px; bottom: 26px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 22px;
     text-shadow: 0 1px 12px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; pointer-events: none; }
   #hud div { text-align: left; min-width: 58px; }
@@ -219,7 +224,34 @@
   <div class="acts" style="margin-top:8px"><button id="tcx" title="Saves a .tcx file of this ride. Upload it at strava.com/upload/select, or to Garmin Connect, TrainingPeaks and others.">Download for Strava</button></div>
 </div>
 <div id="credit"></div>
-<div id="loading">Building the valley…</div>
+<div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><small id="loadmsg">Building the valley…</small></div></div>
+<script>
+// Something to read while the valley is built: one of ten lines about riding, a different one each visit. ?quote=3 shows a chosen one.
+// The screen stays long enough to read it (window.quoteUntil), or until a click or a key.
+(() => {
+  const Q = [
+    ["Don't buy upgrades, ride up grades.", 'Eddy Merckx'],
+    ['Ride as much or as little, or as long or as short as you feel. But ride.', 'Eddy Merckx'],
+    ['It never gets easier, you just go faster.', 'Greg LeMond'],
+    ['Ride your bike, ride your bike, ride your bike.', 'Fausto Coppi'],
+    ['Shut up, legs!', 'Jens Voigt'],
+    ["To me, it doesn't matter whether it's raining or the sun is shining or whatever: as long as I'm riding a bike I know I'm the luckiest guy in the world.", 'Mark Cavendish'],
+    ['Life is like riding a bicycle. To keep your balance you must keep moving.', 'Albert Einstein, in a letter to his son, 1930'],
+    ['Get a bicycle. You will not regret it, if you live.', 'Mark Twain, Taming the Bicycle'],
+    ['It is by riding a bicycle that you learn the contours of a country best, since you have to sweat up the hills and coast down them.', 'Ernest Hemingway'],
+    ['Let me tell you what I think of bicycling. I think it has done more to emancipate women than anything else in the world.', 'Susan B. Anthony, 1896']
+  ];
+  let i = parseInt(new URLSearchParams(location.search).get('quote'), 10), last = -1;
+  try { last = +localStorage.getItem('golden-hour-ride-quote'); } catch (e) {}
+  if (!(i >= 1 && i <= Q.length)) { do { i = 1 + Math.floor(Math.random() * Q.length); } while (i === last); }
+  try { localStorage.setItem('golden-hour-ride-quote', i); } catch (e) {}
+  const [text, by] = Q[i - 1], q = document.getElementById('quote');
+  q.textContent = text; document.getElementById('quoteby').textContent = by; if (text.length > 80) q.className = 'long';
+  window.quoteUntil = performance.now() + 2600 + text.split(' ').length * 190;      // about four seconds for a short line, eight for the longest
+  const skip = () => { window.quoteUntil = 0; };
+  addEventListener('pointerdown', skip, { once: true }); addEventListener('keydown', skip, { once: true });
+})();
+</script>
 
 <script type="module">
 import * as THREE from 'three';
@@ -361,7 +393,7 @@ const YEARLANE = !!SEASON && !COTS, RIDE_ID = YEARLANE ? 'seasons' : COURSE;    
 const SCENERY = new URLSearchParams(location.search).get('scenery');
 let real = null;
 if (COURSE !== 'valley') {
-  $('loading').textContent = 'Building Leckhampton Hill…';
+  $('loadmsg').textContent = 'Building Leckhampton Hill…';
   const addScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('missing ' + src)); document.head.append(s); });
   const DATA = 3;          // bump when the course files change, so browsers don't reuse an old copy
   await addScript(`assets/${COURSE}.js?v=${DATA}`);
@@ -3730,7 +3762,7 @@ function tick() {
   }
 
   composer.render();
-  if (first) { first = false; $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 900); }
+  if (first && performance.now() >= (window.quoteUntil || 0)) { first = false; $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 900); }
   requestAnimationFrame(tick);
 }
 tick();
