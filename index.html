@@ -3548,9 +3548,12 @@ const finishLap = () => {
   const good = !prev ? 'Your first lap here' : t < prev.t ? `Your best here, by ${secs(prev.t - t)}` : T && lap.target !== 'best' && t < T[LN] ? `${secs(T[LN] - t)} inside ${targetName()}` : '';
   if (!prev || t < prev.t) { bestLap = { t: +t.toFixed(1), s: lap.splits.map(x => +x.toFixed(1)) }; try { localStorage.setItem(LAP_KEY, JSON.stringify(bestLap)); } catch {} lapNote(); }
   if (lap.target !== 'off') good ? lapSay(`Lap ${lap.n} · ${clockTime(t)}`, good, true, 8) : lapSay(`Lap ${lap.n}`, clockTime(t), false, 8);
+  else lapSay(`Lap ${lap.n}`, clockTime(t), false, 6);          // with no target: just the lap and its time, plain, then gone
+  lapPost.cross();
   lap.n++; startLap();
 };
 function stepLap(dt) {
+  lapPost.step(dt);
   if (SCENERY !== null) return;
   const p = (((st.s - START) % LEN) + LEN) % LEN;
   if (lap.sayT > 0 && (lap.sayT -= dt) <= 0) $('lapsay').classList.remove('on');
@@ -3584,6 +3587,33 @@ st.lapReset = () => { lap.done = []; lap.n = 1; };          // New ride: the cou
 st.lapResult = () => lap.done.length ? `Lap${lap.done.length > 1 ? 's' : ''}: ${lap.done.slice(-8).map(clockTime).join(' · ')}${bestLap ? `. Your best here: ${clockTime(bestLap.t)}` : ''}` : '';
 st.laps = () => ({ done: lap.done.slice(-8).map(t => Math.round(t)), best: bestLap ? Math.round(bestLap.t) : 0 });   // for the phone's summary
 st.lap = lap; st.setLapTarget = setLapTarget; st.levelTable = levelTable;                // for testing
+
+/* ---------- the lap post ----------
+   Where the lap begins, a pale post stands on the verge and a worn line crosses the road: something in the world to ride
+   toward, not a banner. The post carries one gold band for each lap of this ride (up to eight), and the newest band
+   glows for a few seconds as you come over the line. */
+const lapPost = (() => {
+  const q = at(START, mkPose()), G = new THREE.Group(), OFF = 4.5;
+  G.position.set(q.p.x + q.r.x * OFF, q.p.y - 0.22, q.p.z + q.r.z * OFF);
+  const pale = new THREE.MeshStandardMaterial({ color: 0xe6dfcf, roughness: 0.9 });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.088, 1.12, 16).translate(0, 0.56, 0), pale);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.12, 0), pale); cap.scale.y = 1;
+  const bandGeo = new THREE.CylinderGeometry(0.082, 0.083, 0.034, 16, 1, true);
+  const bands = Array.from({ length: 8 }, (_, k) => { const m = new THREE.Mesh(bandGeo, new THREE.MeshStandardMaterial({ color: 0xd8a445, emissive: 0xffb04a, emissiveIntensity: 0.35, roughness: 0.6 })); m.position.y = 1.0 - k * 0.072; m.visible = false; G.add(m); return m; });
+  for (const m of [shaft, cap]) { m.castShadow = true; m.receiveShadow = true; G.add(m); }
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.13).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf2ecdd, roughness: 1, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  line.position.set(q.p.x, q.p.y + 0.012, q.p.z); line.rotation.y = Math.atan2(-q.r.z, q.r.x); line.renderOrder = 1;
+  scene.add(G, line);
+  let glow = 0, shown = -1;
+  const step = dt => {
+    const n = Math.min(8, lap.n);
+    if (n !== shown) { shown = n; bands.forEach((m, k) => { m.visible = k < n; }); }
+    if (glow > 0) glow = Math.max(0, glow - dt);
+    bands.forEach((m, k) => { m.material.emissiveIntensity = 0.35 + (k === n - 1 ? 7 * Math.min(1, glow / 2) : 0); });
+  };
+  step(0);
+  return { step, cross: () => { glow = 5; } };
+})();
 
 const SCENE_PLAN = SEASON ? [['golden', 1e9]] : ALPINE ? [['alpine', 260], ['snow', 200], ['alpine', 180], ['mist', 70], ['golden', 110]] : XMAS ? [['snow', 280], ['mist', 100], ['snow', 180], ['golden', 95]] : [['golden', 200], ['mist', 110], ['rain', 130], ['overcast', 70], ['golden', 90]];
 // the first time someone opens the ride in this browser, Devices opens by itself as the "get ready" step
