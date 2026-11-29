@@ -9,7 +9,11 @@
   body { font: 500 14px/1.2 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: #fff; }
   canvas#c { display: block; width: 100vw; height: 100vh; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0a09;
-    letter-spacing: .18em; text-transform: uppercase; font-size: 12px; color: #cdb99a; transition: opacity .8s; }
+    letter-spacing: .18em; text-transform: uppercase; font-size: 12px; color: #cdb99a; transition: opacity .8s, background-color 2.2s, backdrop-filter 2.2s; z-index: 20; }
+  /* once the ride has drawn its first frame it shows through behind the quote, dim and soft: a hint of where you are about to be */
+  #loading.hint { background: rgba(11,10,9,.6); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+  #loading q, #loading cite, #loading small { text-shadow: 0 1px 14px rgba(0,0,0,.7); }
+  body:has(#loading) :is(#hud, #ctl, #place, #newcourse, #devices, #lapbar) { visibility: hidden; }      /* just the road, until the quote has gone */
   #loading > div { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 0 24px; text-align: center; }
   #loading q.long { font-size: clamp(19px, 2.5vw, 30px); max-width: 26em; }
   #loading q { font: italic 400 clamp(24px, 3.6vw, 44px)/1.25 Georgia, "Times New Roman", serif; letter-spacing: 0; text-transform: none; color: #f1e6d2; max-width: 20em; quotes: "\201C" "\201D"; }
@@ -403,7 +407,8 @@ scene.add(hemi);
 
 /* ---------- course: the invented valley, or a real road built from survey data ---------- */
 const COURSE = new URLSearchParams(location.search).get('course') === 'leckhampton' ? 'leckhampton' : 'valley';
-const YEARLANE = !!SEASON && !COTS, RIDE_ID = YEARLANE ? 'seasons' : COURSE;      // The Four Seasons: built like the valley, but its own place for laps, ghost and log
+const YEARLANE = !!SEASON && !COTS, RIDE_ID = YEARLANE ? 'seasons' : COURSE;
+if (YEARLANE) $('loadmsg').textContent = 'Building the lane…';      // The Four Seasons: built like the valley, but its own place for laps, ghost and log
 // Scenery mode (?scenery): the ride drifts along on its own at a gentle pace with nothing on screen and the weather
 // slowly changing, for leaving on in the background. ?scenery=nobars also hides the handlebars.
 const SCENERY = new URLSearchParams(location.search).get('scenery');
@@ -3835,6 +3840,7 @@ function tick() {
   }
 
   composer.render();
+  if (first && !$('loading').classList.contains('hint')) { $('loading').classList.add('hint'); $('loadmsg').textContent = 'Ready · click to ride'; }   // the world is built: say so, and that a click skips the wait
   if (first && performance.now() >= (window.quoteUntil || 0)) { first = false; $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 900); }
   requestAnimationFrame(tick);
 }
