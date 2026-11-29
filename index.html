@@ -10,13 +10,14 @@
   canvas#c { display: block; width: 100vw; height: 100vh; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0a09;
     letter-spacing: .18em; text-transform: uppercase; font-size: 12px; color: #cdb99a; transition: opacity .8s; }
-  #hud { position: fixed; left: 30px; bottom: 26px; display: flex; gap: 26px;
+  #hud { position: fixed; left: 30px; bottom: 26px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 22px;
     text-shadow: 0 1px 12px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; pointer-events: none; }
-  #hud div { text-align: left; min-width: 70px; }
+  #hud div { text-align: left; min-width: 58px; }
+  #hud #h-pwn { display: block; } #hud #h-pwn[hidden] { display: none; }      /* 'no trainer', on its own line under the label so the row stays short */
   #hud b { display: block; font-size: 30px; font-weight: 300; letter-spacing: -.01em; }
   #hud span { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; opacity: .75; }
   #h-power.idle { pointer-events: auto; cursor: pointer; }        /* no trainer power: a click opens Connect bike */
-  #h-power.idle span { color: #ffc46b; opacity: 1; }
+  #h-power.idle #h-pwn { color: #ffc46b; opacity: 1; }
   /* top left: where you are. top right: trainer, voice and the menu. everything else lives in the menu. */
   #place { position: fixed; top: 18px; left: 18px; }
   #places { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
@@ -119,7 +120,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
-  <div id="h-power"><b id="h-pw">220</b><span id="h-pwl">avg watts</span></div>
+  <div id="h-power"><b id="h-pw">220</b><span id="h-pwl">avg watts</span><span id="h-pwn" hidden></span></div>
   <div><b id="h-sp">0:00</b><span>time</span></div>
   <div><b id="h-gr">0.0</b><span>gradient %</span></div>
   <div><b id="h-di">0.00</b><span>km</span></div>
@@ -2408,6 +2409,7 @@ addEventListener('keydown', e => { const b = document.querySelectorAll('#wx butt
 }
 
 /* ---------- cockpit ---------- */
+const hudEdge = new V3();
 const rig = new THREE.Group();
 rig.position.set(0, -0.33, -0.5);
 camera.add(rig);
@@ -3690,8 +3692,11 @@ function tick() {
     $('pwrrow').hidden = !!bike.dev;                        // and the power slider only while there is no trainer to read
     // say when the watts are not the rider's: no trainer at all, or one that has sent no power yet
     const mute = bike.dev && !bike.heard && performance.now() - bike.since > 5000;
-    const pl = !bike.dev ? 'avg watts · no trainer' : mute ? 'avg watts · no reading' : 'avg watts';
-    if ($('h-pwl').textContent !== pl) { $('h-pwl').textContent = pl; $('h-power').classList.toggle('idle', pl !== 'avg watts'); }
+    const pl = !bike.dev ? 'no trainer' : mute ? 'no reading' : '';
+    if ($('h-pwn').textContent !== pl) { $('h-pwn').textContent = pl; $('h-pwn').hidden = !pl; $('h-power').classList.toggle('idle', !!pl); }
+    // the numbers never sit over the handlebars: the row is only as wide as the gap to the left-hand hood, and wraps upward if it needs more
+    hudEdge.set(-0.24, 0.03, -0.11); rig.localToWorld(hudEdge).project(camera);
+    $('hud').style.maxWidth = Math.max(150, (hudEdge.x * 0.5 + 0.5) * innerWidth - 30 - 14) + 'px';
   }
 
   composer.render();
