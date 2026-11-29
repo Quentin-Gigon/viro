@@ -1194,7 +1194,7 @@ if (real) {
 }
 
 /* ---------- Christmas: chalets with lit windows, snow on the roof and smoke from the chimney ---------- */
-let snowAt = null, snowStep = null, santaStep = null, santaGo = null;
+let snowAt = null, snowStep = null, santaStep = null, santaGo = null, starStep = null;
 const chalets = [], xl = { p: [], c: [] }, XL_COLS = [[1, 0.62, 0.25], [1, 0.12, 0.08], [0.15, 0.9, 0.25], [0.2, 0.4, 1], [1, 0.75, 0.1]];
 if (XMAS) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), sc = new V3(), ps = new V3();
@@ -2011,6 +2011,27 @@ if (XMAS) {
     at(Math.min(1, u), v); sleigh.position.copy(v);
     v.project(camera); at(Math.min(1, u) + 0.012, f).project(camera);             // lean the sleigh along its climb, as the screen shows it
     smat.rotation = Math.atan2(f.y - v.y, Math.abs(f.x - v.x) * camera.aspect) * (f.x < v.x ? -1 : 1);
+  };
+}
+
+/* ---------- Christmas: one star, brighter than a star should be, standing over the mountains. It is where you look first
+   when the ride begins, and stays in that part of the sky all the way round ---------- */
+if (XMAS) {
+  const [sc, sg] = canvas2d(256, 256), c = 128;
+  const glow = (r, a) => { const g = sg.createRadialGradient(c, c, 0, c, c, r); g.addColorStop(0, `rgba(255,246,228,${a})`); g.addColorStop(0.25, `rgba(255,236,200,${a * 0.35})`); g.addColorStop(1, 'rgba(255,230,190,0)'); sg.fillStyle = g; sg.fillRect(0, 0, 256, 256); };
+  glow(120, 0.16); glow(34, 0.55); glow(9, 1);
+  const ray = (len, wid, a, rot) => { sg.save(); sg.translate(c, c); sg.rotate(rot); const g = sg.createLinearGradient(0, -len, 0, len); g.addColorStop(0, 'rgba(255,240,215,0)'); g.addColorStop(0.5, `rgba(255,248,235,${a})`); g.addColorStop(1, 'rgba(255,240,215,0)');
+    sg.fillStyle = g; sg.beginPath(); sg.moveTo(0, -len); sg.quadraticCurveTo(wid, 0, 0, len); sg.quadraticCurveTo(-wid, 0, 0, -len); sg.fill(); sg.restore(); };
+  ray(126, 4.5, 1, 0); ray(72, 4, 0.9, Math.PI / 2); ray(30, 3, 0.5, Math.PI / 4); ray(30, 3, 0.5, -Math.PI / 4);   // a long ray down toward the valley, a shorter one across
+  const tex = new THREE.CanvasTexture(sc); tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(7, 6.6, 5.9), transparent: true, blending: THREE.AdditiveBlending, fog: false, depthWrite: false });
+  const star = new THREE.Sprite(mat); star.renderOrder = 3; scene.add(star);
+  const DIST = 6000, EL = 0.31, f = new V3(); let az = null;
+  starStep = t => {
+    if (az === null) { if (t < 0.5) return; camera.getWorldDirection(f); az = Math.atan2(f.x, f.z) + 0.2; }
+    star.position.set(camera.position.x + Math.sin(az) * Math.cos(EL) * DIST, camera.position.y + Math.sin(EL) * DIST, camera.position.z + Math.cos(az) * Math.cos(EL) * DIST);
+    const tw = 1 + 0.05 * Math.sin(t * 1.7) + 0.035 * Math.sin(t * 4.3 + 1) + 0.02 * Math.sin(t * 9.1);      // it breathes, it does not flash
+    star.scale.setScalar(1000 * tw); mat.opacity = Math.max(0, 1 - wx.fog / 0.006) * (0.86 + 0.14 * tw);       // lost in the mist, like everything else
   };
 }
 
@@ -3577,7 +3598,7 @@ if (SCENERY !== null) { setClean(true); st.target = st.power = 90; if (SCENERY =
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  uTime.value += dt; if (snowStep) snowStep(uTime.value); if (santaStep) santaStep(uTime.value);
+  uTime.value += dt; if (snowStep) snowStep(uTime.value); if (santaStep) santaStep(uTime.value); if (starStep) starStep(uTime.value);
 
   // power -> speed: gravity, rolling resistance and air drag
   st.power += (st.target - st.power) * Math.min(1, dt * 3);
