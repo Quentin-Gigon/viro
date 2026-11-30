@@ -959,18 +959,21 @@ if (COAST) {
     sh.fragmentShader = `uniform float uTime, uTS; uniform sampler2D uDepth; varying vec2 vSeaP;
       float sh1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float sn1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(sh1(i), sh1(i + vec2(1, 0)), f.x), mix(sh1(i + vec2(0, 1)), sh1(i + vec2(1, 1)), f.x), f.y); }
-      float foamAmt = 0.;\n` + sh.fragmentShader.replace('#include <map_fragment>', `
+      float foamAmt = 0., seaFar = 0.;\n` + sh.fragmentShader.replace('#include <map_fragment>', `
       vec2 duv = vSeaP / uTS + 0.5; float inb = step(0., duv.x) * step(duv.x, 1.) * step(0., duv.y) * step(duv.y, 1.);
       float dep = mix(42., texture2D(uDepth, duv).r * 40. - 2., inb);                         // metres of water under this point
       vec3 wcol = mix(vec3(0.07, 0.36, 0.36), vec3(0.025, 0.17, 0.22), smoothstep(0.6, 8., dep));
       wcol = mix(wcol, vec3(0.012, 0.06, 0.1), smoothstep(6., 30., dep));
       wcol = mix(vec3(0.5, 0.47, 0.34), wcol, smoothstep(-0.3, 1.8, dep));                    // sand showing through the last of the water
-      float n = sn1(vSeaP * 0.045 + uTime * 0.02), lace = sn1(vSeaP * 0.9 + vec2(uTime * 0.25, 0.)) * 0.6 + sn1(vSeaP * 2.7 - uTime * 0.2) * 0.4;
+      seaFar = smoothstep(80., 900., length(vViewPosition));          // how far off this water is. It is a long way down and a long way out, so its detail should melt with distance
+      float n = sn1(vSeaP * 0.045 + uTime * 0.02), lace = mix(sn1(vSeaP * 0.9 + vec2(uTime * 0.25, 0.)) * 0.6 + sn1(vSeaP * 2.7 - uTime * 0.2) * 0.4, 0.46, smoothstep(0.04, 0.55, seaFar));
       float roll = sin(dep * 0.9 + uTime * 1.1 + n * 7.);                                   // sets coming in, breaking as the water shoals
       foamAmt = smoothstep(0.3, 0.95, roll) * smoothstep(11., 0.6, dep) * smoothstep(0.25, 0.6, lace) + smoothstep(3.2, 0.1, dep) * (0.5 + 0.5 * lace);
       foamAmt += smoothstep(0.6, 0.74, sn1(vSeaP * 0.02 + uTime * 0.03) * 0.6 + lace * 0.5) * 0.75 * smoothstep(3., 12., dep);     // white horses all the way out
       foamAmt = clamp(foamAmt, 0., 1.);
-      diffuseColor.rgb *= mix(wcol, vec3(0.95), foamAmt);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.95, foamAmt);'); };
+      foamAmt *= 1. - 0.45 * seaFar;
+      diffuseColor.rgb *= mix(wcol, vec3(0.95), foamAmt);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness + 0.3 * seaFar, 0.95, foamAmt);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, nonPerturbedNormal, 0.78 * smoothstep(0.02, 0.5, seaFar)));'); };      // far water: a soft sheen, not a pattern of ripples
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), seaMat); sea.receiveShadow = true; scene.add(sea); st0.sea = sea;
   st0.seaN = wn;
 }
