@@ -1118,7 +1118,8 @@ if (COAST) road.material.onBeforeCompile = s => {
       vec2 ruv = vRc.xy / vRc.w + Nw.xz * vec2(0.05, 0.11) * mix(0.22, 1., wet);        // on damp tarmac the grain of the surface must not scatter a whole bright sky into speckle
       float spread = mix(0.11, 0.006, wet);                         // damp tarmac smears the light into a long streak; a puddle holds it sharp
       vec3 rc = vec3(0.); float tw = 0.;
-      for (int i = 0; i < 9; i++) { float k = float(i) / 8. - 0.5, w = 1. - abs(k) * 1.6; rc += texture2D(uRefl, clamp(ruv + vec2(0., k * spread), 0.001, 0.999)).rgb * w; tw += w; }
+      float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));      // each pixel takes its samples at slightly different heights, so the blur is smooth and never steps
+      for (int i = 0; i < 14; i++) { float k = (float(i) + jit) / 14. - 0.5, w = 1. - abs(k) * 1.6; rc += texture2D(uRefl, clamp(ruv + vec2(0., k * spread), 0.001, 0.999)).rgb * w; tw += w; }
       outgoingLight = outgoingLight * mix(1., 0.7, wet) + rc / tw * fr * mix(0.6, 1.7, wet);
       #include <opaque_fragment>`);
 };
