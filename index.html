@@ -953,10 +953,11 @@ if (COAST) {
   const [wc, wg] = canvas2d(256, 256), im = wg.createImageData(256, 256), WH = (x, y) => { let s = 0; for (const [fx, fy, a] of [[2, 5, 1], [5, 9, 0.5], [11, 17, 0.25], [23, 31, 0.12]]) s += a * Math.sin((x * fx + y * fy * 0.4) / 256 * 6.2832 + fx) * Math.cos((y * fy - x * fx * 0.3) / 256 * 6.2832 + fy); return s; };
   for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const i = (y * 256 + x) * 4; im.data[i] = 128 + (WH(x + 1, y) - WH(x - 1, y)) * 150; im.data[i + 1] = 128 + (WH(x, y + 1) - WH(x, y - 1)) * 150; im.data[i + 2] = 235; im.data[i + 3] = 255; }
   wg.putImageData(im, 0, 0); const wn = new THREE.CanvasTexture(wc); wn.wrapS = wn.wrapT = THREE.RepeatWrapping; wn.repeat.set(230, 230); wn.anisotropy = MAX_ANISO;
-  const seaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.27, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 1.25 });
-  seaMat.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.uniforms.uDepth = { value: dt }; sh.uniforms.uTS = { value: TS };
-    sh.vertexShader = 'varying vec2 vSeaP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSeaP = (modelMatrix * vec4(position, 1.)).xz;');
-    sh.fragmentShader = `uniform float uTime, uTS; uniform sampler2D uDepth; varying vec2 vSeaP;
+  const seaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.27, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 0.3 });
+  const seaWet = st0.seaWet = { rt: new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), mat: { value: new THREE.Matrix4() }, cam: new THREE.PerspectiveCamera() };      // the sea is level, so one true mirror serves all of it
+  seaMat.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.uniforms.uDepth = { value: dt }; sh.uniforms.uTS = { value: TS }; sh.uniforms.uSeaMat = seaWet.mat; sh.uniforms.uSeaRefl = { value: seaWet.rt.texture };
+    sh.vertexShader = 'varying vec2 vSeaP; varying vec4 vSeaRc; uniform mat4 uSeaMat;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vec4 swp = modelMatrix * vec4(position, 1.); vSeaP = swp.xz; vSeaRc = uSeaMat * swp;');
+    sh.fragmentShader = `uniform float uTime, uTS; uniform sampler2D uDepth, uSeaRefl; varying vec2 vSeaP; varying vec4 vSeaRc;
       float sh1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float sn1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(sh1(i), sh1(i + vec2(1, 0)), f.x), mix(sh1(i + vec2(0, 1)), sh1(i + vec2(1, 1)), f.x), f.y); }
       float foamAmt = 0., seaFar = 0.;\n` + sh.fragmentShader.replace('#include <map_fragment>', `
@@ -977,7 +978,16 @@ if (COAST) {
         { vec2 a = vec2(0.8, 0.6), b = vec2(-0.3, 0.95), c = vec2(0.95, -0.25);                // far water keeps its long swells and loses its small ripples: broad soft lights, never a fine pattern
           float wob = sn1(vSeaP * 0.012) * 9. + sn1(vSeaP * 0.031 + 4.) * 5.;                       // no two swells quite alike
           vec2 sw = a * cos(dot(vSeaP, a) * 0.085 + uTime * 0.5 + wob) * 0.5 + b * cos(dot(vSeaP, b) * 0.16 + uTime * 0.7 + 1.3 - wob * 0.7) * 0.32 + c * cos(dot(vSeaP, c) * 0.29 + uTime * 0.9 + 4. + wob * 1.3) * 0.2;
-          normal = normalize(mix(normal, nonPerturbedNormal, 0.88 * smoothstep(0.02, 0.45, seaFar)) + (viewMatrix * vec4(sw.x, 0., sw.y, 0.)).xyz * 0.06 * (1. - smoothstep(900., 3200., length(vViewPosition)))); }`); };
+          normal = normalize(mix(normal, nonPerturbedNormal, 0.88 * smoothstep(0.02, 0.45, seaFar)) + (viewMatrix * vec4(sw.x, 0., sw.y, 0.)).xyz * 0.06 * (1. - smoothstep(900., 3200., length(vViewPosition)))); }`)
+      .replace('#include <opaque_fragment>', `
+        { vec3 Nw = normalize((vec4(normal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vec3(vSeaP.x, 0., vSeaP.y));      // the sky, the moon, the cliffs and the lights, taken from the mirror and broken up by the swell
+          float fr = min(0.03 + 0.97 * pow(1. - max(dot(Nw, Vw), 0.), 5.), 0.7);                                                // a rough sea never becomes a perfect mirror, even at the horizon
+          vec2 ruv = vSeaRc.xy / vSeaRc.w + Nw.xz * vec2(0.07, 0.3);
+          float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), spr = mix(0.05, 0.14, seaFar);
+          vec3 rc = vec3(0.); float tw = 0.;
+          for (int i = 0; i < 10; i++) { float k = (float(i) + jit) / 10. - 0.5, w = 1. - abs(k) * 1.5; rc += texture2D(uSeaRefl, clamp(ruv + vec2(0., k * spr), 0.001, 0.999)).rgb * w; tw += w; }      // pulled out long, toward you: that is the path of light
+          outgoingLight = outgoingLight * (1. - 0.55 * fr) + rc / tw * fr * (1. - foamAmt) * 0.8 * (0.72 + 0.56 * sn1(vSeaP * vec2(0.05, 0.3) + uTime * 0.25)); }      // and the swell breaks the light into moving patches
+        #include <opaque_fragment>`); };
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), seaMat); sea.receiveShadow = true; scene.add(sea); st0.sea = sea;
   st0.seaN = wn;
 }
@@ -2415,6 +2425,13 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sh
         float cl = fbm(q), tear = smoothstep(0.52, 0.8, fbm(q * 2.3 + 9.));
         col = mix(uH, uZ, smoothstep(0.0, 0.42, up)) * (0.5 + 1.0 * cl) + uH * tear * 0.5 * smoothstep(0.05, 0.5, up);
         col += uG * exp(-up * 15.) * (0.07 + 1.5 * pow(sg, 7.)) * (0.55 + 0.8 * cl) + uG * 0.12 * pow(sg, 3.) * tear * exp(-up * 3.5);
+        { vec2 ts = normalize(uSunD.xz); float under = clamp((cl - fbm(q + ts * 0.22)) * 4.2, 0., 1.), under2 = clamp((fbm(q * 2.3 + 9.) - fbm(q * 2.3 + 9. + ts * 0.3)) * 3., 0., 1.);      // the last light comes in under the cloud: every belly and edge that faces it burns, the tops stay dark
+          col += uG * (under * 0.3 + under2 * 0.13) * exp(-up * 3.4) * (0.05 + 1.2 * pow(sg, 4.)) * smoothstep(0.0, 0.07, up); }
+        { vec2 cz = normalize(dn.xz), lean = cz + vec2(-cz.y, cz.x) * up * 0.9;                                    // rain a few miles out: grey curtains hanging from the cloud, leaning with the wind, with the light showing through them
+          float where = smoothstep(0.42, 0.62, n(cz * 2.1 + 3.7)) + smoothstep(0.5, 0.72, n(cz * 5.3 + 11.)) * 0.6;
+          float strands = 0.45 + 0.55 * fbm(lean * 17. + uTime * 0.004);
+          float veil = clamp(where, 0., 1.) * strands * smoothstep(0.3, 0.02, up) * smoothstep(-0.01, 0.015, dn.y);
+          col = mix(col, uH * (0.42 + 0.3 * cl) + uG * 0.035 * pow(sg, 2.), veil * 0.8); }
         { float md = distance(dn, uMoonD), veil = smoothstep(0.3, 0.72, cl + tear * -0.25);                       // the moon, up on the dark side of the sky, coming and going behind the cloud
           vec2 mq = (dn.xz - uMoonD.xz) * 46.; float face = 0.78 + 0.3 * fbm(mq * 1.3 + 2.) - 0.22 * smoothstep(0.55, 0.75, fbm(mq * 0.7 + 7.));
           col += vec3(0.96, 0.94, 0.86) * uGain * 7.5 * face * smoothstep(0.0215, 0.0195, md) * (1. - 0.82 * veil);
@@ -3203,7 +3220,8 @@ if (COAST) {
   // what the wet road can hold: the sky, the land, the sea and the lighthouses (not the rain, the grass or the bike)
   for (const o of [dome, terrain, st0.sea, ...houses.map(h => h.G), ...ships]) o.traverse(c => c.layers.enable(2));
   coastWet.cam.layers.set(2); lens.uniforms.uStorm.value = 1; rainU.uFine.value = 1;
-  const sizeWet = () => { const pr = renderer.getPixelRatio(); coastWet.rt.setSize(Math.round(innerWidth * pr * 0.5), Math.round(innerHeight * pr * 0.5)); }; addEventListener('resize', sizeWet); sizeWet();
+  st0.seaWet.cam.layers.set(2);
+  const sizeWet = () => { const pr = renderer.getPixelRatio(); st0.seaWet.rt.setSize(Math.round(innerWidth * pr * 0.5), Math.round(innerHeight * pr * 0.5)); coastWet.rt.setSize(Math.round(innerWidth * pr * 0.5), Math.round(innerHeight * pr * 0.5)); }; addEventListener('resize', sizeWet); sizeWet();
   const mn = new V3(), mp = new V3(), mt = new V3(), mu = new V3(), fw = new V3(), refl = (v, pt) => { const d = (pt ? v.clone().sub(pose.p) : v).dot(mn); return v.addScaledVector(mn, -2 * d); };
   coastStep = () => { const now = uTime.value; lens.uniforms.uSpeed.value *= 0.3;      // go easy on the speed streaks here: they drag the road's reflections into lines
     head.position.copy(body.position).addScaledVector(pose.t, 1.0); head.position.y -= 0.45; head.target.position.copy(body.position).addScaledVector(pose.t, 12); head.target.position.y -= 1.6; head.target.updateMatrixWorld();      // the lamp is on the bars, so its light falls in the lane you are riding, not in the middle of the road
@@ -3220,6 +3238,11 @@ if (COAST) {
       mc.position.copy(mp); mc.up.copy(mu); mc.lookAt(mt); mc.updateMatrixWorld();
       coastWet.mat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
       const dp = dome.position.clone(); dome.position.copy(mp); dome.updateMatrixWorld(); renderer.setRenderTarget(coastWet.rt); renderer.render(scene, mc); renderer.setRenderTarget(null); dome.position.copy(dp); dome.updateMatrixWorld(); }
+    { const mc = st0.seaWet.cam, cp = camera.position;                // and the sea's mirror: the same view from as far below the water as you are above it
+      mc.fov = camera.fov; mc.aspect = camera.aspect; mc.near = 1; mc.far = 9000; mc.updateProjectionMatrix();
+      mc.position.set(cp.x, -cp.y, cp.z); mu.set(0, 1, 0).applyQuaternion(camera.quaternion); mc.up.set(mu.x, -mu.y, mu.z); mc.lookAt(mt.set(cp.x + fw.x, -(cp.y + fw.y), cp.z + fw.z)); mc.updateMatrixWorld();
+      st0.seaWet.mat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
+      const dp = dome.position.clone(); dome.position.copy(mc.position); dome.updateMatrixWorld(); st0.sea.visible = false; renderer.setRenderTarget(st0.seaWet.rt); renderer.render(scene, mc); renderer.setRenderTarget(null); st0.sea.visible = true; dome.position.copy(dp); dome.updateMatrixWorld(); }
     if (fl > 0.002) { hemi.intensity += fl * 5; const k = fl * hazeLum; scene.fog.color.setRGB(scene.fog.color.r + k * 0.5, scene.fog.color.g + k * 0.55, scene.fog.color.b + k * 0.75); }
   };
 }
