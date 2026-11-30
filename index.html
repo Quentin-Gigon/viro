@@ -3873,6 +3873,11 @@ function startAudio() {
   };
   audio = { ac, buf, wind: mk('bandpass', 500, 0.5), tyre: mk('lowpass', 240, 0.8), rain: mk('highpass', 2600, 0.5) };
   if (XMAS) startXmas(audio);
+  if (COAST) {                       // the sea, a long way down on your left: a low roar that swells and falls with each set, and the hiss of white water over it
+    const side = (type, freq, q, pan) => { const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+      const g = ac.createGain(); g.gain.value = 0; const p = ac.createStereoPanner(); p.pan.value = pan; src.connect(f).connect(g).connect(p).connect(ac.destination); src.start(0, Math.random() * 1.5); return { f, g }; };
+    audio.sea = side('lowpass', 300, 0.3, -0.45); audio.surf = side('bandpass', 1300, 0.4, -0.6);
+  }
 }
 
 /* ---------- Christmas sounds, all made here rather than loaded: snow crunching under the tyres, a sleigh going by
@@ -4551,7 +4556,10 @@ function tick() {
     audio.wind.g.gain.setTargetAtTime(Math.min(0.5, st.v * st.v / 400 * 0.35), t, 0.2);
     audio.wind.f.frequency.setTargetAtTime(300 + st.v * 40, t, 0.2);
     audio.tyre.g.gain.setTargetAtTime(Math.min(0.175, st.v / 15 * 0.125) * (XMAS ? 0.8 : COAST ? 0.4 : 1), t, 0.2);   // kept under the wind at every speed; on snow the hiss is mostly crunch, and stays as quiet as it was
-    audio.rain.g.gain.setTargetAtTime(wx.rain * 0.1, t, 0.4);
+    audio.rain.g.gain.setTargetAtTime(wx.rain * (COAST ? 0.035 : 0.1), t, 0.4);
+    if (audio.sea) { const u = uTime.value, set = 0.55 + 0.45 * Math.sin(u * 0.13), wave = Math.pow(0.5 + 0.5 * Math.sin(u * 0.6), 2);      // in time with the sets you can see breaking below
+      audio.sea.g.gain.setTargetAtTime(0.09 + 0.07 * set * (0.5 + 0.5 * wave), t, 0.6); audio.sea.f.frequency.setTargetAtTime(240 + 160 * wave * set, t, 0.6);
+      audio.surf.g.gain.setTargetAtTime(0.004 + 0.022 * set * wave, t, 0.5); }
     if (xmas) stepXmas(Math.min(dt, 0.1));
     stepSound();
   }
