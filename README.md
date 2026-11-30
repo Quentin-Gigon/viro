@@ -2,12 +2,11 @@
 
 A proof-of-concept indoor cycling ride that runs in the browser (Three.js, one `index.html`).
 
-Live: https://golden-hour-ride.space.fast/ · Leckhampton loop: https://golden-hour-ride.space.fast/?course=leckhampton · The Four Seasons: https://golden-hour-ride.space.fast/?season=autumn · Atlantic Coast: https://golden-hour-ride.space.fast/?theme=coast · Night Shift: https://golden-hour-ride.space.fast/?theme=port
+Live: https://golden-hour-ride.space.fast/ · Leckhampton loop: https://golden-hour-ride.space.fast/?course=leckhampton · The Four Seasons: https://golden-hour-ride.space.fast/?season=autumn · Atlantic Coast: https://golden-hour-ride.space.fast/?theme=coast
 
 ## What's in it
 
 - Atlantic Coast: a 4 km clifftop road round a headland at dusk, with a storm coming in. The sea is far below on your left the whole way. The road is wet and holds the sky in its puddles; the sea mirrors the cloud, the moon and the last light, with swell coming in and surf on the rocks. Rain falls in shafts out at sea, lightning comes now and then, and two lighthouses turn offshore. You ride the middle of the road, with the bike's own light ahead of you. It has one weather and one season, real climbs and descents, and its own lap times, ghost and ride log.
-- Night Shift: a flat 1.1 km loop through a container port at night in the rain: alleys of stacked containers, cranes, a ship alongside the quay, floodlights mirrored in the wet ground, and lightning.
 - The Four Seasons: a 5.2 km country lane through an avenue of trees, past a lake, a wheat field, a flower meadow, a field of rape and a lone tree on a hill. Each lap moves on one season: the leaves turn and fall, snow settles, blossom comes, then summer. The weather follows the year (a spring shower, autumn mist, the first snow), and so does the sound. Choose it under the course button; the season buttons in Settings choose where in the year the ride begins. It keeps its own lap times, ghost and ride log.
 - Two more courses: an invented mountain valley, and a real 11.9 km Leckhampton loop built from Environment Agency lidar, dressed as the 19th-century hill (sheep, hay stooks, quarry smoke).
 - Four looks: Golden, Overcast, Rain and Mist. Buttons at the top, keys 1–4, or by voice.
