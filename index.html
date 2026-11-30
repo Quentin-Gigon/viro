@@ -2429,11 +2429,13 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sh
       vec3 dn = normalize(vDir); vec3 col = mix(uH, uZ, smoothstep(0.2, 0.9, vDir.y));
       float sg = max(dot(dn, uSunD), 0.);
       if (uStorm > 0.5) {                                   // a storm at dusk: heavy cloud, torn in places, and one hot band of last light where the sun went into the sea
-        float up = max(dn.y, 0.); vec2 q = dn.xz / (up + 0.2) * 1.5 + uTime * 0.012;
-        float cl = fbm(q), tear = smoothstep(0.52, 0.8, fbm(q * 2.3 + 9.));
+        float up = max(dn.y, 0.); vec2 q0 = dn.xz / (up + 0.2) * 1.5, q = q0 + uTime * vec2(0.009, 0.005), q2 = q0 * 2.3 + 9. + uTime * vec2(0.05, -0.014);      // three decks of cloud, each on its own wind: the high sheet drifts, the broken cloud under it moves faster and across it, and low scud races beneath both
+        float cl = fbm(q), tear = smoothstep(0.52, 0.8, fbm(q2));
         col = mix(uH, uZ, smoothstep(0.0, 0.42, up)) * (0.5 + 1.0 * cl) + uH * tear * 0.5 * smoothstep(0.05, 0.5, up);
+        { float scud = smoothstep(0.52, 0.74, fbm(q0 * 1.25 + 31. + uTime * vec2(-0.085, 0.05))) * smoothstep(0.02, 0.2, up);      // the low scud: dark rags going over fast
+          col *= 1. - 0.4 * scud; }
         col += uG * exp(-up * 15.) * (0.07 + 1.5 * pow(sg, 7.)) * (0.55 + 0.8 * cl) + uG * 0.12 * pow(sg, 3.) * tear * exp(-up * 3.5);
-        { vec2 ts = normalize(uSunD.xz); float under = clamp((cl - fbm(q + ts * 0.22)) * 4.2, 0., 1.), under2 = clamp((fbm(q * 2.3 + 9.) - fbm(q * 2.3 + 9. + ts * 0.3)) * 3., 0., 1.);      // the last light comes in under the cloud: every belly and edge that faces it burns, the tops stay dark
+        { vec2 ts = normalize(uSunD.xz); float under = clamp((cl - fbm(q + ts * 0.22)) * 4.2, 0., 1.), under2 = clamp((fbm(q2) - fbm(q2 + ts * 0.3)) * 3., 0., 1.);      // the last light comes in under the cloud: every belly and edge that faces it burns, the tops stay dark
           col += uG * (under * 0.3 + under2 * 0.13) * exp(-up * 3.4) * (0.05 + 1.2 * pow(sg, 4.)) * smoothstep(0.0, 0.07, up); }
         { vec2 cz = normalize(dn.xz), lean = cz + vec2(-cz.y, cz.x) * (up * 1.1 + (n(cz * 9. + up * 14.) - 0.5) * 0.035);                 // rain a few miles out: separate shafts falling from the cloud base to the sea, leaning hard with the wind
           float cells = n(lean * 4.3 + 3.7), shaft = smoothstep(0.56, 0.74, cells) + 0.7 * smoothstep(0.6, 0.76, n(lean * 9.5 + 11.));      // a few broad ones and some narrow ones between
