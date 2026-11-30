@@ -4028,7 +4028,7 @@ addEventListener('pointerdown', startAudio); addEventListener('keydown', startAu
 
 /* ---------- ride ---------- */
 const QS = new URLSearchParams(location.search), STILL = QS.has('still'), PH = { h: +QS.get('camh') || 1.52, look: QS.has('looky') ? +QS.get('looky') : 0.3, fov: +QS.get('fov') || 0 };      // photo mode: where the still camera stands and looks
-const MASS = 80, LANE = STILL ? 0 : -1.75, clock = new THREE.Clock();
+const MASS = 80, LANE = STILL || COAST ? 0 : -1.75, clock = new THREE.Clock();      // on the coast you have the road to yourself, so you ride the crown of it
 const pose = mkPose(), ahead = mkPose(), probe = mkPose(), look = new V3(), sunNdc = new V3(), fwd = new V3();
 
 /* ---------- pacer: a computer rider who holds a steady power on the same road ----------
