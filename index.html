@@ -395,6 +395,7 @@ portAt.LAP = 4 * (PORT_A - PORT_R) + 4 * (PORT_B - PORT_R) + 2 * Math.PI * PORT_
 // ?theme=coast: a clifftop road round a headland in the far south-west: the Atlantic a long way down on your left, coves, stacks and surf
 const COAST = new URLSearchParams(location.search).get('theme') === 'coast' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
 const coastR = a => 640 + 95 * Math.sin(3 * a + 0.6) + 70 * Math.sin(5 * a + 2.1) + 34 * Math.sin(9 * a + 1), coastY = a => 76 + 24 * Math.sin(2 * a + 1) + 5 * Math.sin(4 * a + 0.5) + 3 * Math.sin(7 * a);
+const LIGHTS = [0.55, 3.6].map(a => ({ x: Math.cos(a) * (coastR(a) + 300), z: Math.sin(a) * (coastR(a) + 300) }));      // two lighthouses, each on its own rock off the headlands
 const SEASON = COTS ? 1.5001 : (v => v !== null && !XMAS && !ALPINE && !PORT && !COAST && new URLSearchParams(location.search).get('course') !== 'leckhampton'
   ? ({ spring: 0.5, summer: 1.5, autumn: 2.55, winter: 3.6 }[v] ?? (parseFloat(v) || 0)) + 0.0001 : null)(new URLSearchParams(location.search).get('season'));
 const uYear = { value: SEASON || 0 }, uSeasTint = { value: new V3(1, 1, 1) }, uSeasDry = { value: 0 }, uFlowers = { value: 0 }, uLitter = { value: 0 }, uLeafFall = { value: 0 }, uGround = { value: 0 }, uPetal = { value: 0 }, uDapple = { value: 0 };
@@ -699,7 +700,8 @@ function baseH(x, z) {
     const fall = 18 + 26 * fine + Math.max(0, top) * 0.2, t = Math.min(1, dc / fall);
     const h = top - (top + 5) * (t * t * (3 - 2 * t)) + (rg - 0.4) * 11 * Math.sin(t * Math.PI) - Math.max(0, dc - fall) * 0.07;
     const stack = (ridged(x / 55 + 31, z / 55 + 17, 3) - 0.56) * 250 * smooth(40, 110, dc) * (1 - smooth(170, 330, dc));     // skerries and stacks standing off the headlands
-    return Math.max(-40, h);
+    let rock = -99; for (const L of LIGHTS) { const d = Math.hypot(x - L.x, z - L.z); if (d < 110) rock = Math.max(rock, 15 * smooth(74, 10, d) - 4 + (rg - 0.4) * 9 * smooth(95, 30, d) + (fine - 0.5) * 5); }
+    return Math.max(-40, h, rock);
   }
   if (real) return demH(x, z);
   const r = Math.hypot(x, z) || 1;
@@ -950,8 +952,8 @@ if (COAST) {
   const dt = new THREE.DataTexture(dep, TW, TW, THREE.RGBAFormat, THREE.UnsignedByteType); dt.magFilter = dt.minFilter = THREE.LinearFilter; dt.needsUpdate = true;
   const [wc, wg] = canvas2d(256, 256), im = wg.createImageData(256, 256), WH = (x, y) => { let s = 0; for (const [fx, fy, a] of [[2, 5, 1], [5, 9, 0.5], [11, 17, 0.25], [23, 31, 0.12]]) s += a * Math.sin((x * fx + y * fy * 0.4) / 256 * 6.2832 + fx) * Math.cos((y * fy - x * fx * 0.3) / 256 * 6.2832 + fy); return s; };
   for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const i = (y * 256 + x) * 4; im.data[i] = 128 + (WH(x + 1, y) - WH(x - 1, y)) * 150; im.data[i + 1] = 128 + (WH(x, y + 1) - WH(x, y - 1)) * 150; im.data[i + 2] = 235; im.data[i + 3] = 255; }
-  wg.putImageData(im, 0, 0); const wn = new THREE.CanvasTexture(wc); wn.wrapS = wn.wrapT = THREE.RepeatWrapping; wn.repeat.set(420, 420); wn.anisotropy = MAX_ANISO;
-  const seaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.4, 0.4), envMapIntensity: 0.5 });
+  wg.putImageData(im, 0, 0); const wn = new THREE.CanvasTexture(wc); wn.wrapS = wn.wrapT = THREE.RepeatWrapping; wn.repeat.set(230, 230); wn.anisotropy = MAX_ANISO;
+  const seaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.27, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 1.25 });
   seaMat.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.uniforms.uDepth = { value: dt }; sh.uniforms.uTS = { value: TS };
     sh.vertexShader = 'varying vec2 vSeaP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSeaP = (modelMatrix * vec4(position, 1.)).xz;');
     sh.fragmentShader = `uniform float uTime, uTS; uniform sampler2D uDepth; varying vec2 vSeaP;
@@ -960,13 +962,13 @@ if (COAST) {
       float foamAmt = 0.;\n` + sh.fragmentShader.replace('#include <map_fragment>', `
       vec2 duv = vSeaP / uTS + 0.5; float inb = step(0., duv.x) * step(duv.x, 1.) * step(0., duv.y) * step(duv.y, 1.);
       float dep = mix(42., texture2D(uDepth, duv).r * 40. - 2., inb);                         // metres of water under this point
-      vec3 wcol = mix(vec3(0.1, 0.62, 0.58), vec3(0.03, 0.33, 0.4), smoothstep(0.6, 8., dep));
-      wcol = mix(wcol, vec3(0.02, 0.15, 0.27), smoothstep(6., 30., dep));
+      vec3 wcol = mix(vec3(0.07, 0.36, 0.36), vec3(0.025, 0.17, 0.22), smoothstep(0.6, 8., dep));
+      wcol = mix(wcol, vec3(0.012, 0.06, 0.1), smoothstep(6., 30., dep));
       wcol = mix(vec3(0.5, 0.47, 0.34), wcol, smoothstep(-0.3, 1.8, dep));                    // sand showing through the last of the water
       float n = sn1(vSeaP * 0.045 + uTime * 0.02), lace = sn1(vSeaP * 0.9 + vec2(uTime * 0.25, 0.)) * 0.6 + sn1(vSeaP * 2.7 - uTime * 0.2) * 0.4;
-      float roll = sin(dep * 1.25 + uTime * 0.85 + n * 7.);                                   // sets coming in, breaking as the water shoals
-      foamAmt = smoothstep(0.5, 0.97, roll) * smoothstep(7., 0.6, dep) * smoothstep(0.25, 0.6, lace) + smoothstep(1.7, 0.1, dep) * (0.45 + 0.55 * lace);
-      foamAmt += smoothstep(0.68, 0.8, sn1(vSeaP * 0.02 + uTime * 0.03) * 0.6 + lace * 0.5) * 0.35 * smoothstep(3., 12., dep);     // the odd white horse further out
+      float roll = sin(dep * 0.9 + uTime * 1.1 + n * 7.);                                   // sets coming in, breaking as the water shoals
+      foamAmt = smoothstep(0.3, 0.95, roll) * smoothstep(11., 0.6, dep) * smoothstep(0.25, 0.6, lace) + smoothstep(3.2, 0.1, dep) * (0.5 + 0.5 * lace);
+      foamAmt += smoothstep(0.6, 0.74, sn1(vSeaP * 0.02 + uTime * 0.03) * 0.6 + lace * 0.5) * 0.75 * smoothstep(3., 12., dep);     // white horses all the way out
       foamAmt = clamp(foamAmt, 0., 1.);
       diffuseColor.rgb *= mix(wcol, vec3(0.95), foamAmt);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.95, foamAmt);'); };
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), seaMat); sea.receiveShadow = true; scene.add(sea);
@@ -2329,9 +2331,9 @@ if (real && real.quarry) {
 // An overcast lid: a dome that greys out the clear sky by a chosen amount.
 const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, transparent: true, depthWrite: false,
-  uniforms: { uH: { value: new V3() }, uZ: { value: new V3() }, uSunD: { value: new V3(0, 1, 0) }, uG: { value: new V3() }, uA: { value: 0 }, uPaint: { value: 0 }, uGain: { value: hazeLum * 1.5 }, uTime },
+  uniforms: { uH: { value: new V3() }, uZ: { value: new V3() }, uSunD: { value: new V3(0, 1, 0) }, uG: { value: new V3() }, uStorm: { value: 0 }, uFlash: { value: 0 }, uA: { value: 0 }, uPaint: { value: 0 }, uGain: { value: hazeLum * 1.5 }, uTime },
   vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `uniform vec3 uH, uZ, uSunD, uG; uniform float uA, uPaint, uGain, uTime; varying vec3 vDir;
+  fragmentShader: `uniform vec3 uH, uZ, uSunD, uG; uniform float uA, uPaint, uGain, uTime, uStorm, uFlash; varying vec3 vDir;
     float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
       return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -2358,7 +2360,14 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sh
     }
     void main(){
       vec3 dn = normalize(vDir); vec3 col = mix(uH, uZ, smoothstep(0.2, 0.9, vDir.y));
-      float sg = max(dot(dn, uSunD), 0.); col += uG * (pow(sg, 5.) * 0.7 + pow(sg, 40.) * 1.3 + 0.22 * (1. - smoothstep(0., 0.3, dn.y)));   // the sky burning round a low sun, and a warm band along the whole horizon
+      float sg = max(dot(dn, uSunD), 0.);
+      if (uStorm > 0.5) {                                   // a storm at dusk: heavy cloud, torn in places, and one hot band of last light where the sun went into the sea
+        float up = max(dn.y, 0.); vec2 q = dn.xz / (up + 0.2) * 1.5 + uTime * 0.012;
+        float cl = fbm(q), tear = smoothstep(0.52, 0.8, fbm(q * 2.3 + 9.));
+        col = mix(uH, uZ, smoothstep(0.0, 0.42, up)) * (0.5 + 1.0 * cl) + uH * tear * 0.5 * smoothstep(0.05, 0.5, up);
+        col += uG * exp(-up * 15.) * (0.07 + 1.5 * pow(sg, 7.)) * (0.55 + 0.8 * cl) + uG * 0.12 * pow(sg, 3.) * tear * exp(-up * 3.5);
+        col += vec3(0.6, 0.66, 0.95) * uGain * uFlash * (0.15 + 1.6 * cl * cl) * smoothstep(-0.05, 0.3, dn.y);
+      } else col += uG * (pow(sg, 5.) * 0.7 + pow(sg, 40.) * 1.3 + 0.22 * (1. - smoothstep(0., 0.3, dn.y)));   // the sky burning round a low sun, and a warm band along the whole horizon
       if (uPaint > 0.01) col = mix(col, starry(normalize(vDir)) * uGain, uPaint);
       gl_FragColor = vec4(col, uA);
     }`
@@ -2432,13 +2441,14 @@ WEATHER.alpsnow = { ...WEATHER.golden, sun: 6, sunCol: [1, 0.8, 0.62], hemi: 3.6
 WEATHER.alpsun = { ...WEATHER.alpine, snow: 0 };                                               // the same clear evening with nothing falling
 WEATHER.alpfresh = { ...WEATHER.alpine, snow: 0, settle: 1, hemi: 3.0, expo: 0.33, mote: 0.9, rays: 1.1 };   // the snow has stopped and the sun is back out on it
 // Night Shift: no sun at all. The lamps do the lighting; this only sets the dark, the haze and the exposure.
+// The coast at dusk with a storm coming in: no sun, a lid of dark cloud, and one band of last light burning along the sea's edge.
+WEATHER.storm = { ...WEATHER.rain, sun: 0, hemi: 0.62, fog: 0.00075, fogCol: grey(0.1, 0.115, 0.17), dome: 1, domeH: grey(0.15, 0.155, 0.21), domeZ: grey(0.035, 0.04, 0.065), cloud: 1, cLit: grey(0.5, 0.36, 0.34), cDark: grey(0.07, 0.08, 0.12), mote: 0, rays: 0, rain: 1, rough: 0.16, tint: 0.5, ground: 0.6, paint: 0, expo: 0.56 };
 WEATHER.port = { ...WEATHER.rain, sun: 0, hemi: 0.16, fog: 0.0072, fogCol: [0.036, 0.031, 0.027], dome: 0, cloud: 0, rain: 0, expo: 1 };
 for (const k in WEATHER) WEATHER[k].snow ??= 0;
-if (COAST) Object.assign(WEATHER.golden, { fog: 0.00036, mote: 0.5, rays: 0.8, expo: 0.36 });      // sea air: clear to the horizon
 const wx = JSON.parse(JSON.stringify(WEATHER.golden));
 let wxTarget = WEATHER.golden;
 function setWeather(name, instant) {
-  if (!WEATHER[name] || !(SEASON || ALPINE || (PORT && name === 'port') || document.querySelector(`#wx [data-w="${name}"]`))) return;   // only the weathers this season offers (the lane and the high pass bring their own)
+  if (!WEATHER[name] || !(SEASON || ALPINE || (PORT && name === 'port') || (COAST && name === 'storm') || document.querySelector(`#wx [data-w="${name}"]`))) return;   // only the weathers this season offers (the lane and the high pass bring their own)
   wxTarget = WEATHER[name];
   if (instant) { Object.assign(wx, JSON.parse(JSON.stringify(wxTarget))); uSettle.value = wxTarget.settle || 0; }
   // re-bake what the road and bike reflect, using the new sky
@@ -2481,6 +2491,9 @@ if (XMAS) document.querySelector('#wx [data-w="rain"]')?.remove(); else if (!ALP
 if (XMAS) setWeather('snow', true);
 if (ALPINE) { WEATHER.snow = WEATHER.alpsnow; }
 if (ALPINE) setWeather('alpine', true);
+if (COAST) { document.querySelectorAll('#wx button').forEach(b => b.remove()); $('wx').hidden = true; sun.castShadow = false;
+  dome.material.uniforms.uSunD.value.set(sunFlat.x, 0.015, sunFlat.z).normalize(); dome.material.uniforms.uG.value.fromArray(grey(4.2, 1.5, 0.45)); dome.material.uniforms.uStorm.value = 1;      // where the sun went down
+  setWeather('storm', true); }
 if (PORT) { document.querySelectorAll('#wx button').forEach(b => b.remove()); setWeather('port', true); scene.environment = null; sky.visible = false; dome.visible = false; sun.castShadow = false; }
 let stepSeason = null;
 if (SEASON) {
@@ -3084,6 +3097,46 @@ portStep = dt => {
   uTexMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
   ground.visible = water.visible = body.visible = false; renderer.setRenderTarget(reflRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); ground.visible = water.visible = body.visible = true;
 };
+}
+
+/* ---------- the coast at dusk: lighthouses, lightning, the bike's own light, and white posts along the drop ---------- */
+let coastStep = null;
+if (COAST) {
+  const glow = (() => { const [c, g] = canvas2d(128, 128), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.08, 'rgba(255,255,255,.5)'); r.addColorStop(0.3, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+  const K = hazeLum * 14, houses = LIGHTS.map((L, i) => { const y0 = meshH(L.x, L.z) - 1, G = new THREE.Group();
+    const [c, g] = canvas2d(64, 256); g.fillStyle = '#e4e1d8'; g.fillRect(0, 0, 64, 256); if (i) { g.fillStyle = '#8a1d16'; g.fillRect(0, 60, 64, 50); g.fillRect(0, 160, 64, 50); } g.fillStyle = '#12161c'; for (const y of [36, 128, 226]) g.fillRect(28, y, 7, 13);
+    const tt = new THREE.CanvasTexture(c); tt.colorSpace = THREE.SRGBColorSpace;
+    const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; G.add(m); return m; }, dark = new THREE.MeshStandardMaterial({ color: 0x14171b, roughness: 0.5 });
+    add(new THREE.CylinderGeometry(2.3, 3.6, 28, 24), new THREE.MeshStandardMaterial({ map: tt, roughness: 0.6 }), 14); add(new THREE.CylinderGeometry(3.3, 3.3, 0.4, 24), dark, 28.2);
+    add(new THREE.CylinderGeometry(1.7, 1.7, 2.8, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(K * 1.0, K * 0.92, K * 0.7), fog: false }), 29.8); add(new THREE.ConeGeometry(2.1, 1.9, 16), dark, 32.2);
+    const beam = new THREE.Group(), cg = new THREE.ConeGeometry(1, 1, 24, 1, true).translate(0, -0.5, 0).rotateZ(Math.PI / 2);
+    const bm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { uK: { value: hazeLum } },
+      vertexShader: 'varying vec3 vN, vV; varying float vT; void main(){ vT = position.x; vec4 mv = modelViewMatrix * vec4(position, 1.); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uK; varying vec3 vN, vV; varying float vT; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = pow(f, 2.) * exp(-vT * 2.6) * smoothstep(0., 0.02, vT) * smoothstep(0., 80., length(vV)); gl_FragColor = vec4(vec3(1., 0.94, 0.8) * a * uK * 2.2, 1.); }' });
+    for (const dir of [1, -1]) { const m = new THREE.Mesh(cg, bm); m.scale.set(dir * 1500, 34, 34); m.frustumCulled = false; beam.add(m); }
+    beam.position.y = 29.8; beam.rotation.z = -0.008; G.add(beam);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(K, K * 0.92, K * 0.72), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true })); sp.position.y = 29.8; G.add(sp);
+    G.position.set(L.x, y0, L.z); scene.add(G); return { beam, sp, p: new V3(L.x, y0 + 29.8, L.z), w: i ? 0.42 : -0.55 }; });
+  // a few ships a long way out, riding the weather
+  const ships = [...Array(7)].map((_, i) => { const a = i * 0.9 + 0.3, r = 2300 + 700 * hash(i, 3), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(K * 0.5, K * 0.42, K * 0.3), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true })); sp.position.set(Math.cos(a) * r, 9, Math.sin(a) * r); sp.scale.setScalar(26); scene.add(sp); return sp; });
+  // white posts with a black band along the seaward edge: they pick up the bike's light and count off the drop
+  { const idx = []; for (let i = 0; i < N; i += 7) idx.push(i); const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.6 }), idx.length), b = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.16, 0.14), new THREE.MeshStandardMaterial({ color: 0x111111 }), idx.length), M = new THREE.Matrix4();
+    idx.forEach((i, k) => { const x = P[i].x - R[i].x * 4.6, z = P[i].z - R[i].z * 4.6, y = meshH(x, z); m.setMatrixAt(k, M.makeTranslation(x, y + 0.36, z)); b.setMatrixAt(k, M.makeTranslation(x, y + 0.6, z)); }); scene.add(m, b); }
+  const head = new THREE.SpotLight(0xe6ecff, 230, 55, 0.4, 0.9, 1.5); scene.add(head, head.target);
+  function thunder(delay, loud) { if (!audio || audio.ac.state !== 'running') return; const ac = audio.ac, t = ac.currentTime + delay, s = ac.createBufferSource(); s.buffer = audio.buf; s.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(240, t); f.frequency.exponentialRampToValueAtTime(50, t + 6);
+    const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.1); g.gain.exponentialRampToValueAtTime(loud * 0.35, t + 1.5); g.gain.exponentialRampToValueAtTime(0.001, t + 8); s.connect(f).connect(g).connect(ac.destination); s.start(t, Math.random()); s.stop(t + 8.5); }
+  const CALM = new URLSearchParams(location.search).has('calm'), fx = { at: 14 + Math.random() * 14, t0: -99 }, tv = new V3(), fogC = new THREE.Color();
+  coastStep = () => { const now = uTime.value;
+    head.position.copy(pose.p); head.position.y += 1.0; head.target.position.copy(pose.p).addScaledVector(pose.t, 12); head.target.position.y -= 0.2; head.target.updateMatrixWorld();
+    for (const h of houses) { h.beam.rotation.y = now * h.w; tv.copy(camera.position).sub(h.p); const d = tv.length(); tv.normalize(); const a = h.beam.rotation.y, hit = Math.pow(Math.abs(tv.x * Math.cos(a) - tv.z * Math.sin(a)), 400);
+      h.sp.scale.setScalar(10 + d * 0.035 + hit * (40 + d * 0.16)); h.sp.material.opacity = 0.5 + 0.5 * hit; }       // the lamp flares as the beam comes round to you
+    for (let i = 0; i < ships.length; i++) ships[i].material.opacity = 0.55 + 0.35 * Math.sin(now * 0.7 + i * 2.1);
+    if (st.portFlash || (now > fx.at && !CALM)) { st.portFlash = false; fx.t0 = now; fx.at = now + 16 + Math.random() * 30; thunder(1 + Math.random() * 4, 0.3 + Math.random() * 0.3); }
+    const ft = now - fx.t0, fl = ft < 0 ? 0 : Math.max(Math.exp(-ft * 11), ft > 0.16 ? 0.75 * Math.exp(-(ft - 0.16) * 8) : 0, ft > 0.42 ? 0.4 * Math.exp(-(ft - 0.42) * 5) : 0);
+    dome.material.uniforms.uFlash.value = fl;
+    if (fl > 0.002) { hemi.intensity += fl * 5; const k = fl * hazeLum; scene.fog.color.setRGB(scene.fog.color.r + k * 0.5, scene.fog.color.g + k * 0.55, scene.fog.color.b + k * 0.75); }
+  };
 }
 
 /* ---------- input: keys, slider, smart trainer ---------- */
@@ -4405,7 +4458,8 @@ function tick() {
   }
 
   if (portStep) portStep(dt);
-  if (st0.seaN) st0.seaN.offset.set(uTime.value * 0.004, uTime.value * 0.007);      // the swell moves
+  if (coastStep) coastStep(dt);
+  if (st0.seaN) st0.seaN.offset.set(uTime.value * 0.009, uTime.value * 0.016);      // the swell moves
   composer.render();
   if (first && !$('loading').classList.contains('hint')) { $('loading').classList.add('hint'); $('loadmsg').textContent = 'Ready · click to ride'; }   // the world is built: say so, and that a click skips the wait
   if (first && performance.now() >= (window.quoteUntil || 0)) { first = false; $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 900); }
