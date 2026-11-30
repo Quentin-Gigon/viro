@@ -1102,7 +1102,8 @@ if (COAST) road.material.onBeforeCompile = s => {
       return acc; }
   ` + s.fragmentShader.replace('#include <map_fragment>', `
       float wn = vn(vWp.xz * 0.075) * 0.55 + vn(vWp.xz * 0.21 + 3.1) * 0.3 + vn(vWp.xz * 0.8) * 0.15;
-      float wet = smoothstep(0.45, 0.57, wn);                       // standing water
+      wn += (abs(vMapUv.x - 0.5) - 0.27) * 0.3;                     // a road sheds water off its crown: the puddles lie along the edges and in the dips, and the middle is left as wet tarmac
+      float wet = smoothstep(0.5, 0.6, wn);                         // standing water
       float damp = 0.55 + 0.45 * vn(vWp.xz * 0.9 + 11.);
       #include <map_fragment>
       diffuseColor.rgb *= mix(0.95, 0.45, wet) * (0.8 + 0.4 * vn(vWp.xz * 0.04 + 7.));`)
@@ -1114,11 +1115,11 @@ if (COAST) road.material.onBeforeCompile = s => {
     .replace('#include <opaque_fragment>', `
       vec3 Nw = normalize((vec4(normal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vWp);
       float fr = 0.03 + 0.97 * pow(1. - max(dot(Nw, Vw), 0.), 5.);
-      vec2 ruv = vRc.xy / vRc.w + Nw.xz * vec2(0.05, 0.11);
-      float spread = mix(0.085, 0.006, wet);                         // damp tarmac smears the light into a long streak; a puddle holds it sharp
+      vec2 ruv = vRc.xy / vRc.w + Nw.xz * vec2(0.05, 0.11) * mix(0.22, 1., wet);        // on damp tarmac the grain of the surface must not scatter a whole bright sky into speckle
+      float spread = mix(0.11, 0.006, wet);                         // damp tarmac smears the light into a long streak; a puddle holds it sharp
       vec3 rc = vec3(0.); float tw = 0.;
       for (int i = 0; i < 9; i++) { float k = float(i) / 8. - 0.5, w = 1. - abs(k) * 1.6; rc += texture2D(uRefl, clamp(ruv + vec2(0., k * spread), 0.001, 0.999)).rgb * w; tw += w; }
-      outgoingLight = outgoingLight * mix(1., 0.7, wet) + rc / tw * fr * mix(0.75, 1.7, wet);
+      outgoingLight = outgoingLight * mix(1., 0.7, wet) + rc / tw * fr * mix(0.6, 1.7, wet);
       #include <opaque_fragment>`);
 };
 if (COAST) { road.material.roughnessMap = null; road.material.envMapIntensity = 0.25; }
@@ -3203,7 +3204,7 @@ if (COAST) {
   coastWet.cam.layers.set(2); lens.uniforms.uStorm.value = 1; rainU.uFine.value = 1;
   const sizeWet = () => { const pr = renderer.getPixelRatio(); coastWet.rt.setSize(Math.round(innerWidth * pr * 0.5), Math.round(innerHeight * pr * 0.5)); }; addEventListener('resize', sizeWet); sizeWet();
   const mn = new V3(), mp = new V3(), mt = new V3(), mu = new V3(), fw = new V3(), refl = (v, pt) => { const d = (pt ? v.clone().sub(pose.p) : v).dot(mn); return v.addScaledVector(mn, -2 * d); };
-  coastStep = () => { const now = uTime.value;
+  coastStep = () => { const now = uTime.value; lens.uniforms.uSpeed.value *= 0.3;      // go easy on the speed streaks here: they drag the road's reflections into lines
     head.position.copy(body.position).addScaledVector(pose.t, 1.0); head.position.y -= 0.45; head.target.position.copy(body.position).addScaledVector(pose.t, 12); head.target.position.y -= 1.6; head.target.updateMatrixWorld();      // the lamp is on the bars, so its light falls in the lane you are riding, not in the middle of the road
     for (const h of houses) { h.beam.rotation.y = now * h.w; tv.copy(camera.position).sub(h.p); const d = tv.length(); tv.normalize(); const a = h.beam.rotation.y, hit = Math.pow(Math.abs(tv.x * Math.cos(a) - tv.z * Math.sin(a)), 400);
       h.sp.scale.setScalar(10 + d * 0.035 + hit * (40 + d * 0.16)); h.sp.material.opacity = 0.5 + 0.5 * hit; }       // the lamp flares as the beam comes round to you
