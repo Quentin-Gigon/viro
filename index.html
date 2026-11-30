@@ -3166,7 +3166,7 @@ function thunder(delay, loud) {               // a long low roll, a moment after
   if (!audio || audio.ac.state !== 'running') return; const ac = audio.ac, t = ac.currentTime + delay, s = ac.createBufferSource(); s.buffer = audio.buf; s.loop = true;
   const b = ac.createBiquadFilter(); b.type = 'lowpass'; b.frequency.setValueAtTime(260, t); b.frequency.exponentialRampToValueAtTime(55, t + 5);
   const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.08); g.gain.exponentialRampToValueAtTime(loud * 0.35, t + 1.2); g.gain.exponentialRampToValueAtTime(0.001, t + 6.5);
-  s.connect(b).connect(g).connect(ac.destination); s.start(t, Math.random()); s.stop(t + 7); }
+  s.connect(b).connect(g).connect(audio.amb); s.start(t, Math.random()); s.stop(t + 7); }
 const CALM = new URLSearchParams(location.search).has('calm');
 const fx = { at: 6 + Math.random() * 8, t0: -99 }, fw = new V3(), tv = new V3(), lk = new V3(), fogNow = new THREE.Color();
 const flash = () => { fx.t0 = uTime.value; fx.at = uTime.value + 9 + Math.random() * 20; thunder(0.6 + Math.random() * 2.5, 0.35 + Math.random() * 0.3); lid.material.uniforms.uDir.value.set(Math.random() - 0.5, 0.25, Math.random() - 0.5).normalize(); };
@@ -3233,7 +3233,7 @@ if (COAST) {
   const head = new THREE.SpotLight(0xe6ecff, 330, 55, 0.4, 0.9, 1.5); scene.add(head, head.target);
   function thunder(delay, loud) { if (!audio || audio.ac.state !== 'running') return; const ac = audio.ac, t = ac.currentTime + delay, s = ac.createBufferSource(); s.buffer = audio.buf; s.loop = true;
     const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(240, t); f.frequency.exponentialRampToValueAtTime(50, t + 6);
-    const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.1); g.gain.exponentialRampToValueAtTime(loud * 0.35, t + 1.5); g.gain.exponentialRampToValueAtTime(0.001, t + 8); s.connect(f).connect(g).connect(ac.destination); s.start(t, Math.random()); s.stop(t + 8.5); }
+    const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.1); g.gain.exponentialRampToValueAtTime(loud * 0.35, t + 1.5); g.gain.exponentialRampToValueAtTime(0.001, t + 8); s.connect(f).connect(g).connect(audio.amb); s.start(t, Math.random()); s.stop(t + 8.5); }
   const CALM = new URLSearchParams(location.search).has('calm'), fx = { at: 14 + Math.random() * 14, t0: -99 }, tv = new V3(), fogC = new THREE.Color();
   // what the wet road can hold: the sky, the land, the sea and the lighthouses (not the rain, the grass or the bike)
   for (const o of [dome, terrain, st0.sea, ...houses.map(h => h.G), ...ships]) o.traverse(c => c.layers.enable(2));
@@ -3866,14 +3866,15 @@ function startAudio() {
   if (audio) return;
   const ac = new AudioContext(), buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const amb = ac.createGain(); amb.connect(ac.destination);      // wind, tyres, rain and thunder all pass through here, so the World slider can turn them with everything else
   const mk = (type, freq, q) => {
     const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
     const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ac.createGain(); g.gain.value = 0;
-    src.connect(f).connect(g).connect(ac.destination); src.start();
+    src.connect(f).connect(g).connect(amb); src.start();
     return { f, g };
   };
-  audio = { ac, buf, wind: mk('bandpass', 500, 0.5), tyre: mk('lowpass', 240, 0.8), rain: mk('highpass', 2600, 0.5) };
+  audio = { ac, buf, amb, wind: mk('bandpass', 500, 0.5), tyre: mk('lowpass', 240, 0.8), rain: mk('highpass', 2600, 0.5) };
   if (XMAS) startXmas(audio);
 }
 
@@ -4550,6 +4551,7 @@ function tick() {
   lens.uniforms.uTime.value = uTime.value; lens.uniforms.uRain.value = wx.rain; lens.uniforms.uSnow.value = wx.snow; lens.uniforms.uPaint.value = wx.paint;
   if (audio) {
     const t = audio.ac.currentTime;
+    audio.amb.gain.setTargetAtTime(snd.world ? Math.min(1.67, snd.wv / 0.6) : 1, t, 0.15);      // the slider's usual place (60) leaves these as they always were
     audio.wind.g.gain.setTargetAtTime(Math.min(0.5, st.v * st.v / 400 * 0.35), t, 0.2);
     audio.wind.f.frequency.setTargetAtTime(300 + st.v * 40, t, 0.2);
     audio.tyre.g.gain.setTargetAtTime(Math.min(0.175, st.v / 15 * 0.125) * (XMAS ? 0.8 : COAST ? 0.4 : 1), t, 0.2);   // kept under the wind at every speed; on snow the hiss is mostly crunch, and stays as quiet as it was
