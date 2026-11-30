@@ -2430,9 +2430,9 @@ const rainMesh = (() => {
       void main(){
         vec3 fall = mix(vec3(1.5, -13., 0.8), vec3(4.5, -15., 2.2), uFine);            // a storm drives it in at a slant
         vec3 p = mod(position + fall * uTime - cameraPosition, 30.) - 15. + cameraPosition;
-        p += (fall - uVel) * mix(0.03, 0.017, uFine) * aEnd;
+        p += (fall - uVel) * mix(0.03, 0.013, uFine) * aEnd;
         vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-        vA = smoothstep(15., 9., -mv.z) * (1. - aEnd * 0.6) * mix(1., 0.38 * smoothstep(2.5, 8., -mv.z), uFine);      // fine rain: short faint streaks, and none of the fat ones right in front of the lens
+        vA = smoothstep(15., 9., -mv.z) * (1. - aEnd * 0.6) * mix(1., 0.19 * smoothstep(3., 9., -mv.z), uFine);      // fine rain: short faint streaks, and none of the fat ones right in front of the lens
       }`,
     fragmentShader: 'uniform vec3 uCol; uniform float uRain; varying float vA; void main(){ gl_FragColor = vec4(uCol, vA * 0.3 * uRain); }'
   }));
