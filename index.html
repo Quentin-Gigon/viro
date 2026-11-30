@@ -131,6 +131,13 @@
   body.clean #hud, body.clean #ctl, body.clean #place, body.clean #menu, body.clean #devices, body.clean #toast, body.clean #help, body.clean #log, body.clean #credit, body.clean #lapbar, body.clean #lapsay { display: none; }
   body.clean { cursor: none; }
   body.nocursor, body.nocursor * { cursor: none !important; }      /* riding, and the mouse left alone for a few seconds */
+  /* how the lap is going against the target, all the time: bottom right, mirroring the ride-so-far numbers on the left */
+  #lapgap { position: fixed; right: 30px; bottom: 26px; text-align: right; text-shadow: 0 1px 12px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; pointer-events: none; }
+  #lapgap[hidden], body.clean #lapgap, body:has(#loading) #lapgap { display: none; }
+  #lapgap b { display: block; font-size: 30px; font-weight: 300; letter-spacing: -.01em; } #lapgap.gold b { color: #ffcf8f; }
+  #lapgap span { display: block; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; opacity: .75; }
+  #lapgap small { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .5; margin-top: 3px; }
+  #lapgap.credit { bottom: 46px; } #lapgap.high { bottom: 132px; }
   #credit { position: fixed; right: 14px; bottom: 10px; font-size: 10px; letter-spacing: .04em; opacity: .7; text-shadow: 0 1px 6px rgba(0,0,0,.7); max-width: 46vw; text-align: right; }
 </style>
 <script type="importmap">
@@ -193,6 +200,7 @@
 </div>
 <div id="toast"></div>
 <div id="lapbar" hidden><i id="lapfill"></i><u style="left:25%"></u><u style="left:50%"></u><u style="left:75%"></u></div>
+<div id="lapgap" hidden><b id="lg-n">—</b><span id="lg-l"></span><small id="lg-t"></small></div>
 <div id="lapsay" aria-live="polite"><small id="lapsay-a"></small><b id="lapsay-b"></b></div>
 <div id="help" hidden role="dialog" aria-label="Help">
   <h3>Riding</h3>
@@ -3668,6 +3676,21 @@ function stepLap(dt) {
   const show = lap.target !== 'off' && lap.live;
   if ($('lapbar').hidden === show) $('lapbar').hidden = !show;
   if (show) $('lapfill').style.transform = `scaleX(${(p / LEN).toFixed(4)})`;
+  // the gap to the target, once a second, in whole seconds. It keeps quiet when there is nothing kind or useful to say:
+  // for the first 20 seconds of a lap, while the gap is still jumping about, and past a minute behind.
+  const lg = $('lapgap');
+  if (lg.hidden === show) lg.hidden = !show;
+  if (show && (lap.gapT = (lap.gapT || 0) - dt) <= 0) {
+    lap.gapT = 1;
+    const T = targetTable(), gap = T ? timeAt(T, p) - lap.t : null, quiet = gap === null || lap.t < 20 || gap < -60, n = quiet ? 0 : Math.round(gap);
+    $('lg-n').textContent = quiet ? '—' : (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n) + ' s';
+    lg.classList.toggle('gold', !quiet && n >= 0);
+    const name = targetName(); $('lg-l').textContent = name[0].toUpperCase() + name.slice(1);
+    $('lg-t').textContent = `Lap ${lap.n} · ${clockTime(lap.t)}`;
+    hudEdge.set(0.24, 0.03, -0.11); rig.localToWorld(hudEdge).project(camera);            // never over the right-hand hood: in a narrow window it moves up above the bars
+    lg.classList.toggle('high', innerWidth - 30 - (hudEdge.x * 0.5 + 0.5) * innerWidth < 150);
+    lg.classList.toggle('credit', !!real);
+  }
 }
 st.lapVoid = () => { lap.live = false; lap.p = null; };
 st.lapReset = () => { lap.done = []; lap.n = 1; };          // New ride: the count starts again; the lap in progress carries on
