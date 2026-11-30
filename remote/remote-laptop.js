@@ -85,6 +85,11 @@
   const sound = a => { const m = /^(sound|vol):(world|music)(:on|:off|[+-])$/.exec(a); if (!m || !ride().setSound) return null;
     if (m[1] === 'sound') return ride().setSound(m[2], m[3] === ':on');
     const k = m[2] === 'music' ? 'mv' : 'wv'; ride().setVol(m[2], ride().snd[k] + (m[3] === '+' ? 0.1 : -0.1)); return (m[2] === 'music' ? 'Music ' : 'World sounds ') + Math.round(ride().snd[k] * 100) + ' %'; };
+  // look:-40:12 (degrees left or right, up or down) while a thumb is on the phone's pad; look:off when it lifts. Only the first is announced.
+  let looking = false;
+  const look = a => { const m = /^look:(off|(-?\d+):(-?\d+))$/.exec(a); if (!m || !ride().lookTo) return undefined;
+    if (m[1] === 'off') { ride().lookTo(null); looking = false; return ''; }
+    ride().lookTo(+m[2], +m[3]); const first = !looking; looking = true; return first ? 'Looking around · from your phone' : ''; };
   const poll = async () => {
     inflight++;
     try {
@@ -93,12 +98,13 @@
       for (const t of j.taps) {
         if (t.at <= after) continue;                        // already acted on by the overlapping ask
         after = t.at;
+        const lk = look(t.action);
         const named = /^weather:/.test(t.action) && document.querySelector('#wx [data-w="' + t.action.slice(8) + '"]');   // a weather picked by name
-        const did = named ? (named.click(), 'Weather: ' + named.textContent) : act[t.action] ? act[t.action]() : sound(t.action), took = Math.max(0, Date.now() + skew - t.at);
-        if (t.action !== 'hello') { taps++; sum += took; }
+        const did = named ? (named.click(), 'Weather: ' + named.textContent) : act[t.action] ? act[t.action]() : lk !== undefined ? lk : sound(t.action), took = Math.max(0, Date.now() + skew - t.at);
+        if (t.action !== 'hello' && lk === undefined) { taps++; sum += took; }
         if (did) show(did);
         seen = Date.now(); phoneState(); keep();
-        status((did || t.action) + ' · ' + took + ' ms' + (taps > 1 ? ' · average ' + Math.round(sum / taps) + ' ms' : ''));
+        if (lk === undefined || did) status((did || t.action) + ' · ' + took + ' ms' + (taps > 1 ? ' · average ' + Math.round(sum / taps) + ' ms' : ''));
       }
       if (j.taps.length) report();
     } catch (err) { status('Lost the relay, retrying…'); }

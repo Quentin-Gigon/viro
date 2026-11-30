@@ -2492,10 +2492,10 @@ const body = new THREE.Group(); scene.add(body); body.add(rig);
 /* ---------- look around ----------
    Hold and drag on the picture (a finger on a touch screen) to turn your head: about 120 degrees either way, and some way
    up and down. Let go and the view eases back to the road. */
-const gaze = { yaw: 0, pitch: 0, held: false, x: 0, y: 0, id: -1, moved: 0, glance: 0, left: 0 };   // glance: a look to one side asked for by the phone, and how long is left of it
+const gaze = { yaw: 0, pitch: 0, held: false, x: 0, y: 0, id: -1, moved: 0, glance: 0, left: 0, far: null };   // far: where the phone's look pad is asking you to look, and when it last said so   // glance: a look to one side asked for by the phone, and how long is left of it
 {
   const cv = $('c'), YAW = 2.1, UP = 0.75, DOWN = 0.55;
-  cv.addEventListener('pointerdown', e => { if (e.button) return; gaze.glance = 0; gaze.held = true; gaze.id = e.pointerId; gaze.x = e.clientX; gaze.y = e.clientY; gaze.moved = 0; cv.setPointerCapture(e.pointerId); cv.classList.add('looking'); });
+  cv.addEventListener('pointerdown', e => { if (e.button) return; gaze.glance = 0; gaze.far = null; gaze.held = true; gaze.id = e.pointerId; gaze.x = e.clientX; gaze.y = e.clientY; gaze.moved = 0; cv.setPointerCapture(e.pointerId); cv.classList.add('looking'); });
   cv.addEventListener('pointermove', e => {
     if (!gaze.held || e.pointerId !== gaze.id) return;
     const k = 2.4 / innerWidth, dx = e.clientX - gaze.x, dy = e.clientY - gaze.y; gaze.x = e.clientX; gaze.y = e.clientY; gaze.moved += Math.abs(dx) + Math.abs(dy);
@@ -3809,6 +3809,8 @@ const SCENE_PLAN = SEASON ? [['golden', 1e9]] : ALPINE ? [['alpine', 260], ['sno
   $('sname').addEventListener('keydown', e => e.stopPropagation());      // typing a name must not press the ride's keys (H would hide everything)
   apply();
   st.gaze = gaze; st.glance = side => { gaze.glance = side === 'right' ? -1 : 1; gaze.left = 2.2; return side === 'right' ? 'Looking right' : 'Looking left'; };   // from the phone: look over one shoulder for a couple of seconds
+  // from the phone's look pad: degrees left (plus) or right, and up (plus) or down; null when the thumb lifts
+  st.lookTo = (yaw, pitch) => { if (yaw === null) { gaze.far = null; return; } gaze.glance = 0; gaze.far = { yaw: Math.max(-2.1, Math.min(2.1, yaw * Math.PI / 180)), pitch: Math.max(-0.55, Math.min(0.75, pitch * Math.PI / 180)), at: performance.now() }; };
   st.stream = sv; st.setStream = (on, name) => { sv.on = !!on; if (name !== undefined) { sv.name = String(name).slice(0, 24); $('sname').value = sv.name; } apply(); };
 }
 
@@ -3902,7 +3904,9 @@ function tick() {
   camera.lookAt(look);
   camera.rotateZ(-lean);
   body.position.copy(camera.position); body.quaternion.copy(camera.quaternion);          // the bike stays facing the road
-  if (gaze.glance && !gaze.held) { gaze.left -= dt; const k = Math.min(1, dt * 4.5); gaze.yaw += (gaze.glance * 1.05 - gaze.yaw) * k; gaze.pitch -= gaze.pitch * k; if (gaze.left <= 0) gaze.glance = 0; }   // a glance: round to about 60 degrees, hold, then back as usual
+  if (gaze.far && performance.now() - gaze.far.at > 2500) gaze.far = null;          // the phone went quiet without saying it had let go: come back to the road
+  if (gaze.far && !gaze.held) { const k = Math.min(1, dt * 5); gaze.yaw += (gaze.far.yaw - gaze.yaw) * k; gaze.pitch += (gaze.far.pitch - gaze.pitch) * k; }   // glide to where the thumb is: the news comes in steps, the view should not
+  else if (gaze.glance && !gaze.held) { gaze.left -= dt; const k = Math.min(1, dt * 4.5); gaze.yaw += (gaze.glance * 1.05 - gaze.yaw) * k; gaze.pitch -= gaze.pitch * k; if (gaze.left <= 0) gaze.glance = 0; }   // a glance: round to about 60 degrees, hold, then back as usual
   else if (!gaze.held) { const k = Math.min(1, dt * 3.2); gaze.yaw -= gaze.yaw * k; gaze.pitch -= gaze.pitch * k; if (Math.abs(gaze.yaw) + Math.abs(gaze.pitch) < 0.0005) gaze.yaw = gaze.pitch = 0; }
   if (gaze.yaw || gaze.pitch) { camera.rotateOnWorldAxis(UP_AXIS, gaze.yaw); camera.rotateX(gaze.pitch); }   // then the head turns
   const fov = PH.fov || 62 + Math.min(st.v, 20) * 0.75;

@@ -25,7 +25,14 @@
   #sheet .done { background: none; opacity: .8; }
   #status { font-size: 13px; letter-spacing: .06em; opacity: .75; text-align: center; min-height: 18px; }
   .gears { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .look { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .look button { font-size: 15px; padding: 14px 6px; border-radius: 18px; }
+  .look { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; } .look button { font-size: 15px; padding: 14px 6px; border-radius: 18px; } .look #b-look { padding: 14px 20px; }
+  /* the look pad: where your thumb rests is where you look; the centre is straight up the road */
+  #pad { position: relative; height: min(46vh, 340px); border-radius: 22px; background: #2a241c; border: 1px solid rgba(255,255,255,.25); overflow: hidden; touch-action: none; }
+  #pad::before, #pad::after { content: ""; position: absolute; background: rgba(255,255,255,.14); }
+  #pad::before { left: 50%; top: 16px; bottom: 16px; width: 1px; } #pad::after { top: 50%; left: 16px; right: 16px; height: 1px; }
+  #pad i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: rgba(255,255,255,.35); pointer-events: none; transition: background .2s; }
+  #pad.on i { background: #ffcf8f; box-shadow: 0 0 0 12px rgba(255,207,143,.18); }
+  #pad span { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; opacity: .6; pointer-events: none; }
   .small { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .small button { font-size: 14px; padding: 16px 2px; border-radius: 18px; }
   #sum { position: fixed; inset: 0; background: #14110d; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
     padding: max(18px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
@@ -56,6 +63,7 @@
   </div>
   <div class="look">
     <button data-a="glance:left" aria-label="Look left for a moment">◀ Look left</button>
+    <button data-a="look" id="b-look" aria-label="Open the look pad">Look</button>
     <button data-a="glance:right" aria-label="Look right for a moment">Look right ▶</button>
   </div>
   <div class="small">
@@ -112,6 +120,10 @@
       body.innerHTML = `<div class="opts"><button data-a="sound:world:${n.world ? 'off' : 'on'}" class="${n.world ? 'sel' : ''}">World sounds<br><small>${n.world ? 'on · ' + n.wv + ' %' : 'off'}</small></button>`
         + `<button data-a="sound:music:${n.music ? 'off' : 'on'}" class="${n.music ? 'sel' : ''}">Music<br><small>${n.music ? 'on · ' + n.mv + ' %' : 'off'}</small></button>`
         + `<button data-a="vol:world-">World −</button><button data-a="vol:world+">World +</button><button data-a="vol:music-">Music −</button><button data-a="vol:music+">Music +</button></div>`;
+    } else if (kind === 'look') {
+      $('sh-title').textContent = 'Look around';
+      body.innerHTML = '<div id="pad"><i></i><span>Rest a thumb here · lift to look back at the road</span></div>';
+      lookPad($('pad'));
     } else {
       $('sh-title').textContent = 'Pacer';
       body.innerHTML = `<div class="big">${s.watts || '–'} W</div><div class="opts"><button data-a="pacer-">− 10 W</button><button data-a="pacer+">+ 10 W</button>`
@@ -121,14 +133,41 @@
     for (const b of body.querySelectorAll('button')) b.addEventListener('pointerdown', e => { e.preventDefault(); if (navigator.vibrate) navigator.vibrate(15); send(b.dataset.a); soon(); if (kind === 'weather') closeSheet(); });
     $('sheet').hidden = false;
   };
-  const closeSheet = () => { $('sheet').hidden = true; sheetFor = ''; };
+  // The look pad. While a thumb is down it reports where it is about six times a second, as whole degrees; when the thumb
+  // lifts it says so, and the ride looks back at the road. Only the newest position matters, so a message still on its
+  // way is never queued behind: the next one sent is always the latest.
+  let lookBusy = false, lookNext = null;
+  const lookSend = async a => {
+    if (lookBusy) { lookNext = a; return; }
+    lookBusy = true;
+    try { await fetch('/api/remote/tap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, action: a }) }); } catch (err) {}
+    lookBusy = false;
+    if (lookNext) { const n = lookNext; lookNext = null; lookSend(n); }
+  };
+  const lookPad = pad => {
+    const dot = pad.querySelector('i'); let id = null, lastAt = 0, lastMsg = '';
+    const at = e => {
+      const r = pad.getBoundingClientRect(), x = Math.max(-1, Math.min(1, (e.clientX - r.left) / r.width * 2 - 1)), y = Math.max(-1, Math.min(1, (e.clientY - r.top) / r.height * 2 - 1));
+      dot.style.left = (x * 50 + 50) + '%'; dot.style.top = (y * 50 + 50) + '%';
+      const msg = 'look:' + Math.round(-x * 105) + ':' + Math.round(y < 0 ? -y * 40 : -y * 30);     // left of centre looks left; above it looks up
+      if (msg !== lastMsg && performance.now() - lastAt > 160) { lastMsg = msg; lastAt = performance.now(); lookSend(msg); }
+      pad.dataset.want = msg;
+    };
+    pad.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; pad.setPointerCapture(id); pad.classList.add('on'); if (navigator.vibrate) navigator.vibrate(10); lastAt = 0; at(e); });
+    pad.addEventListener('pointermove', e => { if (e.pointerId === id) at(e); });
+    const up = e => { if (e.pointerId !== id) return; id = null; pad.classList.remove('on'); dot.style.left = dot.style.top = '50%'; lastMsg = ''; lookSend('look:off'); };
+    pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+    // a thumb held still sends nothing new, so repeat its position now and then: the ride takes silence to mean the phone has gone
+    clearInterval(lookPad.keep); lookPad.keep = setInterval(() => { if (id !== null && pad.isConnected && performance.now() - lastAt > 900) { lastAt = performance.now(); lookSend(pad.dataset.want); } }, 300);
+  };
+  const closeSheet = () => { if (sheetFor === 'look') { clearInterval(lookPad.keep); lookSend('look:off'); } $('sheet').hidden = true; sheetFor = ''; };
   // Done answers a fresh touch, not a click: the sheet opens under the finger, and lifting it must not close the sheet
   $('sh-done').addEventListener('pointerdown', e => { e.preventDefault(); closeSheet(); });
   $('sheet').addEventListener('pointerdown', e => { if (e.target === $('sheet')) closeSheet(); });
   const refresh = async () => {
     try {
       const j = await (await fetch('/api/remote/state?code=' + code, { cache: 'no-store' })).json(), s = j.state; if (!s) return;
-      last = s; if (sheetFor && !$('sheet').hidden) sheet(sheetFor);
+      last = s; if (sheetFor && sheetFor !== 'look' && !$('sheet').hidden) sheet(sheetFor);   // (the look pad is left alone: redrawing it would drop the thumb)
       if (Date.now() > holdGear) $('gear').textContent = s.gear || '–';   /* just after a shift, trust the phone's own count */ $('s-weather').textContent = s.weather || '';
       $('s-pacer').textContent = s.pacer ? s.pacer + ' W' : 'off'; $('b-pacer').classList.toggle('live', !!s.pacer);
       $('s-stop').textContent = s.stopped ? 'Resume' : 'Stop';
@@ -184,7 +223,7 @@
     // gears and Stop act the instant you touch them; a tap on Weather, Pacer or Sound opens its choices
     for (const b of document.querySelectorAll('main button')) b.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if (b.dataset.a === 'weather' || b.dataset.a === 'pacer' || b.dataset.a === 'sound') { if (navigator.vibrate) navigator.vibrate(10); sheet(b.dataset.a); }
+      if (b.dataset.a === 'weather' || b.dataset.a === 'pacer' || b.dataset.a === 'sound' || b.dataset.a === 'look') { if (navigator.vibrate) navigator.vibrate(10); sheet(b.dataset.a); }
       else fire(b);
     });
     soon(); setInterval(() => { if (!document.hidden) refresh(); }, 4000);
