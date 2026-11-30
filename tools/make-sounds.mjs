@@ -21,6 +21,7 @@ const FX = [
   ['pines', 15, 'Soft wind moving through pine trees, gentle steady rustle, no birds, no music'],
   ['church', 14, 'A single distant village church bell tolling slowly four times across a valley, far away, soft echo, then quiet'],
   ['sheep', 18, 'A few sheep bleating now and then on an English hillside, distant, calm, light breeze, no music'],
+  ['sea', 22, 'Atlantic waves breaking on rocks at the foot of a tall cliff, heard from the clifftop far above, deep slow rolling surf, a wave every few seconds, distant, no rain, no wind, no birds, no people, no music'],
   ['skylark', 22, 'A skylark singing high above an English hillside in summer, distant, continuous song, calm open air, no music'],
 ];
 // Music: one slow piece per season, played on a loop with its end faded into its start by the ride.

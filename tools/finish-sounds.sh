@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p assets/sound
-for n in birds stream cowbells pines church sheep skylark; do
+for n in birds stream cowbells pines church sheep skylark sea; do
   peak=$(ffmpeg -hide_banner -i tools/sound-raw/$n.mp3 -af volumedetect -f null /dev/null 2>&1 | sed -n 's/.*max_volume: \(-*[0-9.]*\) dB/\1/p')
   gain=$(echo "-3 - ($peak)" | bc -l)
   ffmpeg -v error -y -i tools/sound-raw/$n.mp3 -af "volume=${gain}dB" -c:a libmp3lame -b:a 96k assets/sound/$n.mp3
