@@ -25,6 +25,7 @@
   #sheet .done { background: none; opacity: .8; }
   #status { font-size: 13px; letter-spacing: .06em; opacity: .75; text-align: center; min-height: 18px; }
   .gears { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .look { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .look button { font-size: 15px; padding: 14px 6px; border-radius: 18px; }
   .small { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .small button { font-size: 14px; padding: 16px 2px; border-radius: 18px; }
   #sum { position: fixed; inset: 0; background: #14110d; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
     padding: max(18px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
@@ -52,6 +53,10 @@
   <div class="gears">
     <button data-a="gear-" aria-label="Gear down">−<small>easier</small></button>
     <button data-a="gear+" aria-label="Gear up">+<small>harder</small></button>
+  </div>
+  <div class="look">
+    <button data-a="glance:left" aria-label="Look left for a moment">◀ Look left</button>
+    <button data-a="glance:right" aria-label="Look right for a moment">Look right ▶</button>
   </div>
   <div class="small">
     <button data-a="weather">Weather<small id="s-weather"></small></button>

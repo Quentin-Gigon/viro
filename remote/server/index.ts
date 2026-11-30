@@ -3,7 +3,7 @@ import { capsule, endpoint, json, string, table } from "@spacefast/zero/server";
 // The phone remote's relay. A phone posts a tap under the pairing code shown on the laptop;
 // the laptop asks for taps newer than the last one it saw. Taps are deleted once they are a minute old.
 // It also carries what the ride is doing back to the phone, and, when asked, the ride file.
-const CODE = /^[a-z0-9]{6,12}$/, ACTION = /^(gear[+-]|weather(:[a-z]{3,12})?|pacer([+-]|:(on|off|wait|strict))?|sound:(world|music):(on|off)|vol:(world|music)[+-]|stop|resume|newride|file|hello)$/;
+const CODE = /^[a-z0-9]{6,12}$/, ACTION = /^(gear[+-]|weather(:[a-z]{3,12})?|pacer([+-]|:(on|off|wait|strict))?|sound:(world|music):(on|off)|vol:(world|music)[+-]|glance:(left|right)|stop|resume|newride|file|hello)$/;
 
 export default capsule({
   name: "golden-hour-ride",

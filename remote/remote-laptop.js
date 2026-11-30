@@ -79,6 +79,7 @@
     resume: () => { if (ride().stopped) ride().say('carry on'); return 'Riding'; },
     newride: () => { if (ride().stopped && $('again')) $('again').click(); fileAt = 0; return 'New ride'; },
     file: () => { fileAt = 0; sendFile(); return 'Sending the ride file to your phone'; },
+    'glance:left': () => ride().glance ? ride().glance('left') : null, 'glance:right': () => ride().glance ? ride().glance('right') : null,
     hello: () => { setTimeout(closeCode, 0); return 'Phone connected'; } };
   // sound:world:on, sound:music:off, vol:music+, vol:world-
   const sound = a => { const m = /^(sound|vol):(world|music)(:on|:off|[+-])$/.exec(a); if (!m || !ride().setSound) return null;
