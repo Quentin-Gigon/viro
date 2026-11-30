@@ -74,6 +74,14 @@
   #menu .step { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   #menu .step button { min-width: 34px; padding-left: 0; padding-right: 0; }
   #menu .step input { flex: 1; min-width: 0; accent-color: #ffcf8f; }
+  #menu .step input[type=text] { font: inherit; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 6px 12px; }
+  /* Streaming view: for riders putting the ride on YouTube or Twitch with streaming software. The numbers gather into one strip,
+     the bottom corners are left clear (the right one for the rider's own camera), and the buttons hide while riding. */
+  #streambar { position: fixed; left: 0; top: 64px; padding: 10px 18px 11px 27px; background: rgba(20,16,12,.72); border-left: 3px solid #ffcf8f; border-radius: 0 12px 12px 0; text-shadow: 0 1px 8px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; pointer-events: none; }
+  #streambar[hidden], body.clean #streambar, body:has(#loading) #streambar { display: none; }
+  #streambar b { display: block; font-size: 20px; font-weight: 400; } #streambar span { display: block; font-size: 13px; opacity: .88; margin-top: 3px; letter-spacing: .02em; }
+  body.stream #hud, body.stream #lapgap, body.stream #newcourse { display: none; }
+  body.stream.nocursor #place, body.stream.nocursor #ctl { opacity: 0; } body.stream #place, body.stream #ctl { transition: opacity .6s; }
   #menu .acts { display: flex; flex-wrap: wrap; gap: 6px; }
   #menu #helpbtn { min-width: 32px; padding-left: 0; padding-right: 0; font-size: 13px; font-weight: 600; }
   #help { position: fixed; top: 62px; right: 18px; width: 300px; max-height: calc(100vh - 90px); overflow: auto; box-sizing: border-box; padding: 16px 18px;
@@ -185,6 +193,9 @@
   <span id="snd" title="World sounds: birds, a stream, cowbells and a far church bell, each in its own place on the road. Music: a slow piece that plays on a loop. Also by voice: “music on”, “music off”."><button data-k="world">World sounds</button><button data-k="music">Music</button></span>
   <div class="step" id="wvrow"><span>World</span><input id="wv" type="range" min="0" max="100" step="5" value="60" aria-label="World sounds volume"></div>
   <div class="step" id="mvrow"><span>Music</span><input id="mv" type="range" min="0" max="100" step="5" value="50" aria-label="Music volume"></div>
+  <div class="lab">Streaming view</div>
+  <span id="stream" title="For putting your ride on YouTube or Twitch with streaming software such as OBS. Gathers the numbers into one strip, leaves the bottom right clear for your camera, and hides the buttons while you ride."><button data-v="off" class="on">Off</button><button data-v="on">On</button></span>
+  <div class="step" id="snrow" hidden><span>Name</span><input id="sname" type="text" maxlength="24" placeholder="Shown to viewers" aria-label="Your name, shown to viewers"></div>
   <div class="acts">
     <button id="skip" title="Jump 250 m up the road (→ key; ← goes back)">Skip 250 m ›</button>
     <button id="logbtn" title="Distance you have ridden, kept in this browser">Ride log</button>
@@ -201,6 +212,7 @@
 <div id="toast"></div>
 <div id="lapbar" hidden><i id="lapfill"></i><u style="left:25%"></u><u style="left:50%"></u><u style="left:75%"></u></div>
 <div id="lapgap" hidden><b id="lg-n">—</b><span id="lg-l"></span><small id="lg-t"></small></div>
+<div id="streambar" hidden><b id="sb-a"></b><span id="sb-b"></span></div>
 <div id="lapsay" aria-live="polite"><small id="lapsay-a"></small><b id="lapsay-b"></b></div>
 <div id="help" hidden role="dialog" aria-label="Help">
   <h3>Riding</h3>
@@ -3759,6 +3771,25 @@ const lapPost = (() => {
 
 const SCENE_PLAN = SEASON ? [['golden', 1e9]] : ALPINE ? [['alpine', 260], ['snow', 200], ['alpine', 180], ['mist', 70], ['golden', 110]] : XMAS ? [['snow', 280], ['mist', 100], ['snow', 180], ['golden', 95]] : [['golden', 200], ['mist', 110], ['rain', 130], ['overcast', 70], ['golden', 90]];
 // the first time someone opens the ride in this browser, Devices opens by itself as the "get ready" step
+/* ---------- streaming view ----------
+   Switched on in Settings, or by ending the address with ?stream (or ?stream=Your+name). Kept in this browser. */
+{
+  const KEY = 'golden-hour-ride-stream', sv = { on: false, name: '' };
+  try { Object.assign(sv, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
+  if (QS.has('stream')) { sv.on = true; if (QS.get('stream')) sv.name = QS.get('stream').slice(0, 24); }
+  const apply = () => {
+    document.body.classList.toggle('stream', sv.on); $('streambar').hidden = !sv.on; $('snrow').hidden = !sv.on;
+    for (const b of $('stream').children) b.classList.toggle('on', (b.dataset.v === 'on') === sv.on);
+    try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {}
+  };
+  for (const b of $('stream').children) b.addEventListener('click', () => { sv.on = b.dataset.v === 'on'; apply(); });
+  $('sname').value = sv.name;
+  $('sname').addEventListener('input', () => { sv.name = $('sname').value.trim().slice(0, 24); apply(); });
+  $('sname').addEventListener('keydown', e => e.stopPropagation());      // typing a name must not press the ride's keys (H would hide everything)
+  apply();
+  st.stream = sv; st.setStream = (on, name) => { sv.on = !!on; if (name !== undefined) { sv.name = String(name).slice(0, 24); $('sname').value = sv.name; } apply(); };
+}
+
 /* ---------- a new course: one small card, once ----------
    The browser remembers which courses this rider has been told about. A course they have not seen gets one quiet card
    near the course button, a few seconds after the ride loads: Ride it, or Later. Left alone it fades after 20 seconds and
@@ -3892,6 +3923,11 @@ function tick() {
     $('h-sp').textContent = clockTime(st.time);
     $('h-gr').textContent = (grade >= 0 ? '+' : '') + grade.toFixed(1);
     $('h-di').textContent = (st.dist / 1000).toFixed(2);
+    if (st.stream && st.stream.on) {                         // the strip for viewers: who and where, then how it is going
+      $('sb-a').textContent = [st.stream.name, st.place, 'Lap ' + lap.n].filter(Boolean).join(' · ');
+      const g = $('lg-n').textContent, tg = !$('lapgap').hidden && g !== '—' ? (g[0] === '+' ? g.slice(1) + ' ahead of ' : g[0] === '−' ? g.slice(1) + ' behind ' : 'level with ') + $('lg-l').textContent : '';
+      $('sb-b').textContent = [st.power.toFixed(0) + ' W', (st.v * 3.6).toFixed(0) + ' km/h', (grade >= 0 ? '+' : '') + grade.toFixed(1) + ' %', tg].filter(Boolean).join(' · ');
+    }
     $('h-gear').hidden = $('gearrow').hidden = !bike.point; // gears only mean something while a trainer is taking the gradient
     $('h-pacer').hidden = !pacer.on; if (pacer.on) $('h-gap').textContent = gapText();
     $('h-ghost').hidden = !ghost.on; if (ghost.on) $('h-ggap').textContent = ghostGapText();
