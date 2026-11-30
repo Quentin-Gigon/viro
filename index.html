@@ -263,7 +263,11 @@
   <div class="acts" style="margin-top:8px"><button id="tcx" title="Saves a .tcx file of this ride. Upload it at strava.com/upload/select, or to Garmin Connect, TrainingPeaks and others.">Download for Strava</button></div>
 </div>
 <div id="credit"></div>
-<div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><small id="loadmsg">Building the valley…</small><i id="loadbar"><b></b></i></div></div>
+<div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><small id="loadmsg">Building the ride…</small><i id="loadbar"><b></b></i></div></div>
+<script>
+// Say what is being built from the first moment, before the ride's own code has loaded: each course has its own line.
+(function () { var q = new URLSearchParams(location.search), t = q.get('theme'), m = q.get('course') === 'leckhampton' ? 'Building Leckhampton Hill…' : t === 'coast' ? 'Building the headland…' : t === 'port' ? 'Opening the gate…' : t === 'christmas' ? 'Building the valley under snow…' : t === 'alpine' ? 'Building the pass…' : t === 'cotswolds' ? 'Building the lane…' : q.get('season') !== null ? 'Building the lane…' : 'Building the valley…'; document.getElementById('loadmsg').textContent = m; })();
+</script>
 <script>
 // Something to read while the valley is built: one of ten lines about riding, a different one each visit. ?quote=3 shows a chosen one.
 // The screen stays long enough to read it (window.quoteUntil), or until a click or a key.
