@@ -3854,7 +3854,7 @@ function tick() {
     const t = audio.ac.currentTime;
     audio.wind.g.gain.setTargetAtTime(Math.min(0.5, st.v * st.v / 400 * 0.35), t, 0.2);
     audio.wind.f.frequency.setTargetAtTime(300 + st.v * 40, t, 0.2);
-    audio.tyre.g.gain.setTargetAtTime(Math.min(0.35, st.v / 15 * 0.25) * (XMAS ? 0.4 : 1), t, 0.2);   // on snow the hiss is mostly crunch
+    audio.tyre.g.gain.setTargetAtTime(Math.min(0.175, st.v / 15 * 0.125) * (XMAS ? 0.8 : 1), t, 0.2);   // kept under the wind at every speed; on snow the hiss is mostly crunch, and stays as quiet as it was
     audio.rain.g.gain.setTargetAtTime(wx.rain * 0.1, t, 0.4);
     if (xmas) stepXmas(Math.min(dt, 0.1));
     stepSound();
