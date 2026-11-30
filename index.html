@@ -2433,7 +2433,8 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sh
         float up = max(dn.y, 0.); vec2 q0 = dn.xz / (up + 0.2) * 1.5, q = q0 + uTime * vec2(0.009, 0.005), q2 = q0 * 2.3 + 9. + uTime * vec2(0.05, -0.014);      // three decks of cloud, each on its own wind: the high sheet drifts, the broken cloud under it moves faster and across it, and low scud races beneath both
         float cl = fbm(q), tear = smoothstep(0.52, 0.8, fbm(q2));
         col = mix(uH, uZ, smoothstep(0.0, 0.42, up)) * (0.5 + 1.0 * cl) + uH * tear * 0.5 * smoothstep(0.05, 0.5, up);
-        { float scud = smoothstep(0.52, 0.74, fbm(q0 * 1.25 + 31. + uTime * vec2(-0.085, 0.05))) * smoothstep(0.02, 0.2, up);      // the low scud: dark rags going over fast
+        float scud = smoothstep(0.52, 0.74, fbm(q0 * 1.25 + 31. + uTime * vec2(-0.085, 0.05))) * smoothstep(0.02, 0.2, up);
+        {      // the low scud: dark rags going over fast
           col *= 1. - 0.4 * scud; }
         col += uG * exp(-up * 15.) * (0.07 + 1.5 * pow(sg, 7.)) * (0.55 + 0.8 * cl) + uG * 0.12 * pow(sg, 3.) * tear * exp(-up * 3.5);
         { vec2 ts = normalize(uSunD.xz); float under = clamp((cl - fbm(q + ts * 0.22)) * 4.2, 0., 1.), under2 = clamp((fbm(q2) - fbm(q2 + ts * 0.3)) * 3., 0., 1.);      // the last light comes in under the cloud: every belly and edge that faces it burns, the tops stay dark
@@ -2449,12 +2450,13 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sh
           vec2 mq = (dn.xz - uMoonD.xz) * 46.; float face = 0.78 + 0.3 * fbm(mq * 1.3 + 2.) - 0.22 * smoothstep(0.55, 0.75, fbm(mq * 0.7 + 7.));
           col += vec3(0.96, 0.94, 0.86) * uGain * 7.5 * face * smoothstep(0.0215, 0.0195, md) * (1. - 0.82 * veil);
           col += vec3(0.55, 0.62, 0.8) * uGain * (exp(-md * 26.) * 0.9 * (1. - 0.5 * veil) + exp(-md * 6.) * 0.2 * (0.4 + 0.9 * cl)); }                     // and the light it puts into the cloud round it
-        { float clear = smoothstep(0.54, 0.38, cl) * (1. - tear) * smoothstep(0.03, 0.14, up) * (1. - uFlash);      // stars, where the cloud is thin enough to let them through
+        { float cover = max(max(smoothstep(0.6, 0.76, cl), smoothstep(0.45, 1., tear)), smoothstep(0.25, 1., scud));      // the high sheet is thin veil for the most part; it is the broken cloud and the scud crossing under it that put the stars out                                       // how much cloud is in front of this bit of sky, counting all three decks
+          float clear = (1. - cover) * smoothstep(0.03, 0.14, up) * (1. - uFlash);                                  // stars show only in the gaps: a cloud passing in front puts them out
           vec3 sg3 = floor(dn * 230.), sf = fract(dn * 230.) - 0.5; float sh = h(sg3.xy + sg3.z * 17.3);
           col += vec3(0.85, 0.9, 1.) * uGain * step(0.9935, sh) * smoothstep(0.3, 0., length(sf)) * (0.35 + 1.6 * h(sg3.xy * 1.7 + sg3.z)) * (0.95 + 0.05 * sin(uTime * (0.6 + sh * 1.2) + sh * 90.)) * clear;
           vec3 orr = normalize(cross(uOri, vec3(0., 1., 0.))), oru = cross(orr, uOri);                             // Orion, climbing out of the east as he does on a winter evening, leaning on his side
           const vec4 OR[9] = vec4[9](vec4(-4.7, 8.6, 1.5, 1.), vec4(2.8, 7.5, 0.8, 0.), vec4(-1.15, -0.74, 0.85, 0.), vec4(0., 0., 0.9, 0.), vec4(1.05, 0.9, 0.75, 0.), vec4(-2.9, -8.5, 0.7, 0.), vec4(5.4, -7.0, 1.7, 2.), vec4(0.2, -4.2, 0.4, 0.), vec4(0.2, 11.1, 0.35, 0.));
-          float thin = mix(0.45, 1., smoothstep(0.62, 0.3, cl)) * smoothstep(0.02, 0.1, up) * (1. - uFlash);      // dimmed gently by cloud, never switched on and off by it                            // he shows faintly even through thin cloud
+          float thin = clear;                                                                                       // Orion too: hidden when cloud crosses him, back when it has gone by                            // he shows faintly even through thin cloud
           for (int i = 0; i < 9; i++) { vec2 o = OR[i].xy * 0.0135; o = vec2(o.x * 0.74 + o.y * 0.67, o.y * 0.74 - o.x * 0.67);
             float d = distance(dn, normalize(uOri + orr * o.x + oru * o.y));
             vec3 tint = OR[i].w > 1.5 ? vec3(0.8, 0.88, 1.) : OR[i].w > 0.5 ? vec3(1., 0.72, 0.5) : vec3(0.92, 0.95, 1.);
@@ -3254,6 +3256,7 @@ if (COAST) {
   st0.seaWet.cam.layers.set(2);
   const sizeWet = () => { const pr = renderer.getPixelRatio(); st0.seaWet.rt.setSize(Math.round(innerWidth * pr * 0.5), Math.round(innerHeight * pr * 0.5)); coastWet.rt.setSize(Math.round(innerWidth * pr * 0.5), Math.round(innerHeight * pr * 0.5)); }; addEventListener('resize', sizeWet); sizeWet();
   const mn = new V3(), mp = new V3(), mt = new V3(), mu = new V3(), fw = new V3(), refl = (v, pt) => { const d = (pt ? v.clone().sub(pose.p) : v).dot(mn); return v.addScaledVector(mn, -2 * d); };
+  window.orionAt = () => { const v = dome.material.uniforms.uOri.value.clone().multiplyScalar(1000).add(camera.position).project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight, v.z < 1]; };      // where the middle star of the belt should be on screen, for checking
   coastStep = () => { const now = uTime.value; lens.uniforms.uSpeed.value *= 0.3;      // go easy on the speed streaks here: they drag the road's reflections into lines
     head.position.copy(body.position).addScaledVector(pose.t, 1.0); head.position.y -= 0.45; head.target.position.copy(body.position).addScaledVector(pose.t, 12); head.target.position.y -= 1.6; head.target.updateMatrixWorld();      // the lamp is on the bars, so its light falls in the lane you are riding, not in the middle of the road
     for (const h of houses) { h.beam.rotation.y = now * h.w; tv.copy(camera.position).sub(h.p); const d = tv.length(); tv.normalize(); const a = h.beam.rotation.y, hit = Math.pow(Math.abs(tv.x * Math.cos(a) - tv.z * Math.sin(a)), 400);
