@@ -167,7 +167,7 @@
   <div id="h-ghost" hidden><b id="h-ggap">0 s</b><span>ghost</span></div>
 </div>
 <div id="place"><button id="course" title="Choose where to ride. Changing place reloads the ride." aria-expanded="false">Course</button>
-  <div id="places" hidden><button data-p="alps">Alps</button><button data-p="leckhampton">Leckhampton Hill</button><button data-p="seasons">The Four Seasons</button><button data-p="port">Night Shift</button></div>
+  <div id="places" hidden><button data-p="alps">Alps</button><button data-p="leckhampton">Leckhampton Hill</button><button data-p="seasons">The Four Seasons</button><button data-p="port">Night Shift</button><button data-p="coast">Atlantic Coast</button></div>
 </div>
 <div id="newcourse" hidden role="status"><small>New course</small><b id="nc-name"></b><span id="nc-text"></span><div><button id="nc-go">Ride it</button><button id="nc-later">Later</button></div></div>
 <div id="ctl">
@@ -392,7 +392,10 @@ function portAt(s, o = {}) {              // the port's road: a rounded rectangl
   a = s / R; return set(-(A - R) - R * Math.cos(a), -(B - R) - R * Math.sin(a), Math.sin(a), -Math.cos(a));
 }
 portAt.LAP = 4 * (PORT_A - PORT_R) + 4 * (PORT_B - PORT_R) + 2 * Math.PI * PORT_R;
-const SEASON = COTS ? 1.5001 : (v => v !== null && !XMAS && !ALPINE && !PORT && new URLSearchParams(location.search).get('course') !== 'leckhampton'
+// ?theme=coast: a clifftop road round a headland in the far south-west: the Atlantic a long way down on your left, coves, stacks and surf
+const COAST = new URLSearchParams(location.search).get('theme') === 'coast' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
+const coastR = a => 640 + 95 * Math.sin(3 * a + 0.6) + 70 * Math.sin(5 * a + 2.1) + 34 * Math.sin(9 * a + 1), coastY = a => 76 + 24 * Math.sin(2 * a + 1) + 5 * Math.sin(4 * a + 0.5) + 3 * Math.sin(7 * a);
+const SEASON = COTS ? 1.5001 : (v => v !== null && !XMAS && !ALPINE && !PORT && !COAST && new URLSearchParams(location.search).get('course') !== 'leckhampton'
   ? ({ spring: 0.5, summer: 1.5, autumn: 2.55, winter: 3.6 }[v] ?? (parseFloat(v) || 0)) + 0.0001 : null)(new URLSearchParams(location.search).get('season'));
 const uYear = { value: SEASON || 0 }, uSeasTint = { value: new V3(1, 1, 1) }, uSeasDry = { value: 0 }, uFlowers = { value: 0 }, uLitter = { value: 0 }, uLeafFall = { value: 0 }, uGround = { value: 0 }, uPetal = { value: 0 }, uDapple = { value: 0 };
 const SUN_ELEV = XMAS ? 4.5 : ALPINE ? 17 : SEASON ? 14 : 11, SUN_AZ = -24;
@@ -444,7 +447,8 @@ scene.add(hemi);
 
 /* ---------- course: the invented valley, or a real road built from survey data ---------- */
 const COURSE = new URLSearchParams(location.search).get('course') === 'leckhampton' ? 'leckhampton' : 'valley';
-const YEARLANE = !!SEASON && !COTS, RIDE_ID = YEARLANE ? 'seasons' : PORT ? 'port' : COURSE;
+const YEARLANE = !!SEASON && !COTS, RIDE_ID = YEARLANE ? 'seasons' : PORT ? 'port' : COAST ? 'coast' : COURSE;
+if (COAST) $('loadmsg').textContent = 'Building the headland…';
 if (PORT) $('loadmsg').textContent = 'Opening the gate…';
 if (YEARLANE) $('loadmsg').textContent = 'Building the lane…';      // The Four Seasons: built like the valley, but its own place for laps, ghost and log
 // Scenery mode (?scenery): the ride drifts along on its own at a gentle pace with nothing on screen and the weather
@@ -472,14 +476,15 @@ if (COURSE !== 'valley') {
 // Place is where you ride, season is what the land looks like, weather is the sky on top. Place and season are built
 // when the page loads, so choosing either reloads; weather changes at once. Only the Alps has a Christmas so far.
 {
-  const PLACE = real ? 'leckhampton' : YEARLANE ? 'seasons' : PORT ? 'port' : 'alps', LOOK = XMAS ? 'christmas' : 'summer', list = $('places');
-  const go = (place, look) => { location.search = place === 'port' ? '?theme=port' : place === 'leckhampton' ? '?course=leckhampton' : place === 'seasons' ? '?season=' + (look in YEAR ? look : 'autumn') : look === 'christmas' ? '?theme=christmas' : ''; };
+  const PLACE = real ? 'leckhampton' : YEARLANE ? 'seasons' : PORT ? 'port' : COAST ? 'coast' : 'alps', LOOK = XMAS ? 'christmas' : 'summer', list = $('places');
+  const go = (place, look) => { location.search = place === 'port' ? '?theme=port' : place === 'coast' ? '?theme=coast' : place === 'leckhampton' ? '?course=leckhampton' : place === 'seasons' ? '?season=' + (look in YEAR ? look : 'autumn') : look === 'christmas' ? '?theme=christmas' : ''; };
   const YEAR = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
   for (const b of list.children) {
     if (b.dataset.p === PLACE) { b.classList.add('on'); $('course').textContent = b.textContent + ' ▾'; }
-    b.addEventListener('click', () => { if (b.dataset.p === PLACE) list.hidden = true; else go(b.dataset.p, b.dataset.p === 'seasons' ? 'autumn' : PLACE === 'seasons' || PLACE === 'port' ? 'summer' : LOOK); });   // the lane always begins in autumn, like the film
+    b.addEventListener('click', () => { if (b.dataset.p === PLACE) list.hidden = true; else go(b.dataset.p, b.dataset.p === 'seasons' ? 'autumn' : PLACE === 'seasons' || PLACE === 'port' || PLACE === 'coast' ? 'summer' : LOOK); });   // the lane always begins in autumn, like the film
   }
   $('course').addEventListener('click', () => { list.hidden = !list.hidden; $('course').setAttribute('aria-expanded', !list.hidden); });
+  if (PLACE === 'coast') $('season').hidden = true;      // one season on the coast so far; the weather is yours to choose
   if (PLACE === 'port') { $('season').hidden = true; $('wx').hidden = true; }      // the port has one season and one weather: a wet night
   else if (PLACE === 'seasons') {                             // on the lane the season buttons choose where in the year the ride begins; each lap moves on one season
     const began = Object.keys(YEAR)[Math.floor(SEASON) % 4];
@@ -600,6 +605,7 @@ const alpY = a => { const v = alpV(a); return (150 + 12 * Math.sin(a * 3 + 1)) *
 /* ---------- the road line ---------- */
 const ctrl = [];
 if (real) for (const p of real.road) ctrl.push(new V3(p[0], p[1], p[2]));
+else if (COAST) for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2; ctrl.push(new V3(Math.cos(a) * coastR(a), coastY(a), Math.sin(a) * coastR(a))); }      // ridden with the sea on your left
 else if (PORT) for (let i = 0, n = Math.round(portAt.LAP / 3.5); i < n; i++) { const p = portAt(i / n * portAt.LAP); ctrl.push(new V3(p.x, 0, p.z)); }
 else if (ALPINE) for (let i = 0; i < 46; i++) {        // a balcony road cut into the flank of a mountain, high above the valley
   const a = i / 46 * Math.PI * 2;
@@ -684,6 +690,17 @@ const clearAt = (x, z) => { if (!SEASON) return false; if (lakeE(x, z) < 1.3) re
 /* ---------- terrain ---------- */
 function baseH(x, z) {
   if (PORT) return 0;
+  if (COAST) {                                              // a headland: downland on top, the road along its rim, then the cliff and the sea
+    const r = Math.hypot(x, z) || 1, a = Math.atan2(z, x), yr = coastY(a), dr = r - coastR(a), n1 = fbm(x / 420 + 40, z / 420, 4), rg = ridged(x / 90 + 7, z / 90 + 3, 3), fine = fbm(x / 24, z / 24, 3);
+    const edge = 11 + 70 * Math.max(0, fbm(Math.cos(a) * 1.9 + 5, Math.sin(a) * 1.9 + 9, 3) - 0.38) / 0.35;                 // how much turf lies between the road and the drop: none in the coves, a broad nose on the headlands
+    const dc = dr - edge + (rg - 0.35) * 46 + (fine - 0.5) * 16;                                                             // metres past the cliff edge, made ragged
+    const top = yr + (dr < 0 ? smooth(8, 340, -dr) * (22 + n1 * 120) : -smooth(5, 60, dr) * 0.32 * Math.min(dr, 110)) + (fbm(x / 70, z / 70, 3) - 0.5) * 9 * smooth(6, 40, Math.abs(dr));
+    if (dc <= 0) return top;
+    const fall = 18 + 26 * fine + Math.max(0, top) * 0.2, t = Math.min(1, dc / fall);
+    const h = top - (top + 5) * (t * t * (3 - 2 * t)) + (rg - 0.4) * 11 * Math.sin(t * Math.PI) - Math.max(0, dc - fall) * 0.07;
+    const stack = (ridged(x / 55 + 31, z / 55 + 17, 3) - 0.56) * 250 * smooth(40, 110, dc) * (1 - smooth(170, 330, dc));     // skerries and stacks standing off the headlands
+    return Math.max(-40, h);
+  }
   if (real) return demH(x, z);
   const r = Math.hypot(x, z) || 1;
   if (SEASON) return 40 + (fbm(x / 320 + 5, z / 320 + 9) - 0.5) * 28 + (fbm(x / 70, z / 70, 4) - 0.5) * 7     // rolling fields, soft wooded hills far off
@@ -719,7 +736,7 @@ function terrainH(x, z) {
   if (PORT) return 0;
   const b = baseH(x, z), n = nearRoad(x, z);
   if (!n) return SEASON ? shapeOpen(x, z, b, 99) : b;
-  const k = real ? smooth(6, 34, n.d) : ALPINE ? smooth(6.5, 30, n.d) : smooth(9, 62, n.d);     // a real hillside keeps its shape closer to the road
+  const k = real ? smooth(6, 34, n.d) : ALPINE || COAST ? smooth(6.5, 30, n.d) : smooth(9, 62, n.d);     // a real hillside keeps its shape closer to the road
   let h = (n.y - 0.6) * (1 - k) + b * k;
   if (SEASON) h = shapeOpen(x, z, h, n.d);
   return h;
@@ -727,7 +744,7 @@ function terrainH(x, z) {
 const TS0 = real ? real.size : 3200;
 if (SEASON) { const W = 384, d = new Uint8Array(W * W * 4); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const v = Math.round(255 * openW((i + 0.5) / W * TS0 - TS0 / 2, (j + 0.5) / W * TS0 - TS0 / 2)); d.set([v, v, v, 255], (j * W + i) * 4); }
   const t = new THREE.DataTexture(d, W, W, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; uOpenT.value = t; }
-const TS = real ? real.size : 3200, TG = real ? real.cells : ALPINE ? 560 : 400, TC = TS / TG, TW = TG + 1;
+const TS = real ? real.size : 3200, TG = real ? real.cells : ALPINE || COAST ? 560 : 400, TC = TS / TG, TW = TG + 1;
 const H = new Float32Array(TW * TW);
 const tPos = new Float32Array(TW * TW * 3), tUv = new Float32Array(TW * TW * 2), tCol = new Float32Array(TW * TW * 3);
 for (let iz = 0; iz < TW; iz++) for (let ix = 0; ix < TW; ix++) {
@@ -754,16 +771,20 @@ if (SEASON) { const ft = new Float32Array(TW * TW * 3); for (let k = 0; k < TW *
 tGeo.computeVertexNormals();
 {
   const nrm = tGeo.attributes.normal.array, col = new THREE.Color();
+  const _gorse = new THREE.Color(1.5, 1.25, 0.3), _heath = new THREE.Color(1.0, 0.72, 0.9);
   const gA = ALPINE ? new THREE.Color(0.95, 0.9, 0.58) : new THREE.Color(0.8, 0.95, 0.7), gB = ALPINE ? new THREE.Color(1.32, 1.02, 0.6) : new THREE.Color(1.3, 1.15, 0.75), white = new THREE.Color(1, 1, 1), tMix = new Float32Array(TW * TW * 2);
   for (let k = 0; k < TW * TW; k++) {
     const x = tPos[k * 3], h = tPos[k * 3 + 1], z = tPos[k * 3 + 2], ny = nrm[k * 3 + 1];
-    let rk = smooth(0.86, 0.66, ny), sn = XMAS ? smooth(0.42, 0.72, ny) * 1.25 : smooth(330, 430, h) * smooth(0.5, 0.75, ny);
+    let rk = smooth(0.86, 0.66, ny), sn = COAST ? 0 : XMAS ? smooth(0.42, 0.72, ny) * 1.25 : smooth(330, 430, h) * smooth(0.5, 0.75, ny);
     if (ALPINE) {                                           // scree and bare rock low down, a low snowline, and old snow lying in patches beside the road
       rk = Math.max(smooth(0.93, 0.74, ny), smooth(0.5, 0.64, fbm(x / 70 + 31, z / 70 + 17, 3)) * smooth(24, 50, h) * 0.95, smooth(47.5, 44.5, h));     // a gravel beach round the lakes
       sn = Math.max(0,
                     smooth(0.47, 0.56, fbm(x / 48 + 63, z / 48 + 41, 3)) * smooth(0.62, 0.85, ny) * smooth(95, 150, h) * 1.15);
     }
-    col.copy(gA).lerp(gB, smooth(0.3, 0.7, fbm(x / 45, z / 45, 3))).lerp(white, rk);   // tint the grass, leave rock alone
+    if (COAST) rk = Math.max(smooth(0.76, 0.58, ny), smooth(4.5, 2.5, h));                 // rock on the faces; nothing grows on the shore
+    col.copy(gA).lerp(gB, smooth(0.3, 0.7, fbm(x / 45, z / 45, 3)));
+    if (COAST) { col.lerp(_gorse, smooth(0.6, 0.72, fbm(x / 16 + 3, z / 16 + 8, 3)) * 0.75).lerp(_heath, smooth(0.58, 0.7, fbm(x / 38 + 21, z / 38 + 4, 3)) * 0.6); }   // gorse in yellow drifts, heather in dusty purple
+    col.lerp(white, rk);   // tint the grass, leave rock alone
     if (XMAS) { const d = 0.9 + 0.2 * fbm(x / 30, z / 30, 3); col.setRGB(d, d, d * 1.04); }          // drifts: faint light and shade across the snow
     tCol.set([col.r, col.g, col.b], k * 3); tMix.set([rk, sn], k * 2);
   }
@@ -777,7 +798,7 @@ tGeo.computeVertexNormals();
     const cav = Math.min(1.2, Math.max(0.6, 1 - (around - 4 * h) * 0.06));
     tCol[k * 3] *= cav; tCol[k * 3 + 1] *= cav; tCol[k * 3 + 2] *= cav;
     let lit = 1, far = smooth(450, 650, Math.hypot(x, z));
-    if (real || ALPINE) { const nr = nearRoad(x, z); far = smooth(120, 220, nr ? nr.d : 999); }       // on a real course the road goes everywhere: bake wherever the live shadows can't reach
+    if (real || ALPINE || COAST) { const nr = nearRoad(x, z); far = smooth(120, 220, nr ? nr.d : 999); }       // on a real course the road goes everywhere: bake wherever the live shadows can't reach
     if (far > 0) for (let t = 20; t < 1400; t += 22) {            // walk toward the sun; does a ridge get in the way?
       const px = x + sunDir.x * t, pz = z + sunDir.z * t;
       if (Math.abs(px) > TS / 2 || Math.abs(pz) > TS / 2) break;
@@ -812,7 +833,7 @@ terrainMat.onBeforeCompile = s => {      // grass on the flats, rock on the stee
     vec3 rc = mix(r1, r2, 0.4) * (0.35 + l2 * 1.2 + l3 * 1.6);                          // light and dark bands across whole rock faces
     float rockAmt = smoothstep(0.3, 0.7, vMix.x + (l2 - 0.3) * 0.9);                     // ragged edges where grass gives way to rock
     float snowAmt = smoothstep(0.35, 0.65, vMix.y + (l3 - 0.3) * 0.8);
-    ${ALPINE ? `{                                          // cliffs: sample the rock from three sides so it never stretches, with strata; snow decided per pixel, so its edge is crisp
+    ${ALPINE || COAST ? `{                                          // cliffs: sample the rock from three sides so it never stretches, with strata; snow decided per pixel, so its edge is crisp
       vec3 tn = normalize(vTN), bw = pow(abs(tn), vec3(5.)); bw /= bw.x + bw.y + bw.z;
       #define TRI(sc) (texture2D(uRock, vTP.zy * sc).rgb * bw.x + texture2D(uRock, vTP.xz * sc).rgb * bw.y + texture2D(uRock, vTP.xy * sc).rgb * bw.z)
       vec3 t1 = TRI(0.085), t2 = TRI(0.0125), t3 = TRI(0.0027);
@@ -825,6 +846,11 @@ terrainMat.onBeforeCompile = s => {      // grass on the flats, rock on the stee
       float ss = smoothstep(0.14, 0.4, tn.y + (m2 - 0.3) * 0.7 + (dot(t1, vec3(0.333)) - 0.3) * 0.3);
       snowAmt = max(sh * ss, snowAmt * step(tn.y, 2.));
       rockAmt = max(rockAmt, smoothstep(0.78, 0.6, tn.y + (m2 - 0.33) * 0.4));
+      ${COAST ? `snowAmt = 0.; rockAmt = max(smoothstep(0.3, 0.7, vMix.x + (m2 - 0.3) * 0.9), smoothstep(0.7, 0.52, tn.y + (m2 - 0.33) * 0.4));
+      rc = mix(rc * vec3(1.12, 1.0, 0.86), rc, 0.35) * 0.82;                                               // the warm grey-brown of slate and killas
+      rc = mix(rc, rc * vec3(0.5, 0.52, 0.4), smoothstep(0.55, 0.75, m3 + m2 * 0.5) * smoothstep(9., 30., vTP.y));   // lichen and weather stains higher up
+      rc *= mix(0.42, 1., smoothstep(0.5, 7., vTP.y + m2 * 4.));                                          // dark and wet where the sea reaches
+      rc = mix(rc, vec3(0.78, 0.69, 0.5) * (0.85 + 0.3 * m2), smoothstep(5.2, 2.2, vTP.y) * smoothstep(0.55, 0.85, tn.y));   // pale sand in the coves` : ''}
     }` : ''}
     diffuseColor.rgb *= mix(mix(gc, rc, rockAmt), ${XMAS ? 'vec3(0.66, 0.70, 0.78)' : 'vec3(0.92)'}, snowAmt) * mix(1., vShade, uSunAmt);`);
 };
@@ -886,8 +912,8 @@ if (SEASON) {                                               // the lake beside t
   snowify(lakeMat, 'lake');
   const lake = new THREE.Mesh(lg, lakeMat); lake.receiveShadow = true; lake.frustumCulled = false; scene.add(lake);
 }
-if (ALPINE) {                                               // the glacier lake: milky turquoise, still enough to hold the sky
-  const lakeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0, envMapIntensity: 1.3 });
+if (ALPINE || COAST) {                                      // the glacier lake: milky turquoise, still enough to hold the sky
+  if (ALPINE) { const lakeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0, envMapIntensity: 1.3 });
   lakeMat.onBeforeCompile = sh => {                       // pale and milky in the shallows, deep teal out in the middle, with a faint breeze on it
     sh.uniforms.uTime = uTime;
     sh.vertexShader = 'varying vec2 vLk;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLk = position.xy;');
@@ -898,24 +924,53 @@ if (ALPINE) {                                               // the glacier lake:
   };
   snowify(lakeMat, 'lake');
   const lake = new THREE.Mesh(new THREE.RingGeometry(700, 1300, 96, 1), lakeMat);
-  lake.rotation.x = -Math.PI / 2; lake.position.y = 44; lake.receiveShadow = true; scene.add(lake);
+  lake.rotation.x = -Math.PI / 2; lake.position.y = 44; lake.receiveShadow = true; scene.add(lake); }
   const pm = new THREE.Matrix4();
   // boulders fallen from the cliffs, scattered over the turf
   const bg = new THREE.IcosahedronGeometry(1, 1), bp = bg.attributes.position;
   for (let i = 0; i < bp.count; i++) { const k = 0.72 + 0.5 * fbm(bp.getX(i) * 1.7 + 3, bp.getY(i) * 1.7 + bp.getZ(i) * 2.3, 2); bp.setXYZ(i, bp.getX(i) * k, bp.getY(i) * k * 0.75, bp.getZ(i) * k); }
   bg.computeVertexNormals();
-  const NB = 1500, rocks = new THREE.InstancedMesh(bg, new THREE.MeshStandardMaterial({ map: rockMap, color: 0xe4e8f0, roughness: 1, flatShading: true }), NB);
+  const NB = COAST ? 500 : 1500, rocks = new THREE.InstancedMesh(bg, new THREE.MeshStandardMaterial({ map: rockMap, color: 0xe4e8f0, roughness: 1, flatShading: true }), NB);
   const bq = new THREE.Quaternion(), be = new THREE.Euler(), bs3 = new V3(), bps = new V3(); let bn = 0;
   for (let t = 0; t < 40000 && bn < NB; t++) {
     const i = Math.floor(rnd() * N), sd = rnd() < 0.5 ? -1 : 1, d = 7 + Math.pow(rnd(), 1.7) * 150, x = P[i].x + R[i].x * d * sd, z = P[i].z + R[i].z * d * sd;
     const nr = nearRoad(x, z); if (!nr || nr.d < 6.5) continue;
     if (fbm(x / 55 + 11, z / 55 + 29, 3) < 0.5) continue;                 // in drifts, not evenly
-    const y = meshH(x, z); if (y < 46) continue;
-    const sz = 0.25 + Math.pow(rnd(), 3) * 2.6;
+    const y = meshH(x, z); if (y < (COAST ? 3 : 46)) continue;
+    const sz = (0.25 + Math.pow(rnd(), 3) * 2.6) * (COAST ? 0.6 : 1);
     rocks.setMatrixAt(bn++, pm.compose(bps.set(x, y + sz * 0.12, z), bq.setFromEuler(be.set(rnd() * 0.5, rnd() * 6.28, rnd() * 0.5)), bs3.set(sz * (0.8 + rnd() * 0.5), sz * (0.6 + rnd() * 0.4), sz * (0.8 + rnd() * 0.5))));
   }
   snowify(rocks.material, 'ground');
   rocks.count = bn; rocks.castShadow = rocks.receiveShadow = true; rocks.frustumCulled = false; scene.add(rocks); st0.boulders = bn;
+}
+
+/* ---------- the sea (coast): deep blue-green offshore, turquoise over the sand, and surf breaking white round every rock ---------- */
+if (COAST) {
+  const dep = new Uint8Array(TW * TW * 4); for (let k = 0; k < TW * TW; k++) { const v = Math.max(0, Math.min(255, Math.round((2 - H[k]) / 40 * 255))); dep.set([v, v, v, 255], k * 4); }      // how deep the water is at each point, for the colour and the surf
+  const dt = new THREE.DataTexture(dep, TW, TW, THREE.RGBAFormat, THREE.UnsignedByteType); dt.magFilter = dt.minFilter = THREE.LinearFilter; dt.needsUpdate = true;
+  const [wc, wg] = canvas2d(256, 256), im = wg.createImageData(256, 256), WH = (x, y) => { let s = 0; for (const [fx, fy, a] of [[2, 5, 1], [5, 9, 0.5], [11, 17, 0.25], [23, 31, 0.12]]) s += a * Math.sin((x * fx + y * fy * 0.4) / 256 * 6.2832 + fx) * Math.cos((y * fy - x * fx * 0.3) / 256 * 6.2832 + fy); return s; };
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const i = (y * 256 + x) * 4; im.data[i] = 128 + (WH(x + 1, y) - WH(x - 1, y)) * 150; im.data[i + 1] = 128 + (WH(x, y + 1) - WH(x, y - 1)) * 150; im.data[i + 2] = 235; im.data[i + 3] = 255; }
+  wg.putImageData(im, 0, 0); const wn = new THREE.CanvasTexture(wc); wn.wrapS = wn.wrapT = THREE.RepeatWrapping; wn.repeat.set(420, 420); wn.anisotropy = MAX_ANISO;
+  const seaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.4, 0.4), envMapIntensity: 0.5 });
+  seaMat.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.uniforms.uDepth = { value: dt }; sh.uniforms.uTS = { value: TS };
+    sh.vertexShader = 'varying vec2 vSeaP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSeaP = (modelMatrix * vec4(position, 1.)).xz;');
+    sh.fragmentShader = `uniform float uTime, uTS; uniform sampler2D uDepth; varying vec2 vSeaP;
+      float sh1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float sn1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(sh1(i), sh1(i + vec2(1, 0)), f.x), mix(sh1(i + vec2(0, 1)), sh1(i + vec2(1, 1)), f.x), f.y); }
+      float foamAmt = 0.;\n` + sh.fragmentShader.replace('#include <map_fragment>', `
+      vec2 duv = vSeaP / uTS + 0.5; float inb = step(0., duv.x) * step(duv.x, 1.) * step(0., duv.y) * step(duv.y, 1.);
+      float dep = mix(42., texture2D(uDepth, duv).r * 40. - 2., inb);                         // metres of water under this point
+      vec3 wcol = mix(vec3(0.1, 0.62, 0.58), vec3(0.03, 0.33, 0.4), smoothstep(0.6, 8., dep));
+      wcol = mix(wcol, vec3(0.02, 0.15, 0.27), smoothstep(6., 30., dep));
+      wcol = mix(vec3(0.5, 0.47, 0.34), wcol, smoothstep(-0.3, 1.8, dep));                    // sand showing through the last of the water
+      float n = sn1(vSeaP * 0.045 + uTime * 0.02), lace = sn1(vSeaP * 0.9 + vec2(uTime * 0.25, 0.)) * 0.6 + sn1(vSeaP * 2.7 - uTime * 0.2) * 0.4;
+      float roll = sin(dep * 1.25 + uTime * 0.85 + n * 7.);                                   // sets coming in, breaking as the water shoals
+      foamAmt = smoothstep(0.5, 0.97, roll) * smoothstep(7., 0.6, dep) * smoothstep(0.25, 0.6, lace) + smoothstep(1.7, 0.1, dep) * (0.45 + 0.55 * lace);
+      foamAmt += smoothstep(0.68, 0.8, sn1(vSeaP * 0.02 + uTime * 0.03) * 0.6 + lace * 0.5) * 0.35 * smoothstep(3., 12., dep);     // the odd white horse further out
+      foamAmt = clamp(foamAmt, 0., 1.);
+      diffuseColor.rgb *= mix(wcol, vec3(0.95), foamAmt);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.95, foamAmt);'); };
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), seaMat); sea.receiveShadow = true; scene.add(sea);
+  st0.seaN = wn;
 }
 
 /* ---------- road ---------- */
@@ -1575,7 +1630,7 @@ if (COTS) {
 }
 
 /* ---------- pines: a trunk plus whorls of needle cards ---------- */
-if (!PORT) {
+if (!PORT && !COAST) {
   const [bc, bg] = canvas2d(256, 256);
   bg.lineCap = 'round';
   bg.strokeStyle = '#2a1d12'; bg.lineWidth = 5; bg.beginPath(); bg.moveTo(0, 128); bg.lineTo(240, 128); bg.stroke();
@@ -2379,6 +2434,7 @@ WEATHER.alpfresh = { ...WEATHER.alpine, snow: 0, settle: 1, hemi: 3.0, expo: 0.3
 // Night Shift: no sun at all. The lamps do the lighting; this only sets the dark, the haze and the exposure.
 WEATHER.port = { ...WEATHER.rain, sun: 0, hemi: 0.16, fog: 0.0072, fogCol: [0.036, 0.031, 0.027], dome: 0, cloud: 0, rain: 0, expo: 1 };
 for (const k in WEATHER) WEATHER[k].snow ??= 0;
+if (COAST) Object.assign(WEATHER.golden, { fog: 0.00036, mote: 0.5, rays: 0.8, expo: 0.36 });      // sea air: clear to the horizon
 const wx = JSON.parse(JSON.stringify(WEATHER.golden));
 let wxTarget = WEATHER.golden;
 function setWeather(name, instant) {
@@ -3771,6 +3827,7 @@ try { const k = JSON.parse(localStorage.getItem(SND_KEY)); if (k) for (const f o
 const sndBuf = name => snd.bufs[name] ||= fetch(`assets/sound/${name}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => audio.ac.decodeAudioData(b)).catch(() => null);
 // where each sound lives: [file, how far round the course (0 to 1), which side (+1 right, -1 left), metres off the road, how far it carries, how loud]
 const WORLD = XMAS || SEASON || ALPINE || PORT ? { bed: null, at: [] }
+  : COAST ? { bed: ['skylark', 0.12], at: [] }
   : real ? { bed: ['skylark', 0.15], at: [['church', 0.04, -1, 320, 620, 1]] }
   : { bed: ['birds', 0.5], at: [['stream', 0.18, 1, 12, 130, 0.5], ['cowbells', 0.45, -1, 70, 300, 0.75], ['pines', 0.62, 1, 14, 150, 0.35], ['church', 0.85, -1, 320, 620, 1]] };
 function startWorld() {
@@ -4348,6 +4405,7 @@ function tick() {
   }
 
   if (portStep) portStep(dt);
+  if (st0.seaN) st0.seaN.offset.set(uTime.value * 0.004, uTime.value * 0.007);      // the swell moves
   composer.render();
   if (first && !$('loading').classList.contains('hint')) { $('loading').classList.add('hint'); $('loadmsg').textContent = 'Ready · click to ride'; }   // the world is built: say so, and that a click skips the wait
   if (first && performance.now() >= (window.quoteUntil || 0)) { first = false; $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 900); }
