@@ -2399,9 +2399,9 @@ if (real && real.quarry) {
 // An overcast lid: a dome that greys out the clear sky by a chosen amount.
 const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, transparent: true, depthWrite: false,
-  uniforms: { uH: { value: new V3() }, uZ: { value: new V3() }, uSunD: { value: new V3(0, 1, 0) }, uG: { value: new V3() }, uStorm: { value: 0 }, uFlash: { value: 0 }, uMoonD: { value: new V3(0, 1, 0) }, uOri: { value: new V3(0, 1, 0) }, uA: { value: 0 }, uPaint: { value: 0 }, uGain: { value: hazeLum * 1.5 }, uTime },
+  uniforms: { uH: { value: new V3() }, uZ: { value: new V3() }, uSunD: { value: new V3(0, 1, 0) }, uG: { value: new V3() }, uStorm: { value: 0 }, uFlash: { value: 0 }, uMoonD: { value: new V3(0, 1, 0) }, uOri: { value: new V3(0, 1, 0) }, uStars: { value: 1 }, uA: { value: 0 }, uPaint: { value: 0 }, uGain: { value: hazeLum * 1.5 }, uTime },
   vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `uniform vec3 uH, uZ, uSunD, uG, uMoonD, uOri; uniform float uA, uPaint, uGain, uTime, uStorm, uFlash; varying vec3 vDir;
+  fragmentShader: `uniform vec3 uH, uZ, uSunD, uG, uMoonD, uOri; uniform float uA, uPaint, uGain, uTime, uStorm, uFlash, uStars; varying vec3 vDir;
     float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
       return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -2451,7 +2451,7 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sh
           col += vec3(0.96, 0.94, 0.86) * uGain * 7.5 * face * smoothstep(0.0215, 0.0195, md) * (1. - 0.82 * veil);
           col += vec3(0.55, 0.62, 0.8) * uGain * (exp(-md * 26.) * 0.9 * (1. - 0.5 * veil) + exp(-md * 6.) * 0.2 * (0.4 + 0.9 * cl)); }                     // and the light it puts into the cloud round it
         { float cover = max(max(smoothstep(0.6, 0.76, cl), smoothstep(0.45, 1., tear)), smoothstep(0.25, 1., scud));      // the high sheet is thin veil for the most part; it is the broken cloud and the scud crossing under it that put the stars out                                       // how much cloud is in front of this bit of sky, counting all three decks
-          float clear = (1. - cover) * smoothstep(0.03, 0.14, up) * (1. - uFlash);                                  // stars show only in the gaps: a cloud passing in front puts them out
+          float clear = (1. - cover) * smoothstep(0.03, 0.14, up) * (1. - uFlash) * uStars;                                  // stars show only in the gaps: a cloud passing in front puts them out
           vec3 sg3 = floor(dn * 230.), sf = fract(dn * 230.) - 0.5; float sh = h(sg3.xy + sg3.z * 17.3);
           col += vec3(0.85, 0.9, 1.) * uGain * step(0.9935, sh) * smoothstep(0.3, 0., length(sf)) * (0.35 + 1.6 * h(sg3.xy * 1.7 + sg3.z)) * (0.95 + 0.05 * sin(uTime * (0.6 + sh * 1.2) + sh * 90.)) * clear;
           vec3 orr = normalize(cross(uOri, vec3(0., 1., 0.))), oru = cross(orr, uOri);                             // Orion, climbing out of the east as he does on a winter evening, leaning on his side
@@ -3267,18 +3267,18 @@ if (COAST) {
     if (st.portFlash || (now > fx.at && !CALM)) { st.portFlash = false; fx.t0 = now; fx.at = now + 16 + Math.random() * 30; thunder(1 + Math.random() * 4, 0.3 + Math.random() * 0.3); }
     const ft = now - fx.t0, fl = ft < 0 ? 0 : Math.max(Math.exp(-ft * 11), ft > 0.16 ? 0.75 * Math.exp(-(ft - 0.16) * 8) : 0, ft > 0.42 ? 0.4 * Math.exp(-(ft - 0.42) * 5) : 0);
     dome.material.uniforms.uFlash.value = fl; lens.uniforms.uBleach.value = fl * 1.3;
-    // the mirror: the view from the far side of the road's own surface, drawn small
+    // the mirror: the view from the far side of the road's own surface, drawn small. No stars in it, nor in the sea's: points that faint would never survive a wet road or rough water
     { const mc = coastWet.cam; camera.updateMatrixWorld(); camera.getWorldDirection(fw); mn.crossVectors(pose.r, pose.t).normalize(); if (mn.y < 0) mn.negate();
       mc.fov = camera.fov; mc.aspect = camera.aspect; mc.near = 0.3; mc.far = 9000; mc.updateProjectionMatrix();
       refl(mp.copy(camera.position), true); refl(mt.copy(camera.position).add(fw), true); refl(mu.set(0, 1, 0).applyQuaternion(camera.quaternion), false);
       mc.position.copy(mp); mc.up.copy(mu); mc.lookAt(mt); mc.updateMatrixWorld();
       coastWet.mat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
-      const dp = dome.position.clone(); dome.position.copy(mp); dome.updateMatrixWorld(); renderer.setRenderTarget(coastWet.rt); renderer.render(scene, mc); renderer.setRenderTarget(null); dome.position.copy(dp); dome.updateMatrixWorld(); }
+      const dp = dome.position.clone(); dome.position.copy(mp); dome.updateMatrixWorld(); dome.material.uniforms.uStars.value = 0; renderer.setRenderTarget(coastWet.rt); renderer.render(scene, mc); renderer.setRenderTarget(null); dome.material.uniforms.uStars.value = 1; dome.position.copy(dp); dome.updateMatrixWorld(); }
     { const mc = st0.seaWet.cam, cp = camera.position;                // and the sea's mirror: the same view from as far below the water as you are above it
       mc.fov = camera.fov; mc.aspect = camera.aspect; mc.near = 1; mc.far = 9000; mc.updateProjectionMatrix();
       mc.position.set(cp.x, -cp.y, cp.z); mu.set(0, 1, 0).applyQuaternion(camera.quaternion); mc.up.set(mu.x, -mu.y, mu.z); mc.lookAt(mt.set(cp.x + fw.x, -(cp.y + fw.y), cp.z + fw.z)); mc.updateMatrixWorld();
       st0.seaWet.mat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
-      const dp = dome.position.clone(); dome.position.copy(mc.position); dome.updateMatrixWorld(); st0.sea.visible = false; renderer.setRenderTarget(st0.seaWet.rt); renderer.render(scene, mc); renderer.setRenderTarget(null); st0.sea.visible = true; dome.position.copy(dp); dome.updateMatrixWorld(); }
+      const dp = dome.position.clone(); dome.position.copy(mc.position); dome.updateMatrixWorld(); st0.sea.visible = false; dome.material.uniforms.uStars.value = 0; renderer.setRenderTarget(st0.seaWet.rt); renderer.render(scene, mc); renderer.setRenderTarget(null); dome.material.uniforms.uStars.value = 1; st0.sea.visible = true; dome.position.copy(dp); dome.updateMatrixWorld(); }
     if (fl > 0.002) { hemi.intensity += fl * 3.5; const k = fl * hazeLum; scene.fog.color.setRGB(scene.fog.color.r + k * 0.5, scene.fog.color.g + k * 0.55, scene.fog.color.b + k * 0.75); }
   };
 }
