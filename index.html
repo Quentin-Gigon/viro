@@ -2415,7 +2415,7 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sh
 dome.renderOrder = 1; dome.frustumCulled = false; scene.add(dome);
 
 // Rain: short streaks in a box that travels with the rider; they slant against your speed.
-const rainU = { uTime, uRain: { value: 0 }, uVel: { value: new V3() }, uCol: { value: new V3(0.9, 0.95, 1).multiplyScalar(hazeLum) } };
+const rainU = { uTime, uRain: { value: 0 }, uFine: { value: 0 }, uVel: { value: new V3() }, uCol: { value: new V3(0.9, 0.95, 1).multiplyScalar(hazeLum) } };
 const rainMesh = (() => {
   const n = 16000, a = new Float32Array(n * 6), e = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { const x = rnd() * 30, y = rnd() * 30, z = rnd() * 30; a.set([x, y, z, x, y, z], i * 6); e[i * 2 + 1] = 1; }
@@ -2423,13 +2423,13 @@ const rainMesh = (() => {
   g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(e, 1));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: rainU,
-    vertexShader: `uniform float uTime; uniform vec3 uVel; attribute float aEnd; varying float vA;
+    vertexShader: `uniform float uTime, uFine; uniform vec3 uVel; attribute float aEnd; varying float vA;
       void main(){
-        vec3 fall = vec3(1.5, -13., 0.8);
+        vec3 fall = mix(vec3(1.5, -13., 0.8), vec3(4.5, -15., 2.2), uFine);            // a storm drives it in at a slant
         vec3 p = mod(position + fall * uTime - cameraPosition, 30.) - 15. + cameraPosition;
-        p += (fall - uVel) * 0.03 * aEnd;
+        p += (fall - uVel) * mix(0.03, 0.017, uFine) * aEnd;
         vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-        vA = smoothstep(15., 9., -mv.z) * (1. - aEnd * 0.6);
+        vA = smoothstep(15., 9., -mv.z) * (1. - aEnd * 0.6) * mix(1., 0.38 * smoothstep(2.5, 8., -mv.z), uFine);      // fine rain: short faint streaks, and none of the fat ones right in front of the lens
       }`,
     fragmentShader: 'uniform vec3 uCol; uniform float uRain; varying float vA; void main(){ gl_FragColor = vec4(uCol, vA * 0.3 * uRain); }'
   }));
@@ -2701,11 +2701,29 @@ const rays = new ShaderPass({      // light shafts: smear the bright sky outward
 composer.addPass(rays);
 composer.addPass(new OutputPass());
 const lens = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uPaint: { value: 0 }, uWide: { value: 0 }, uAspect: { value: innerWidth / innerHeight } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uPaint: { value: 0 }, uWide: { value: 0 }, uStorm: { value: 0 }, uAspect: { value: innerWidth / innerHeight } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uRain, uSnow, uPaint, uWide, uAspect; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uRain, uSnow, uPaint, uWide, uStorm, uAspect; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    vec3 hits(vec2 uv, float t){             // rain striking the lens: a drop lands with a small burst, beads, hangs a moment, then runs down the glass leaving a wet track
+      vec2 off = vec2(0.); float m = 0.;
+      for (int L = 0; L < 2; L++) {
+        vec2 g = vec2(5. * uAspect, 3.) * (1. + float(L) * 0.7), sq = vec2(1., g.x / (g.y * uAspect));
+        vec2 p = uv * g + float(L) * 11.7, i = floor(p), f = fract(p) - 0.5;
+        float h1 = h(i + 5.1), h2 = h(i + 71.3), on = step(0.38, h1);
+        float life = fract(t * (0.1 + h2 * 0.12) + h1 * 13.), run = smoothstep(0.3, 1., life); run = run * run * 0.8;
+        vec2 c = vec2((h2 - 0.5) * 0.6 + sin(life * 16. + h2 * 6.) * 0.035 * run, 0.38 - run), d = (f - c) * sq;
+        float R = 0.04 + h2 * 0.05, r = length(d * vec2(1., 0.82));
+        float bead = smoothstep(R, R * 0.35, r);
+        float tail = smoothstep(R * 0.5, 0., abs(d.x)) * step(0., d.y) * smoothstep(run * sq.y + 0.02, 0., d.y) * 0.45;
+        float ring = smoothstep(0.07, 0., life) * smoothstep(0.012, 0., abs(r - R * (1. + life * 26.)));
+        float fade = smoothstep(0., 0.012, life) * (1. - smoothstep(0.86, 1., life)) * on;
+        off -= d / sq * bead * fade * 1.5 / g; off.y -= tail * fade * 0.003;
+        m += (bead * (0.5 + 0.9 * smoothstep(R * 0.2, R * 0.9, r)) + tail * 0.5 + ring * 1.5) * fade;
+      }
+      return vec3(off, m);
+    }
     vec3 drops(vec2 uv, float t){            // water on the lens: each drop lands, sits, slides a little and dries
       vec2 off = vec2(0.); float m = 0.;
       for (int L = 0; L < 2; L++) {
@@ -2768,6 +2786,7 @@ const lens = new ShaderPass({
       vec2 c = vUv - 0.5; float r2 = dot(c, c);
       vec2 dir = c * r2 * (0.02 + 0.2 * uSpeed);            // edges streak with speed
       vec3 dr = uRain > 0.01 ? drops(vUv, uTime) * uRain : vec3(0.);
+      if (uStorm > 0.5) dr += hits(vUv, uTime) * vec3(1., 1., 1.6);
       vec3 sf = uSnow > 0.01 ? flakes(vUv, uTime) : vec3(0.);
       float rw = dot(c * vec2(uAspect, 1.), c * vec2(uAspect, 1.)) / (uAspect * uAspect * 0.25 + 0.25);
       vec2 uv0 = mix(vUv, 0.5 + c * (1. + 0.085 * rw) / 1.085, uWide) + dr.xy + sf.xy;      // Night Shift is seen through a wider lens, which bows the picture a little
@@ -3169,7 +3188,7 @@ if (COAST) {
   const CALM = new URLSearchParams(location.search).has('calm'), fx = { at: 14 + Math.random() * 14, t0: -99 }, tv = new V3(), fogC = new THREE.Color();
   // what the wet road can hold: the sky, the land, the sea and the lighthouses (not the rain, the grass or the bike)
   for (const o of [dome, terrain, st0.sea, ...houses.map(h => h.G), ...ships]) o.traverse(c => c.layers.enable(2));
-  coastWet.cam.layers.set(2);
+  coastWet.cam.layers.set(2); lens.uniforms.uStorm.value = 1; rainU.uFine.value = 1;
   const sizeWet = () => { const pr = renderer.getPixelRatio(); coastWet.rt.setSize(Math.round(innerWidth * pr * 0.5), Math.round(innerHeight * pr * 0.5)); }; addEventListener('resize', sizeWet); sizeWet();
   const mn = new V3(), mp = new V3(), mt = new V3(), mu = new V3(), fw = new V3(), refl = (v, pt) => { const d = (pt ? v.clone().sub(pose.p) : v).dot(mn); return v.addScaledVector(mn, -2 * d); };
   coastStep = () => { const now = uTime.value;
