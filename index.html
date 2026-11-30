@@ -2378,9 +2378,9 @@ if (real && real.quarry) {
 // An overcast lid: a dome that greys out the clear sky by a chosen amount.
 const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, transparent: true, depthWrite: false,
-  uniforms: { uH: { value: new V3() }, uZ: { value: new V3() }, uSunD: { value: new V3(0, 1, 0) }, uG: { value: new V3() }, uStorm: { value: 0 }, uFlash: { value: 0 }, uA: { value: 0 }, uPaint: { value: 0 }, uGain: { value: hazeLum * 1.5 }, uTime },
+  uniforms: { uH: { value: new V3() }, uZ: { value: new V3() }, uSunD: { value: new V3(0, 1, 0) }, uG: { value: new V3() }, uStorm: { value: 0 }, uFlash: { value: 0 }, uMoonD: { value: new V3(0, 1, 0) }, uA: { value: 0 }, uPaint: { value: 0 }, uGain: { value: hazeLum * 1.5 }, uTime },
   vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `uniform vec3 uH, uZ, uSunD, uG; uniform float uA, uPaint, uGain, uTime, uStorm, uFlash; varying vec3 vDir;
+  fragmentShader: `uniform vec3 uH, uZ, uSunD, uG, uMoonD; uniform float uA, uPaint, uGain, uTime, uStorm, uFlash; varying vec3 vDir;
     float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
       return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -2413,6 +2413,10 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sh
         float cl = fbm(q), tear = smoothstep(0.52, 0.8, fbm(q * 2.3 + 9.));
         col = mix(uH, uZ, smoothstep(0.0, 0.42, up)) * (0.5 + 1.0 * cl) + uH * tear * 0.5 * smoothstep(0.05, 0.5, up);
         col += uG * exp(-up * 15.) * (0.07 + 1.5 * pow(sg, 7.)) * (0.55 + 0.8 * cl) + uG * 0.12 * pow(sg, 3.) * tear * exp(-up * 3.5);
+        { float md = distance(dn, uMoonD), veil = smoothstep(0.3, 0.72, cl + tear * -0.25);                       // the moon, up on the dark side of the sky, coming and going behind the cloud
+          vec2 mq = (dn.xz - uMoonD.xz) * 46.; float face = 0.78 + 0.3 * fbm(mq * 1.3 + 2.) - 0.22 * smoothstep(0.55, 0.75, fbm(mq * 0.7 + 7.));
+          col += vec3(0.96, 0.94, 0.86) * uGain * 7.5 * face * smoothstep(0.0215, 0.0195, md) * (1. - 0.82 * veil);
+          col += vec3(0.55, 0.62, 0.8) * uGain * (exp(-md * 26.) * 0.9 * (1. - 0.5 * veil) + exp(-md * 6.) * 0.2 * (0.4 + 0.9 * cl)); }                     // and the light it puts into the cloud round it
         col += vec3(0.6, 0.66, 0.95) * uGain * uFlash * (0.15 + 1.6 * cl * cl) * smoothstep(-0.05, 0.3, dn.y);
       } else col += uG * (pow(sg, 5.) * 0.7 + pow(sg, 40.) * 1.3 + 0.22 * (1. - smoothstep(0., 0.3, dn.y)));   // the sky burning round a low sun, and a warm band along the whole horizon
       if (uPaint > 0.01) col = mix(col, starry(normalize(vDir)) * uGain, uPaint);
@@ -2539,7 +2543,8 @@ if (XMAS) setWeather('snow', true);
 if (ALPINE) { WEATHER.snow = WEATHER.alpsnow; }
 if (ALPINE) setWeather('alpine', true);
 if (COAST) { document.querySelectorAll('#wx button').forEach(b => b.remove()); $('wx').hidden = true; sun.castShadow = false;
-  dome.material.uniforms.uSunD.value.set(sunFlat.x, 0.015, sunFlat.z).normalize(); dome.material.uniforms.uG.value.fromArray(grey(4.2, 1.5, 0.45)); dome.material.uniforms.uStorm.value = 1;      // where the sun went down
+  dome.material.uniforms.uSunD.value.set(sunFlat.x, 0.015, sunFlat.z).normalize(); dome.material.uniforms.uG.value.fromArray(grey(4.2, 1.5, 0.45)); dome.material.uniforms.uStorm.value = 1;
+  dome.material.uniforms.uMoonD.value.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 15), THREE.MathUtils.degToRad(SUN_AZ + 128));      // where the sun went down
   setWeather('storm', true); }
 if (PORT) { document.querySelectorAll('#wx button').forEach(b => b.remove()); setWeather('port', true); scene.environment = null; sky.visible = false; dome.visible = false; sun.castShadow = false; }
 let stepSeason = null;
