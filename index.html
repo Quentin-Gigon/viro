@@ -971,7 +971,7 @@ if (COAST) {
       foamAmt += smoothstep(0.6, 0.74, sn1(vSeaP * 0.02 + uTime * 0.03) * 0.6 + lace * 0.5) * 0.75 * smoothstep(3., 12., dep);     // white horses all the way out
       foamAmt = clamp(foamAmt, 0., 1.);
       diffuseColor.rgb *= mix(wcol, vec3(0.95), foamAmt);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.95, foamAmt);'); };
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), seaMat); sea.receiveShadow = true; scene.add(sea);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), seaMat); sea.receiveShadow = true; scene.add(sea); st0.sea = sea;
   st0.seaN = wn;
 }
 
@@ -1075,6 +1075,46 @@ road.material.onBeforeCompile = s => {      // rain rings: each small cell of ro
       gl_FragColor.rgb = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 1.0, 1.06), bl * uRoadGrey); }
     #include <tonemapping_fragment>`);
 };
+
+// The coast road is Night Shift's road: damp tarmac with standing water in it, soft rings where the rain lands, and the sky and
+// the land held in the wet. The port's ground is flat, so one mirror serves all of it; here the mirror is laid along the piece of
+// road you are on, and tilts with the hill.
+const coastWet = COAST ? { rt: new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), mat: { value: new THREE.Matrix4() }, cam: new THREE.PerspectiveCamera() } : null;
+if (COAST) road.material.onBeforeCompile = s => {
+  Object.assign(s.uniforms, { uTime, uTexMat: coastWet.mat, uRefl: { value: coastWet.rt.texture } });
+  s.vertexShader = 'varying vec3 vWp; varying vec4 vRc; uniform mat4 uTexMat;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wp4 = modelMatrix * vec4(transformed, 1.); vWp = wp4.xyz; vRc = uTexMat * wp4;');
+  s.fragmentShader = `varying vec3 vWp; varying vec4 vRc; uniform float uTime; uniform sampler2D uRefl;
+    float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+    vec2 ripples(vec2 p, float t){          // rings where the rain lands in standing water
+      vec2 acc = vec2(0.);
+      for (int L = 0; L < 3; L++) { vec2 g = p * (1.5 + float(L) * 0.9) + float(L) * 7.3, i = floor(g), f = fract(g);
+        float h1 = h21(i + float(L)), h2 = h21(i + 19.7), ph = fract(t * (1.1 + 0.6 * h2) + h1), rad = ph * 0.46;
+        vec2 d = f - (0.3 + 0.4 * vec2(h1, h2)); float r = length(d);
+        acc += d / max(r, 1e-3) * sin((r - rad) * 46.) * smoothstep(0.08, 0., abs(r - rad)) * (1. - ph) * (1. - ph); }
+      return acc; }
+  ` + s.fragmentShader.replace('#include <map_fragment>', `
+      float wn = vn(vWp.xz * 0.075) * 0.55 + vn(vWp.xz * 0.21 + 3.1) * 0.3 + vn(vWp.xz * 0.8) * 0.15;
+      float wet = smoothstep(0.45, 0.57, wn);                       // standing water
+      float damp = 0.55 + 0.45 * vn(vWp.xz * 0.9 + 11.);
+      #include <map_fragment>
+      diffuseColor.rgb *= mix(0.95, 0.45, wet) * (0.8 + 0.4 * vn(vWp.xz * 0.04 + 7.));`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.34 * damp + 0.08, 0.03, wet);')
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      normal = normalize(mix(normal, nonPerturbedNormal, wet * 0.94));
+      vec2 rp = ripples(vWp.xz, uTime) * wet * 0.3 * smoothstep(70., 12., length(vWp - cameraPosition));
+      normal = normalize(normal + (viewMatrix * vec4(rp.x, 0., rp.y, 0.)).xyz);`)
+    .replace('#include <opaque_fragment>', `
+      vec3 Nw = normalize((vec4(normal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vWp);
+      float fr = 0.03 + 0.97 * pow(1. - max(dot(Nw, Vw), 0.), 5.);
+      vec2 ruv = vRc.xy / vRc.w + Nw.xz * vec2(0.05, 0.11);
+      float spread = mix(0.085, 0.006, wet);                         // damp tarmac smears the light into a long streak; a puddle holds it sharp
+      vec3 rc = vec3(0.); float tw = 0.;
+      for (int i = 0; i < 9; i++) { float k = float(i) / 8. - 0.5, w = 1. - abs(k) * 1.6; rc += texture2D(uRefl, clamp(ruv + vec2(0., k * spread), 0.001, 0.999)).rgb * w; tw += w; }
+      outgoingLight = outgoingLight * mix(1., 0.7, wet) + rc / tw * fr * mix(0.75, 1.7, wet);
+      #include <opaque_fragment>`);
+};
+if (COAST) { road.material.roughnessMap = null; road.material.envMapIntensity = 0.25; }
 
 function shoulderTex() {
   const [c, g] = canvas2d(512, 512);
@@ -3112,21 +3152,26 @@ if (COAST) {
     const beam = new THREE.Group(), cg = new THREE.ConeGeometry(1, 1, 24, 1, true).translate(0, -0.5, 0).rotateZ(Math.PI / 2);
     const bm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { uK: { value: hazeLum } },
       vertexShader: 'varying vec3 vN, vV; varying float vT; void main(){ vT = position.x; vec4 mv = modelViewMatrix * vec4(position, 1.); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform float uK; varying vec3 vN, vV; varying float vT; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = pow(f, 2.) * exp(-vT * 2.6) * smoothstep(0., 0.02, vT) * smoothstep(0., 80., length(vV)); gl_FragColor = vec4(vec3(1., 0.94, 0.8) * a * uK * 2.2, 1.); }' });
-    for (const dir of [1, -1]) { const m = new THREE.Mesh(cg, bm); m.scale.set(dir * 1500, 34, 34); m.frustumCulled = false; beam.add(m); }
+      fragmentShader: 'uniform float uK; varying vec3 vN, vV; varying float vT; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = pow(f, 2.5) * exp(-vT * 4.) * smoothstep(0., 0.02, vT) * smoothstep(40., 260., length(vV)); gl_FragColor = vec4(vec3(1., 0.94, 0.8) * a * uK * 1.1, 1.); }' });
+    for (const dir of [1, -1]) { const m = new THREE.Mesh(cg, bm); m.scale.set(dir * 800, 13, 13); m.frustumCulled = false; beam.add(m); }
     beam.position.y = 29.8; beam.rotation.z = -0.008; G.add(beam);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(K, K * 0.92, K * 0.72), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true })); sp.position.y = 29.8; G.add(sp);
-    G.position.set(L.x, y0, L.z); scene.add(G); return { beam, sp, p: new V3(L.x, y0 + 29.8, L.z), w: i ? 0.42 : -0.55 }; });
+    G.position.set(L.x, y0, L.z); scene.add(G); return { G, beam, sp, p: new V3(L.x, y0 + 29.8, L.z), w: i ? 0.42 : -0.55 }; });
   // a few ships a long way out, riding the weather
   const ships = [...Array(7)].map((_, i) => { const a = i * 0.9 + 0.3, r = 2300 + 700 * hash(i, 3), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(K * 0.5, K * 0.42, K * 0.3), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true })); sp.position.set(Math.cos(a) * r, 9, Math.sin(a) * r); sp.scale.setScalar(26); scene.add(sp); return sp; });
   // white posts with a black band along the seaward edge: they pick up the bike's light and count off the drop
   { const idx = []; for (let i = 0; i < N; i += 7) idx.push(i); const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.6 }), idx.length), b = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.16, 0.14), new THREE.MeshStandardMaterial({ color: 0x111111 }), idx.length), M = new THREE.Matrix4();
     idx.forEach((i, k) => { const x = P[i].x - R[i].x * 4.6, z = P[i].z - R[i].z * 4.6, y = meshH(x, z); m.setMatrixAt(k, M.makeTranslation(x, y + 0.36, z)); b.setMatrixAt(k, M.makeTranslation(x, y + 0.6, z)); }); scene.add(m, b); }
-  const head = new THREE.SpotLight(0xe6ecff, 230, 55, 0.4, 0.9, 1.5); scene.add(head, head.target);
+  const head = new THREE.SpotLight(0xe6ecff, 330, 55, 0.4, 0.9, 1.5); scene.add(head, head.target);
   function thunder(delay, loud) { if (!audio || audio.ac.state !== 'running') return; const ac = audio.ac, t = ac.currentTime + delay, s = ac.createBufferSource(); s.buffer = audio.buf; s.loop = true;
     const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(240, t); f.frequency.exponentialRampToValueAtTime(50, t + 6);
     const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.1); g.gain.exponentialRampToValueAtTime(loud * 0.35, t + 1.5); g.gain.exponentialRampToValueAtTime(0.001, t + 8); s.connect(f).connect(g).connect(ac.destination); s.start(t, Math.random()); s.stop(t + 8.5); }
   const CALM = new URLSearchParams(location.search).has('calm'), fx = { at: 14 + Math.random() * 14, t0: -99 }, tv = new V3(), fogC = new THREE.Color();
+  // what the wet road can hold: the sky, the land, the sea and the lighthouses (not the rain, the grass or the bike)
+  for (const o of [dome, terrain, st0.sea, ...houses.map(h => h.G), ...ships]) o.traverse(c => c.layers.enable(2));
+  coastWet.cam.layers.set(2);
+  const sizeWet = () => { const pr = renderer.getPixelRatio(); coastWet.rt.setSize(Math.round(innerWidth * pr * 0.5), Math.round(innerHeight * pr * 0.5)); }; addEventListener('resize', sizeWet); sizeWet();
+  const mn = new V3(), mp = new V3(), mt = new V3(), mu = new V3(), fw = new V3(), refl = (v, pt) => { const d = (pt ? v.clone().sub(pose.p) : v).dot(mn); return v.addScaledVector(mn, -2 * d); };
   coastStep = () => { const now = uTime.value;
     head.position.copy(pose.p); head.position.y += 1.0; head.target.position.copy(pose.p).addScaledVector(pose.t, 12); head.target.position.y -= 0.2; head.target.updateMatrixWorld();
     for (const h of houses) { h.beam.rotation.y = now * h.w; tv.copy(camera.position).sub(h.p); const d = tv.length(); tv.normalize(); const a = h.beam.rotation.y, hit = Math.pow(Math.abs(tv.x * Math.cos(a) - tv.z * Math.sin(a)), 400);
@@ -3135,6 +3180,13 @@ if (COAST) {
     if (st.portFlash || (now > fx.at && !CALM)) { st.portFlash = false; fx.t0 = now; fx.at = now + 16 + Math.random() * 30; thunder(1 + Math.random() * 4, 0.3 + Math.random() * 0.3); }
     const ft = now - fx.t0, fl = ft < 0 ? 0 : Math.max(Math.exp(-ft * 11), ft > 0.16 ? 0.75 * Math.exp(-(ft - 0.16) * 8) : 0, ft > 0.42 ? 0.4 * Math.exp(-(ft - 0.42) * 5) : 0);
     dome.material.uniforms.uFlash.value = fl;
+    // the mirror: the view from the far side of the road's own surface, drawn small
+    { const mc = coastWet.cam; camera.updateMatrixWorld(); camera.getWorldDirection(fw); mn.crossVectors(pose.r, pose.t).normalize(); if (mn.y < 0) mn.negate();
+      mc.fov = camera.fov; mc.aspect = camera.aspect; mc.near = 0.3; mc.far = 9000; mc.updateProjectionMatrix();
+      refl(mp.copy(camera.position), true); refl(mt.copy(camera.position).add(fw), true); refl(mu.set(0, 1, 0).applyQuaternion(camera.quaternion), false);
+      mc.position.copy(mp); mc.up.copy(mu); mc.lookAt(mt); mc.updateMatrixWorld();
+      coastWet.mat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
+      const dp = dome.position.clone(); dome.position.copy(mp); dome.updateMatrixWorld(); renderer.setRenderTarget(coastWet.rt); renderer.render(scene, mc); renderer.setRenderTarget(null); dome.position.copy(dp); dome.updateMatrixWorld(); }
     if (fl > 0.002) { hemi.intensity += fl * 5; const k = fl * hazeLum; scene.fog.color.setRGB(scene.fog.color.r + k * 0.5, scene.fog.color.g + k * 0.55, scene.fog.color.b + k * 0.75); }
   };
 }
