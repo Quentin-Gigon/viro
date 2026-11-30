@@ -955,12 +955,12 @@ if (COAST) {
   wg.putImageData(im, 0, 0); const wn = new THREE.CanvasTexture(wc); wn.wrapS = wn.wrapT = THREE.RepeatWrapping; wn.repeat.set(230, 230); wn.anisotropy = MAX_ANISO;
   const seaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.27, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 0.3 });
   const seaWet = st0.seaWet = { rt: new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), mat: { value: new THREE.Matrix4() }, cam: new THREE.PerspectiveCamera() };      // the sea is level, so one true mirror serves all of it
-  seaMat.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.uniforms.uDepth = { value: dt }; sh.uniforms.uTS = { value: TS }; sh.uniforms.uSeaMat = seaWet.mat; sh.uniforms.uSeaRefl = { value: seaWet.rt.texture };
+  seaMat.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.uniforms.uDepth = { value: dt }; sh.uniforms.uTS = { value: TS }; sh.uniforms.uSwD = { value: new THREE.Vector2(sunFlat.x, sunFlat.z) }; sh.uniforms.uSeaMat = seaWet.mat; sh.uniforms.uSeaRefl = { value: seaWet.rt.texture };
     sh.vertexShader = 'varying vec2 vSeaP; varying vec4 vSeaRc; uniform mat4 uSeaMat;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vec4 swp = modelMatrix * vec4(position, 1.); vSeaP = swp.xz; vSeaRc = uSeaMat * swp;');
-    sh.fragmentShader = `uniform float uTime, uTS; uniform sampler2D uDepth, uSeaRefl; varying vec2 vSeaP; varying vec4 vSeaRc;
+    sh.fragmentShader = `uniform float uTime, uTS; uniform sampler2D uDepth, uSeaRefl; uniform vec2 uSwD; varying vec2 vSeaP; varying vec4 vSeaRc;
       float sh1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float sn1(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(sh1(i), sh1(i + vec2(1, 0)), f.x), mix(sh1(i + vec2(0, 1)), sh1(i + vec2(1, 1)), f.x), f.y); }
-      float foamAmt = 0., seaFar = 0.;\n` + sh.fragmentShader.replace('#include <map_fragment>', `
+      float foamAmt = 0., seaFar = 0., swPh = 0., swAmt = 0.;\n` + sh.fragmentShader.replace('#include <map_fragment>', `
       vec2 duv = vSeaP / uTS + 0.5; float inb = step(0., duv.x) * step(duv.x, 1.) * step(0., duv.y) * step(duv.y, 1.);
       float dep = mix(42., texture2D(uDepth, duv).r * 40. - 2., inb);                         // metres of water under this point
       vec3 wcol = mix(vec3(0.07, 0.36, 0.36), vec3(0.025, 0.17, 0.22), smoothstep(0.6, 8., dep));
@@ -968,8 +968,16 @@ if (COAST) {
       wcol = mix(vec3(0.5, 0.47, 0.34), wcol, smoothstep(-0.3, 1.8, dep));                    // sand showing through the last of the water
       seaFar = smoothstep(80., 900., length(vViewPosition));          // how far off this water is. It is a long way down and a long way out, so its detail should melt with distance
       float n = sn1(vSeaP * 0.045 + uTime * 0.02), lace = mix(sn1(vSeaP * 0.9 + vec2(uTime * 0.25, 0.)) * 0.6 + sn1(vSeaP * 2.7 - uTime * 0.2) * 0.4, 0.46, smoothstep(0.04, 0.55, seaFar));
+      { float slow = (38. - min(dep, 38.)) * 0.16;                                         // the swell: long lines coming in from where the sun went down, slowing and bending to the shore as the water shoals
+        swPh = dot(vSeaP, uSwD) * 0.072 + uTime * 0.55 + n * 3.2 - slow;
+        float ph2 = dot(vSeaP, vec2(uSwD.x * 0.94 - uSwD.y * 0.34, uSwD.y * 0.94 + uSwD.x * 0.34)) * 0.118 + uTime * 0.72 + n * 5. - slow * 1.4;
+        float crest = pow(0.5 + 0.5 * sin(swPh), 3.) * 0.7 + pow(0.5 + 0.5 * sin(ph2), 2.) * 0.3;
+        swAmt = 1. - smoothstep(1400., 4200., length(vViewPosition));
+        wcol *= 1. + (crest - 0.3) * 0.75 * swAmt; }                                          // light on the faces, dark in the troughs
+      float sets = 0.55 + 0.45 * sin(uTime * 0.13 + n * 5.);                              // the big ones come in sets
       float roll = sin(dep * 0.9 + uTime * 1.1 + n * 7.);                                   // sets coming in, breaking as the water shoals
-      foamAmt = smoothstep(0.3, 0.95, roll) * smoothstep(11., 0.6, dep) * smoothstep(0.25, 0.6, lace) + smoothstep(3.2, 0.1, dep) * (0.5 + 0.5 * lace);
+      float surge = 3.4 + 3.2 * sets * (0.5 + 0.5 * sin(uTime * 0.6 + n * 9.));           // white water running up the coves and draining back
+      foamAmt = smoothstep(0.2, 0.9, roll) * smoothstep(9. + 7. * sets, 0.6, dep) * smoothstep(0.2, 0.55, lace) * (0.6 + 0.4 * sets) + smoothstep(surge, 0.1, dep) * (0.55 + 0.45 * lace);
       foamAmt += smoothstep(0.6, 0.74, sn1(vSeaP * 0.02 + uTime * 0.03) * 0.6 + lace * 0.5) * 0.75 * smoothstep(3., 12., dep) * (1. - smoothstep(0.08, 0.4, seaFar));     // white horses, near enough to read as foam; far out they would only be blotches
       foamAmt = clamp(foamAmt, 0., 1.);
       foamAmt *= 1. - 0.6 * seaFar;
@@ -978,7 +986,7 @@ if (COAST) {
         { vec2 a = vec2(0.8, 0.6), b = vec2(-0.3, 0.95), c = vec2(0.95, -0.25);                // far water keeps its long swells and loses its small ripples: broad soft lights, never a fine pattern
           float wob = sn1(vSeaP * 0.012) * 9. + sn1(vSeaP * 0.031 + 4.) * 5.;                       // no two swells quite alike
           vec2 sw = a * cos(dot(vSeaP, a) * 0.085 + uTime * 0.5 + wob) * 0.5 + b * cos(dot(vSeaP, b) * 0.16 + uTime * 0.7 + 1.3 - wob * 0.7) * 0.32 + c * cos(dot(vSeaP, c) * 0.29 + uTime * 0.9 + 4. + wob * 1.3) * 0.2;
-          normal = normalize(mix(normal, nonPerturbedNormal, 0.88 * smoothstep(0.02, 0.45, seaFar)) + (viewMatrix * vec4(sw.x, 0., sw.y, 0.)).xyz * 0.06 * (1. - smoothstep(900., 3200., length(vViewPosition)))); }`)
+          normal = normalize(mix(normal, nonPerturbedNormal, 0.88 * smoothstep(0.02, 0.45, seaFar)) + (viewMatrix * vec4(sw.x, 0., sw.y, 0.)).xyz * 0.06 * (1. - smoothstep(900., 3200., length(vViewPosition))) + (viewMatrix * vec4(uSwD.x, 0., uSwD.y, 0.)).xyz * cos(swPh) * 0.07 * swAmt); }`)
       .replace('#include <opaque_fragment>', `
         { vec3 Nw = normalize((vec4(normal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vec3(vSeaP.x, 0., vSeaP.y));      // the sky, the moon, the cliffs and the lights, taken from the mirror and broken up by the swell
           float fr = min(0.03 + 0.97 * pow(1. - max(dot(Nw, Vw), 0.), 5.), 0.7);                                                // a rough sea never becomes a perfect mirror, even at the horizon
@@ -3211,6 +3219,12 @@ if (COAST) {
     G.position.set(L.x, y0, L.z); scene.add(G); return { G, beam, sp, p: new V3(L.x, y0 + 29.8, L.z), w: i ? 0.42 : -0.55 }; });
   // a few ships a long way out, riding the weather
   const ships = [...Array(7)].map((_, i) => { const a = i * 0.9 + 0.3, r = 2300 + 700 * hash(i, 3), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(K * 0.5, K * 0.42, K * 0.3), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true })); sp.position.set(Math.cos(a) * r, 9, Math.sin(a) * r); sp.scale.setScalar(26); scene.add(sp); return sp; });
+  // spray: where the swell meets a cliff it goes up white, hangs, and falls back
+  const sprayTex = (() => { const [c, g] = canvas2d(128, 128); for (let i = 0; i < 46; i++) { const x = 64 + (rnd() - 0.5) * 70, y = 70 + (rnd() - 0.5) * 80, r = 10 + rnd() * 26, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,255,255,${0.1 + rnd() * 0.16})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); } return new THREE.CanvasTexture(c); })();
+  const sprays = []; for (let k = 0; k < 150; k++) { const a = k / 150 * Math.PI * 2 + rnd() * 0.03; let r0 = 0; for (let r = coastR(a); r < coastR(a) + 260; r += 3) if (meshH(Math.cos(a) * r, Math.sin(a) * r) < 0.4) { r0 = r; break; }
+    if (!r0 || meshH(Math.cos(a) * (r0 - 14), Math.sin(a) * (r0 - 14)) < 9) continue;                    // only where rock stands up out of the water
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprayTex, color: new THREE.Color(hazeLum * 0.62, hazeLum * 0.6, hazeLum * 0.66), transparent: true, depthWrite: false, opacity: 0 })); sp.center.set(0.5, 0.12); scene.add(sp);
+    sprays.push({ sp, x: Math.cos(a) * (r0 + 1), z: Math.sin(a) * (r0 + 1), ph: rnd() * 40, per: 6.5 + rnd() * 5, big: 0.6 + rnd() * 0.8 }); }
   // white posts with a black band along the seaward edge: they pick up the bike's light and count off the drop
   { const idx = []; for (let i = 0; i < N; i += 7) idx.push(i); const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.6 }), idx.length), b = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.16, 0.14), new THREE.MeshStandardMaterial({ color: 0x111111 }), idx.length), M = new THREE.Matrix4();
     idx.forEach((i, k) => { const x = P[i].x - R[i].x * 4.6, z = P[i].z - R[i].z * 4.6, y = meshH(x, z); m.setMatrixAt(k, M.makeTranslation(x, y + 0.36, z)); b.setMatrixAt(k, M.makeTranslation(x, y + 0.6, z)); }); scene.add(m, b); }
@@ -3229,6 +3243,8 @@ if (COAST) {
     head.position.copy(body.position).addScaledVector(pose.t, 1.0); head.position.y -= 0.45; head.target.position.copy(body.position).addScaledVector(pose.t, 12); head.target.position.y -= 1.6; head.target.updateMatrixWorld();      // the lamp is on the bars, so its light falls in the lane you are riding, not in the middle of the road
     for (const h of houses) { h.beam.rotation.y = now * h.w; tv.copy(camera.position).sub(h.p); const d = tv.length(); tv.normalize(); const a = h.beam.rotation.y, hit = Math.pow(Math.abs(tv.x * Math.cos(a) - tv.z * Math.sin(a)), 400);
       h.sp.scale.setScalar(10 + d * 0.035 + hit * (40 + d * 0.16)); h.sp.material.opacity = 0.5 + 0.5 * hit; }       // the lamp flares as the beam comes round to you
+    for (const q of sprays) { const u = ((now + q.ph) / q.per) % 1, up = Math.min(1, u * 3.2), h = (9 + 15 * q.big) * (1 - (1 - up) * (1 - up)) * (1 - 0.45 * Math.max(0, u - 0.4));
+      q.sp.position.set(q.x, 0.5, q.z); q.sp.scale.set((7 + 9 * q.big) * (0.5 + u * 1.3), Math.max(0.5, h * 1.25), 1); q.sp.material.opacity = Math.sin(Math.PI * Math.min(1, u * 1.6)) * (u < 0.62 ? 0.85 : 0); }
     for (let i = 0; i < ships.length; i++) ships[i].material.opacity = 0.55 + 0.35 * Math.sin(now * 0.7 + i * 2.1);
     if (st.portFlash || (now > fx.at && !CALM)) { st.portFlash = false; fx.t0 = now; fx.at = now + 16 + Math.random() * 30; thunder(1 + Math.random() * 4, 0.3 + Math.random() * 0.3); }
     const ft = now - fx.t0, fl = ft < 0 ? 0 : Math.max(Math.exp(-ft * 11), ft > 0.16 ? 0.75 * Math.exp(-(ft - 0.16) * 8) : 0, ft > 0.42 ? 0.4 * Math.exp(-(ft - 0.42) * 5) : 0);
