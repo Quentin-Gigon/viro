@@ -7,7 +7,7 @@
 <style>
   html, body { margin: 0; height: 100%; background: #0b0a09; overflow: hidden; }
   body { font: 500 14px/1.2 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: #fff; }
-  canvas#c { display: block; width: 100vw; height: 100vh; }
+  canvas#c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; } canvas#c.looking { cursor: grabbing; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0a09;
     letter-spacing: .18em; text-transform: uppercase; font-size: 12px; color: #cdb99a; transition: opacity .8s, background-color 2.2s, backdrop-filter 2.2s; z-index: 20; }
   /* once the ride has drawn its first frame it shows through behind the quote, dim and soft: a hint of where you are about to be */
@@ -2485,7 +2485,28 @@ addEventListener('keydown', e => { const b = document.querySelectorAll('#wx butt
 const hudEdge = new V3();
 const rig = new THREE.Group();
 rig.position.set(0, -0.33, -0.5);
-camera.add(rig);
+// The bike rides on the body, not the head: the body faces up the road, and the camera is the head on top of it, free to
+// turn. So looking round leaves the handlebars where they are, as it would on a real bike.
+const body = new THREE.Group(); scene.add(body); body.add(rig);
+
+/* ---------- look around ----------
+   Hold and drag on the picture (a finger on a touch screen) to turn your head: about 120 degrees either way, and some way
+   up and down. Let go and the view eases back to the road. */
+const gaze = { yaw: 0, pitch: 0, held: false, x: 0, y: 0, id: -1, moved: 0 };
+{
+  const cv = $('c'), YAW = 2.1, UP = 0.75, DOWN = 0.55;
+  cv.addEventListener('pointerdown', e => { if (e.button) return; gaze.held = true; gaze.id = e.pointerId; gaze.x = e.clientX; gaze.y = e.clientY; gaze.moved = 0; cv.setPointerCapture(e.pointerId); cv.classList.add('looking'); });
+  cv.addEventListener('pointermove', e => {
+    if (!gaze.held || e.pointerId !== gaze.id) return;
+    const k = 2.4 / innerWidth, dx = e.clientX - gaze.x, dy = e.clientY - gaze.y; gaze.x = e.clientX; gaze.y = e.clientY; gaze.moved += Math.abs(dx) + Math.abs(dy);
+    gaze.yaw = Math.max(-YAW, Math.min(YAW, gaze.yaw + dx * k));              // drag the picture, as on a map: pull it right to see what is to the left
+    gaze.pitch = Math.max(-DOWN, Math.min(UP, gaze.pitch + dy * k));
+  });
+  const drop = e => { if (e.pointerId !== gaze.id) return; gaze.held = false; cv.classList.remove('looking'); };
+  cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
+  cv.addEventListener('click', e => { if (gaze.moved > 6) e.stopImmediatePropagation(); }, true);   // a drag is not a click: it must not close panels or bring the screen back
+}
+const UP_AXIS = new V3(0, 1, 0);
 const [huC, huG] = canvas2d(128, 224);
 const huTex = new THREE.CanvasTexture(huC); huTex.colorSpace = THREE.SRGBColorSpace;
 {
@@ -3699,8 +3720,8 @@ function stepLap(dt) {
     lg.classList.toggle('gold', !quiet && n >= 0);
     const name = targetName(); $('lg-l').textContent = name[0].toUpperCase() + name.slice(1);
     $('lg-t').textContent = `Lap ${lap.n} · ${clockTime(lap.t)}`;
-    hudEdge.set(0.24, 0.03, -0.11); rig.localToWorld(hudEdge).project(camera);            // never over the right-hand hood: in a narrow window it moves up above the bars
-    lg.classList.toggle('high', innerWidth - 30 - (hudEdge.x * 0.5 + 0.5) * innerWidth < 150);
+    if (!gaze.yaw && !gaze.pitch) { hudEdge.set(0.24, 0.03, -0.11); rig.localToWorld(hudEdge).project(camera);            // never over the right-hand hood: in a narrow window it moves up above the bars
+    lg.classList.toggle('high', innerWidth - 30 - (hudEdge.x * 0.5 + 0.5) * innerWidth < 150); }
     lg.classList.toggle('credit', !!real);
   }
 }
@@ -3787,7 +3808,7 @@ const SCENE_PLAN = SEASON ? [['golden', 1e9]] : ALPINE ? [['alpine', 260], ['sno
   $('sname').addEventListener('input', () => { sv.name = $('sname').value.trim().slice(0, 24); apply(); });
   $('sname').addEventListener('keydown', e => e.stopPropagation());      // typing a name must not press the ride's keys (H would hide everything)
   apply();
-  st.stream = sv; st.setStream = (on, name) => { sv.on = !!on; if (name !== undefined) { sv.name = String(name).slice(0, 24); $('sname').value = sv.name; } apply(); };
+  st.gaze = gaze; st.stream = sv; st.setStream = (on, name) => { sv.on = !!on; if (name !== undefined) { sv.name = String(name).slice(0, 24); $('sname').value = sv.name; } apply(); };
 }
 
 /* ---------- a new course: one small card, once ----------
@@ -3879,6 +3900,9 @@ function tick() {
   look.copy(ahead.p).addScaledVector(ahead.r, LANE); look.y += PH.look;
   camera.lookAt(look);
   camera.rotateZ(-lean);
+  body.position.copy(camera.position); body.quaternion.copy(camera.quaternion);          // the bike stays facing the road
+  if (!gaze.held) { const k = Math.min(1, dt * 3.2); gaze.yaw -= gaze.yaw * k; gaze.pitch -= gaze.pitch * k; if (Math.abs(gaze.yaw) + Math.abs(gaze.pitch) < 0.0005) gaze.yaw = gaze.pitch = 0; }
+  if (gaze.yaw || gaze.pitch) { camera.rotateOnWorldAxis(UP_AXIS, gaze.yaw); camera.rotateX(gaze.pitch); }   // then the head turns
   const fov = PH.fov || 62 + Math.min(st.v, 20) * 0.75;
   if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
@@ -3937,8 +3961,8 @@ function tick() {
     const pl = !bike.dev ? 'no trainer' : mute ? 'no reading' : '';
     if ($('h-pwn').textContent !== pl) { $('h-pwn').textContent = pl; $('h-pwn').hidden = !pl; $('h-power').classList.toggle('idle', !!pl); }
     // the numbers never sit over the handlebars: the row is only as wide as the gap to the left-hand hood, and wraps upward if it needs more
-    hudEdge.set(-0.24, 0.03, -0.11); rig.localToWorld(hudEdge).project(camera);
-    $('hud').style.maxWidth = Math.max(150, (hudEdge.x * 0.5 + 0.5) * innerWidth - 30 - 14) + 'px';
+    if (!gaze.yaw && !gaze.pitch) { hudEdge.set(-0.24, 0.03, -0.11); rig.localToWorld(hudEdge).project(camera);     // (left as it was while the head is turned: the bars slide across the screen then)
+    $('hud').style.maxWidth = Math.max(150, (hudEdge.x * 0.5 + 0.5) * innerWidth - 30 - 14) + 'px'; }
   }
 
   composer.render();
