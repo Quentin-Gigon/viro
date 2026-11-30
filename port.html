@@ -90,9 +90,9 @@ const tex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb
 const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 const [imgAsphalt, imgAsphaltN] = await Promise.all(['assets/asphalt_02_diff_2k.jpg', 'assets/asphalt_02_nor_gl_2k.jpg'].map(loadImg));
 // the pressed steel of a container wall: a row of flat-topped ribs, as a normal map
-const ribN = (() => { const [c, g] = canvas2d(64, 4), im = g.createImageData(64, 4);
-  for (let x = 0; x < 64; x++) { const u = (x % 16) / 16, sl = u < 0.18 ? 1 : u > 0.5 && u < 0.68 ? -1 : 0;
-    for (let y = 0; y < 4; y++) { const i = (y * 64 + x) * 4; im.data[i] = 128 + sl * 100; im.data[i + 1] = 128; im.data[i + 2] = 215; im.data[i + 3] = 255; } }
+const ribN = (() => { const [c, g] = canvas2d(64, 64), im = g.createImageData(64, 64);       // square, and tiled up the wall as well as along it, so it thins out evenly with distance instead of shimmering
+  for (let x = 0; x < 64; x++) { const u = (x % 16) / 16, sl = Math.cos(u * Math.PI * 2) * 0.62;       // a smooth rib rather than a hard-edged one: it fades cleanly with distance
+    for (let y = 0; y < 64; y++) { const i = (y * 64 + x) * 4; im.data[i] = 128 + sl * 100; im.data[i + 1] = 128; im.data[i + 2] = 215; im.data[i + 3] = 255; } }
   g.putImageData(im, 0, 0); const t = tex(c, false); return t; })();
 function grime(g, w, h, n) {                 // rain streaks, rust and knocks
   for (let i = 0; i < n; i++) { const x = rnd() * w, l = h * (0.2 + rnd() * 0.8), gr = g.createLinearGradient(0, 0, 0, l);
@@ -121,8 +121,8 @@ const kinds = LINES.map(([name, col, ink], k) => {
   for (const x of [40, 88, 168, 216]) { h.fillStyle = 'rgba(190,190,185,.8)'; h.fillRect(x, 10, 5, 234); h.fillStyle = 'rgba(0,0,0,.35)'; h.fillRect(x + 5, 10, 2, 234); h.fillStyle = 'rgba(210,210,200,.9)'; h.fillRect(x - 8, 150, 22, 6); }
   h.globalAlpha = 0.85; h.fillStyle = ink; h.font = '700 15px "Helvetica Neue", Arial, sans-serif'; h.fillText(name.slice(0, 3) + 'U ' + (100000 + Math.floor(rnd() * 899999)), 142, 34); h.fillText('MAX GR 30,480 KG', 142, 56); h.fillText('TARE   3,750 KG', 142, 74); h.globalAlpha = 1;
   grime(h, 256, 256, 16);
-  const sideN = ribN.clone(); sideN.repeat.set(16, 1); sideN.needsUpdate = true;
-  const side = new THREE.MeshStandardMaterial({ map: tex(c), normalMap: sideN, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.42, metalness: 0 });
+  const sideN = ribN.clone(); sideN.repeat.set(16, 3.4); sideN.anisotropy = 1; sideN.needsUpdate = true;      // seen end-on down an alley the ribs are finer than a pixel: let them blur away rather than shimmer
+  const side = new THREE.MeshStandardMaterial({ map: tex(c), normalMap: sideN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.42, metalness: 0 });
   const end = new THREE.MeshStandardMaterial({ map: tex(d), roughness: 0.45 });
   const top = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.55), roughness: 0.35 });
   return { mats: [end, end, top, top, side, side], list: [] };

@@ -167,7 +167,7 @@
   <div id="h-ghost" hidden><b id="h-ggap">0 s</b><span>ghost</span></div>
 </div>
 <div id="place"><button id="course" title="Choose where to ride. Changing place reloads the ride." aria-expanded="false">Course</button>
-  <div id="places" hidden><button data-p="alps">Alps</button><button data-p="leckhampton">Leckhampton Hill</button><button data-p="seasons">The Four Seasons</button></div>
+  <div id="places" hidden><button data-p="alps">Alps</button><button data-p="leckhampton">Leckhampton Hill</button><button data-p="seasons">The Four Seasons</button><button data-p="port">Night Shift</button></div>
 </div>
 <div id="newcourse" hidden role="status"><small>New course</small><b id="nc-name"></b><span id="nc-text"></span><div><button id="nc-go">Ride it</button><button id="nc-later">Later</button></div></div>
 <div id="ctl">
@@ -375,7 +375,24 @@ const ALPINE = new URLSearchParams(location.search).get('theme') === 'alpine' &&
 // blossom and leaf, turn, drop their leaves and stand bare under snow. SEASON is the point in the year the ride starts at.
 // ?theme=cotswolds: a summer lane between dry-stone walls, a honey-stone village and sheep on the wolds, ridden from first light to dusk
 const COTS = new URLSearchParams(location.search).get('theme') === 'cotswolds' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
-const SEASON = COTS ? 1.5001 : (v => v !== null && !XMAS && !ALPINE && new URLSearchParams(location.search).get('course') !== 'leckhampton'
+// ?theme=port: Night Shift, a container port at night in a storm. Flat, lamp-lit and wet.
+const PORT = new URLSearchParams(location.search).get('theme') === 'port' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
+const PORT_A = 210, PORT_B = 80, PORT_R = 14;
+function portAt(s, o = {}) {              // the port's road: a rounded rectangle through the stacks and along the quay
+  const A = PORT_A, B = PORT_B, R = PORT_R, SX = 2 * (A - R), SZ = 2 * (B - R), ARC = Math.PI * R / 2, LAP = 2 * SX + 2 * SZ + 4 * ARC;
+  s = ((s % LAP) + LAP) % LAP; let a;
+  const set = (x, z, tx, tz) => { o.x = x; o.z = z; o.tx = tx; o.tz = tz; return o; };
+  if (s < SX) return set(-(A - R) + s, -B, 1, 0); s -= SX;
+  if (s < ARC) { a = s / R; return set(A - R + R * Math.sin(a), -(B - R) - R * Math.cos(a), Math.cos(a), Math.sin(a)); } s -= ARC;
+  if (s < SZ) return set(A, -(B - R) + s, 0, 1); s -= SZ;
+  if (s < ARC) { a = s / R; return set(A - R + R * Math.cos(a), B - R + R * Math.sin(a), -Math.sin(a), Math.cos(a)); } s -= ARC;
+  if (s < SX) return set(A - R - s, B, -1, 0); s -= SX;
+  if (s < ARC) { a = s / R; return set(-(A - R) - R * Math.sin(a), B - R + R * Math.cos(a), -Math.cos(a), -Math.sin(a)); } s -= ARC;
+  if (s < SZ) return set(-A, B - R - s, 0, -1); s -= SZ;
+  a = s / R; return set(-(A - R) - R * Math.cos(a), -(B - R) - R * Math.sin(a), Math.sin(a), -Math.cos(a));
+}
+portAt.LAP = 4 * (PORT_A - PORT_R) + 4 * (PORT_B - PORT_R) + 2 * Math.PI * PORT_R;
+const SEASON = COTS ? 1.5001 : (v => v !== null && !XMAS && !ALPINE && !PORT && new URLSearchParams(location.search).get('course') !== 'leckhampton'
   ? ({ spring: 0.5, summer: 1.5, autumn: 2.55, winter: 3.6 }[v] ?? (parseFloat(v) || 0)) + 0.0001 : null)(new URLSearchParams(location.search).get('season'));
 const uYear = { value: SEASON || 0 }, uSeasTint = { value: new V3(1, 1, 1) }, uSeasDry = { value: 0 }, uFlowers = { value: 0 }, uLitter = { value: 0 }, uLeafFall = { value: 0 }, uGround = { value: 0 }, uPetal = { value: 0 }, uDapple = { value: 0 };
 const SUN_ELEV = XMAS ? 4.5 : ALPINE ? 17 : SEASON ? 14 : 11, SUN_AZ = -24;
@@ -427,7 +444,8 @@ scene.add(hemi);
 
 /* ---------- course: the invented valley, or a real road built from survey data ---------- */
 const COURSE = new URLSearchParams(location.search).get('course') === 'leckhampton' ? 'leckhampton' : 'valley';
-const YEARLANE = !!SEASON && !COTS, RIDE_ID = YEARLANE ? 'seasons' : COURSE;
+const YEARLANE = !!SEASON && !COTS, RIDE_ID = YEARLANE ? 'seasons' : PORT ? 'port' : COURSE;
+if (PORT) $('loadmsg').textContent = 'Opening the gate…';
 if (YEARLANE) $('loadmsg').textContent = 'Building the lane…';      // The Four Seasons: built like the valley, but its own place for laps, ghost and log
 // Scenery mode (?scenery): the ride drifts along on its own at a gentle pace with nothing on screen and the weather
 // slowly changing, for leaving on in the background. ?scenery=nobars also hides the handlebars.
@@ -454,15 +472,16 @@ if (COURSE !== 'valley') {
 // Place is where you ride, season is what the land looks like, weather is the sky on top. Place and season are built
 // when the page loads, so choosing either reloads; weather changes at once. Only the Alps has a Christmas so far.
 {
-  const PLACE = real ? 'leckhampton' : YEARLANE ? 'seasons' : 'alps', LOOK = XMAS ? 'christmas' : 'summer', list = $('places');
-  const go = (place, look) => { location.search = place === 'leckhampton' ? '?course=leckhampton' : place === 'seasons' ? '?season=' + (look in YEAR ? look : 'autumn') : look === 'christmas' ? '?theme=christmas' : ''; };
+  const PLACE = real ? 'leckhampton' : YEARLANE ? 'seasons' : PORT ? 'port' : 'alps', LOOK = XMAS ? 'christmas' : 'summer', list = $('places');
+  const go = (place, look) => { location.search = place === 'port' ? '?theme=port' : place === 'leckhampton' ? '?course=leckhampton' : place === 'seasons' ? '?season=' + (look in YEAR ? look : 'autumn') : look === 'christmas' ? '?theme=christmas' : ''; };
   const YEAR = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
   for (const b of list.children) {
     if (b.dataset.p === PLACE) { b.classList.add('on'); $('course').textContent = b.textContent + ' ▾'; }
-    b.addEventListener('click', () => { if (b.dataset.p === PLACE) list.hidden = true; else go(b.dataset.p, b.dataset.p === 'seasons' ? 'autumn' : PLACE === 'seasons' ? 'summer' : LOOK); });   // the lane always begins in autumn, like the film
+    b.addEventListener('click', () => { if (b.dataset.p === PLACE) list.hidden = true; else go(b.dataset.p, b.dataset.p === 'seasons' ? 'autumn' : PLACE === 'seasons' || PLACE === 'port' ? 'summer' : LOOK); });   // the lane always begins in autumn, like the film
   }
   $('course').addEventListener('click', () => { list.hidden = !list.hidden; $('course').setAttribute('aria-expanded', !list.hidden); });
-  if (PLACE === 'seasons') {                             // on the lane the season buttons choose where in the year the ride begins; each lap moves on one season
+  if (PLACE === 'port') { $('season').hidden = true; $('wx').hidden = true; }      // the port has one season and one weather: a wet night
+  else if (PLACE === 'seasons') {                             // on the lane the season buttons choose where in the year the ride begins; each lap moves on one season
     const began = Object.keys(YEAR)[Math.floor(SEASON) % 4];
     $('season').title = 'Where in the year the ride begins. Each lap moves on one season. Changing it reloads the ride.';
     $('season').replaceChildren(...Object.entries(YEAR).map(([k, name]) => { const b = document.createElement('button'); b.dataset.s = k; b.textContent = name; b.classList.toggle('on', k === began); b.addEventListener('click', () => { if (k !== began) go('seasons', k); }); return b; }));
@@ -581,6 +600,7 @@ const alpY = a => { const v = alpV(a); return (150 + 12 * Math.sin(a * 3 + 1)) *
 /* ---------- the road line ---------- */
 const ctrl = [];
 if (real) for (const p of real.road) ctrl.push(new V3(p[0], p[1], p[2]));
+else if (PORT) for (let i = 0, n = Math.round(portAt.LAP / 3.5); i < n; i++) { const p = portAt(i / n * portAt.LAP); ctrl.push(new V3(p.x, 0, p.z)); }
 else if (ALPINE) for (let i = 0; i < 46; i++) {        // a balcony road cut into the flank of a mountain, high above the valley
   const a = i / 46 * Math.PI * 2;
   ctrl.push(new V3(Math.cos(a) * alpR(a), alpY(a), Math.sin(a) * alpR(a)));
@@ -663,6 +683,7 @@ const clearAt = (x, z) => { if (!SEASON) return false; if (lakeE(x, z) < 1.3) re
 
 /* ---------- terrain ---------- */
 function baseH(x, z) {
+  if (PORT) return 0;
   if (real) return demH(x, z);
   const r = Math.hypot(x, z) || 1;
   if (SEASON) return 40 + (fbm(x / 320 + 5, z / 320 + 9) - 0.5) * 28 + (fbm(x / 70, z / 70, 4) - 0.5) * 7     // rolling fields, soft wooded hills far off
@@ -695,6 +716,7 @@ function shapeOpen(x, z, h, rd) {                         // the lake's hollow a
   return h;
 }
 function terrainH(x, z) {
+  if (PORT) return 0;
   const b = baseH(x, z), n = nearRoad(x, z);
   if (!n) return SEASON ? shapeOpen(x, z, b, 99) : b;
   const k = real ? smooth(6, 34, n.d) : ALPINE ? smooth(6.5, 30, n.d) : smooth(9, 62, n.d);     // a real hillside keeps its shape closer to the road
@@ -840,7 +862,7 @@ if (SEASON) { const prev = terrainMat.onBeforeCompile;      // wheat: soil, gree
 seasTint(terrainMat); litterize(terrainMat, 'terrain'); snowify(terrainMat, 'ground');
 const terrain = new THREE.Mesh(tGeo, terrainMat);
 terrain.receiveShadow = true; terrain.castShadow = true;
-scene.add(terrain);
+scene.add(terrain); if (PORT) terrain.visible = false;       // the port has its own ground
 if (SEASON) {                                               // the lake beside the lane: still water that holds the sky, and ice in winter
   const lp = [], li = [], NA = 100, NB2 = 30, vid = (a, b) => a * (NB2 + 1) + b, ev = [];
   for (let a = 0; a <= NA; a++) for (let b = 0; b <= NB2; b++) {
@@ -975,7 +997,7 @@ const asphaltNormal = imgTex(imgAsphaltN); asphaltNormal.repeat.set(7 / 3, 4);
 const road = new THREE.Mesh(strip(-3.5, 0, 3.5, 0, 0, 1, TILES),
   new THREE.MeshStandardMaterial({ map: asphaltMap, roughnessMap: wetTex(), roughness: 1, metalness: 0, normalMap: asphaltNormal, normalScale: new THREE.Vector2(1.2, 1.2), envMapIntensity: 1 }));
 road.receiveShadow = true;
-scene.add(road);
+scene.add(road); if (PORT) road.visible = false;
 const roadGrey = { value: 0 };
 road.material.onBeforeCompile = s => {      // rain rings: each small cell of road gets a ripple that spreads and fades
   s.uniforms.uTime = uTime; s.uniforms.uRain = rainU.uRain; s.uniforms.uRoadGrey = roadGrey;
@@ -1014,7 +1036,7 @@ function shoulderTex() {
 litterize(road.material, 'road'); snowify(road.material, 'road');
 const shoulderMat = new THREE.MeshStandardMaterial({ map: shoulderTex(), roughness: 1 });
 litterize(shoulderMat, 'ground'); snowify(shoulderMat, 'ground');
-for (const g of [strip(-6.8, -0.72, -3.5, 0.005, 1, 0, LEN / 5), strip(3.5, 0.005, 6.8, -0.72, 0, 1, LEN / 5)]) {
+if (!PORT) for (const g of [strip(-6.8, -0.72, -3.5, 0.005, 1, 0, LEN / 5), strip(3.5, 0.005, 6.8, -0.72, 0, 1, LEN / 5)]) {
   const m = new THREE.Mesh(g, shoulderMat); m.receiveShadow = true; scene.add(m);
 }
 
@@ -1081,7 +1103,7 @@ const scats = SEASON ? [['flowers', uFlowers, 4500, 0, 1.0, [0.6, 1.0], 0.3], ['
   if (kind === 'leaves') snowify(mat, 'ground');
   return { kind, geo: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, n, road, pow, size, lift };
 }) : [];
-{
+if (!PORT) {
   const PER = 40, COUNT = 7000, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new V3(0, 1, 0), sc = new V3(), ps = new V3(), col = new THREE.Color();
   const build = c0 => {
     const mesh = new THREE.InstancedMesh(tuftGeo, grassMat, COUNT);
@@ -1188,7 +1210,7 @@ if (real) {
 }
 
 /* ---------- meadow: a field of grass that travels with the rider and reads the terrain's height ---------- */
-{
+if (!PORT) {
   const data = new Float32Array(TW * TW * 4), mix = tGeo.attributes.aMix.array;
   for (let k = 0; k < TW * TW; k++) {             // per terrain vertex: height, distance to road, rock/snow, dryness
     const nr = nearRoad(tPos[k * 3], tPos[k * 3 + 2]);
@@ -1553,7 +1575,7 @@ if (COTS) {
 }
 
 /* ---------- pines: a trunk plus whorls of needle cards ---------- */
-{
+if (!PORT) {
   const [bc, bg] = canvas2d(256, 256);
   bg.lineCap = 'round';
   bg.strokeStyle = '#2a1d12'; bg.lineWidth = 5; bg.beginPath(); bg.moveTo(0, 128); bg.lineTo(240, 128); bg.stroke();
@@ -2176,7 +2198,7 @@ if (real && real.osm.buildings.length) {
 /* ---------- clouds and dust motes ---------- */
 const hazeLum = (hazeCol.r + hazeCol.g + hazeCol.b) / 3;
 const uLid = { value: 0 }, uCloudLit = { value: new V3() }, uCloudDark = { value: new V3() }, uCloudHaze = { value: new V3() };
-{
+if (!PORT) {
   const clouds = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uTime, uCloud, uLid, uSun: { value: sunFlat }, uHaze: uCloudHaze, uLit: uCloudLit, uDark: uCloudDark },
@@ -2354,11 +2376,13 @@ WEATHER.alpine = { ...WEATHER.golden, sun: 11, sunCol: [1, 0.74, 0.5], hemi: 3.6
 WEATHER.alpsnow = { ...WEATHER.golden, sun: 6, sunCol: [1, 0.8, 0.62], hemi: 3.6, fog: 0.00085, fogCol: [hz[0] * 0.92, hz[1] * 0.95, hz[2] * 1.04], dome: 0.35, domeH: hz, domeZ: grey(0.5, 0.55, 0.68), cloud: 0.9, mote: 0, rays: 0.5, rough: 0.6, tint: 0.75, expo: 0.36, snow: 1, settle: 1 };
 WEATHER.alpsun = { ...WEATHER.alpine, snow: 0 };                                               // the same clear evening with nothing falling
 WEATHER.alpfresh = { ...WEATHER.alpine, snow: 0, settle: 1, hemi: 3.0, expo: 0.33, mote: 0.9, rays: 1.1 };   // the snow has stopped and the sun is back out on it
+// Night Shift: no sun at all. The lamps do the lighting; this only sets the dark, the haze and the exposure.
+WEATHER.port = { ...WEATHER.rain, sun: 0, hemi: 0.16, fog: 0.0072, fogCol: [0.036, 0.031, 0.027], dome: 0, cloud: 0, rain: 0, expo: 1 };
 for (const k in WEATHER) WEATHER[k].snow ??= 0;
 const wx = JSON.parse(JSON.stringify(WEATHER.golden));
 let wxTarget = WEATHER.golden;
 function setWeather(name, instant) {
-  if (!WEATHER[name] || !(SEASON || ALPINE || document.querySelector(`#wx [data-w="${name}"]`))) return;   // only the weathers this season offers (the lane and the high pass bring their own)
+  if (!WEATHER[name] || !(SEASON || ALPINE || (PORT && name === 'port') || document.querySelector(`#wx [data-w="${name}"]`))) return;   // only the weathers this season offers (the lane and the high pass bring their own)
   wxTarget = WEATHER[name];
   if (instant) { Object.assign(wx, JSON.parse(JSON.stringify(wxTarget))); uSettle.value = wxTarget.settle || 0; }
   // re-bake what the road and bike reflect, using the new sky
@@ -2401,6 +2425,7 @@ if (XMAS) document.querySelector('#wx [data-w="rain"]')?.remove(); else if (!ALP
 if (XMAS) setWeather('snow', true);
 if (ALPINE) { WEATHER.snow = WEATHER.alpsnow; }
 if (ALPINE) setWeather('alpine', true);
+if (PORT) { document.querySelectorAll('#wx button').forEach(b => b.remove()); setWeather('port', true); scene.environment = null; sky.visible = false; dome.visible = false; sun.castShadow = false; }
 let stepSeason = null;
 if (SEASON) {
   WEATHER.spring = { ...WEATHER.golden, sun: 9, sunCol: [1, 0.86, 0.68], hemi: 3.3, fog: 0.001, dome: 0.3, domeZ: grey(0.3, 0.45, 0.8), mote: 1.3, rays: 1.7, expo: 0.41 };
@@ -2567,10 +2592,10 @@ const rays = new ShaderPass({      // light shafts: smear the bright sky outward
 composer.addPass(rays);
 composer.addPass(new OutputPass());
 const lens = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uPaint: { value: 0 }, uAspect: { value: innerWidth / innerHeight } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uPaint: { value: 0 }, uWide: { value: 0 }, uAspect: { value: innerWidth / innerHeight } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uRain, uSnow, uPaint, uAspect; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uRain, uSnow, uPaint, uWide, uAspect; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     vec3 drops(vec2 uv, float t){            // water on the lens: each drop lands, sits, slides a little and dries
       vec2 off = vec2(0.); float m = 0.;
@@ -2635,7 +2660,8 @@ const lens = new ShaderPass({
       vec2 dir = c * r2 * (0.02 + 0.2 * uSpeed);            // edges streak with speed
       vec3 dr = uRain > 0.01 ? drops(vUv, uTime) * uRain : vec3(0.);
       vec3 sf = uSnow > 0.01 ? flakes(vUv, uTime) : vec3(0.);
-      vec2 uv0 = vUv + dr.xy + sf.xy;
+      float rw = dot(c * vec2(uAspect, 1.), c * vec2(uAspect, 1.)) / (uAspect * uAspect * 0.25 + 0.25);
+      vec2 uv0 = mix(vUv, 0.5 + c * (1. + 0.085 * rw) / 1.085, uWide) + dr.xy + sf.xy;      // Night Shift is seen through a wider lens, which bows the picture a little
       vec3 col = vec3(0.);
       for (int i = 0; i < 8; i++) col += texture2D(tDiffuse, uv0 - dir * (float(i) / 7.)).rgb;
       col = col / 8. + dr.z * 0.012;
@@ -2653,6 +2679,356 @@ addEventListener('resize', () => {
   lens.uniforms.uAspect.value = innerWidth / innerHeight;
   uPx.value = innerHeight * Math.min(devicePixelRatio, 2) / (2 * Math.tan(0.6));
 });
+
+/* ---------- Night Shift (?theme=port): a container port at night in a storm ----------
+   A different kind of place, built for the look of it: wet ground that mirrors the floodlights, rain lit where it falls
+   through the light, haze under every lamp, lightning in the cloud, and a ship alongside the quay. The road is flat. */
+let portStep = null;
+if (PORT) {
+seed = 11;
+camera.layers.enable(1);                      // layer 1: things the wet ground should not mirror (the rain itself)
+const FOG = new THREE.Color(0.036, 0.031, 0.027);
+hemi.groundColor.set(0x2a2622);
+const A = PORT_A, B = PORT_B, SX = 2 * (A - PORT_R), SZ = 2 * (B - PORT_R), ARC = Math.PI * PORT_R / 2, LAP = 2 * SX + 2 * SZ + 4 * ARC, pathAt = portAt;
+const PATH = []; for (let s = 0; s < LAP; s += 2) PATH.push(pathAt(s));
+const roadDist = (x, z) => { let m = 1e9; for (const p of PATH) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < m) m = d; } return Math.sqrt(m); };
+const QUAY_Z = 104;           // the quay edge; the ship lies beyond it
+/* ---------- textures made here ---------- */
+const tex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MAX_ANISO; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+// the pressed steel of a container wall: a row of flat-topped ribs, as a normal map
+const ribN = (() => { const [c, g] = canvas2d(64, 64), im = g.createImageData(64, 64);       // square, and tiled up the wall as well as along it, so it thins out evenly with distance instead of shimmering
+  for (let x = 0; x < 64; x++) { const u = (x % 16) / 16, sl = Math.cos(u * Math.PI * 2) * 0.62;       // a smooth rib rather than a hard-edged one: it fades cleanly with distance
+    for (let y = 0; y < 64; y++) { const i = (y * 64 + x) * 4; im.data[i] = 128 + sl * 100; im.data[i + 1] = 128; im.data[i + 2] = 215; im.data[i + 3] = 255; } }
+  g.putImageData(im, 0, 0); const t = tex(c, false); return t; })();
+function grime(g, w, h, n) {                 // rain streaks, rust and knocks
+  for (let i = 0; i < n; i++) { const x = rnd() * w, l = h * (0.2 + rnd() * 0.8), gr = g.createLinearGradient(0, 0, 0, l);
+    const rust = rnd() < 0.35; gr.addColorStop(0, rust ? `rgba(88,44,20,${0.1 + rnd() * 0.25})` : `rgba(0,0,0,${0.05 + rnd() * 0.16})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x, 0, 2 + rnd() * 10, l); }
+  for (let i = 0; i < n / 3; i++) { const x = rnd() * w, y = rnd() * h, r = 6 + rnd() * 26, gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(70,36,18,${0.15 + rnd() * 0.3})`); gr.addColorStop(1, 'rgba(70,36,18,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  const b = g.createLinearGradient(0, h * 0.8, 0, h); b.addColorStop(0, 'rgba(0,0,0,0)'); b.addColorStop(1, 'rgba(10,8,6,.45)'); g.fillStyle = b; g.fillRect(0, h * 0.8, w, h * 0.2);
+}
+// invented shipping lines, each with its own colour
+const LINES = [['NORDHAVN', '#7d2a20', '#e9e2d2'], ['KESTREL', '#1d4670', '#e9e2d2'], ['ALBA LINE', '#2c5f40', '#e8d9a0'], ['MERIDIAN', '#b5581a', '#f1e9da'], ['TIDEWAY', '#6f777a', '#1c1f22'],
+  ['OSTRA', '#17605f', '#e9e2d2'], ['HALCYON', '#b58f20', '#1e1b14'], ['BRISA', '#a9a498', '#8a2a1e'], ['VANTA', '#34373c', '#c9c4b8'], ['SOLWAY', '#55301f', '#e9e2d2']];
+const CL = 12.19, CH = 2.59, CW = 2.44;
+const boxGeo = new THREE.BoxGeometry(CL, CH, CW);
+const kinds = LINES.map(([name, col, ink], k) => {
+  const [c, g] = canvas2d(1024, 256);
+  g.fillStyle = col; g.fillRect(0, 0, 1024, 256);
+  for (let x = 0; x < 1024; x += 16) { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x + 8, 0, 3, 256); g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x, 0, 3, 256); }
+  g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 0, 1024, 12); g.fillRect(0, 240, 1024, 16); g.fillRect(0, 0, 10, 256); g.fillRect(1014, 0, 10, 256);
+  g.globalAlpha = 0.86; g.fillStyle = ink; g.textBaseline = 'middle';
+  g.font = '900 120px "Arial Narrow", "Helvetica Neue Condensed", Impact, sans-serif'; const w = g.measureText(name).width; g.fillText(name, k % 2 ? 60 : 964 - w, 136);
+  g.font = '700 26px "Helvetica Neue", Arial, sans-serif'; g.fillText(name.slice(0, 3) + 'U ' + (100000 + Math.floor(rnd() * 899999)) + ' ' + Math.floor(rnd() * 9), k % 2 ? 740 : 50, 44); g.fillText('45G1', k % 2 ? 740 : 50, 76);
+  g.globalAlpha = 1; grime(g, 1024, 256, 46);
+  const [d, h] = canvas2d(256, 256);            // the door end
+  h.fillStyle = col; h.fillRect(0, 0, 256, 256); h.fillStyle = 'rgba(0,0,0,.3)'; h.fillRect(0, 0, 256, 10); h.fillRect(0, 244, 256, 12); h.fillRect(0, 0, 8, 256); h.fillRect(248, 0, 8, 256); h.fillRect(126, 0, 4, 256);
+  for (const x of [40, 88, 168, 216]) { h.fillStyle = 'rgba(190,190,185,.8)'; h.fillRect(x, 10, 5, 234); h.fillStyle = 'rgba(0,0,0,.35)'; h.fillRect(x + 5, 10, 2, 234); h.fillStyle = 'rgba(210,210,200,.9)'; h.fillRect(x - 8, 150, 22, 6); }
+  h.globalAlpha = 0.85; h.fillStyle = ink; h.font = '700 15px "Helvetica Neue", Arial, sans-serif'; h.fillText(name.slice(0, 3) + 'U ' + (100000 + Math.floor(rnd() * 899999)), 142, 34); h.fillText('MAX GR 30,480 KG', 142, 56); h.fillText('TARE   3,750 KG', 142, 74); h.globalAlpha = 1;
+  grime(h, 256, 256, 16);
+  const sideN = ribN.clone(); sideN.repeat.set(16, 3.4); sideN.anisotropy = 1; sideN.needsUpdate = true;      // seen end-on down an alley the ribs are finer than a pixel: let them blur away rather than shimmer
+  const side = new THREE.MeshStandardMaterial({ map: tex(c), normalMap: sideN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.42, metalness: 0 });
+  const end = new THREE.MeshStandardMaterial({ map: tex(d), roughness: 0.45 });
+  const top = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.55), roughness: 0.35 });
+  return { mats: [end, end, top, top, side, side], list: [] };
+});
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new V3(1, 1, 1), _p = new V3(), _c = new THREE.Color();
+const putBox = (x, y, z, k, turn = 0) => kinds[k].list.push([x, y, z, turn, 0.72 + rnd() * 0.36]);
+// a yard block: bays of containers four long and six wide, stacked one to five high, with lanes between
+function fillRect(x0, x1, z0, z1, base = 0, minH = 1, maxH = 5) {
+  for (let gx = x0; gx + CL <= x1 + 0.01; gx += 4 * 12.6 + 10) for (let ix = 0; ix < 4; ix++) { const x = gx + ix * 12.6 + CL / 2; if (x + CL / 2 > x1 + 0.01) continue;
+    for (let gz = z0; gz + CW <= z1 + 0.01; gz += 6 * 2.62 + 8) for (let iz = 0; iz < 6; iz++) { const z = gz + iz * 2.62 + CW / 2; if (z + CW / 2 > z1 + 0.01) continue;
+      if (!base && roadDist(x, z) < 9.6) continue;
+      const near = !base && roadDist(x, z) < 24;        // the stacks that wall the road in stand tall
+      let h = Math.round((near ? 3 : minH) + (maxH - (near ? 3 : minH)) * Math.min(1, vnoise(x * 0.035 + base, z * 0.11) * 1.25) - (rnd() < 0.3 ? 1 : 0)); if (rnd() < (near ? 0.03 : 0.06)) h = 0;
+      const line = Math.floor(vnoise(x * 0.05 + 9, z * 0.4 + 3) * LINES.length * 1.3) % LINES.length;
+      for (let k = 0; k < h; k++) putBox(x + (rnd() - 0.5) * 0.12, base + CH / 2 + k * CH, z, rnd() < 0.55 ? line : Math.floor(rnd() * LINES.length));
+    } }
+}
+fillRect(-202, 202, -72, 72);                                   // inside the loop
+fillRect(-268.4, 268.4, -127.44, -88);                          // south of it
+fillRect(218, 268.4, -80, 100); fillRect(-268.4, -218, -80, 100);
+fillRect(-150, 96, 110.5, 146, 11, 3, 6);                       // and the deck of the ship
+
+/* ---------- plain painted steel: cranes, the ship, cabins, anything box-shaped ---------- */
+const steel = [], glowBoxes = [];
+const box = (x, y, z, sx, sy, sz, col, rx = 0, ry = 0) => steel.push([x, y, z, sx, sy, sz, col, rx, ry]);
+const lit = (x, y, z, sx, sy, sz, r, g, b) => glowBoxes.push([x, y, z, sx, sy, sz, r, g, b]);
+// lamps: where the light is, its colour and strength. `real` ones can light the ground; the rest only glow.
+const lamps = [];
+const SODIUM = [1, 0.66, 0.34], LED = [0.78, 0.88, 1], WARM = [1, 0.82, 0.6];
+const lamp = (x, y, z, col, I = 1, real = true, cone = true) => lamps.push({ p: new V3(x, y, z), col, I, real, cone });
+
+// floodlight masts along the road
+for (let s = 18, i = 0; s < LAP; s += 41, i++) {
+  const p = pathAt(s), onQuay = p.z > B - 1, side = onQuay ? 1 : (i % 2 ? 1 : -1), nx = -p.tz * side, nz = p.tx * side, H = 15.5;
+  const mx = p.x + nx * 7.2, mz = p.z + nz * 7.2;
+  box(mx, H / 2, mz, 0.28, H, 0.28, '#3b3d3f'); box(mx - nx * 1.3, H, mz - nz * 1.3, Math.abs(nx) * 2.6 + 0.16, 0.16, Math.abs(nz) * 2.6 + 0.16, '#3b3d3f');
+  const col = onQuay && i % 3 === 0 ? LED : SODIUM, hx = mx - nx * 2.6, hz = mz - nz * 2.6;
+  lit(hx, H - 0.14, hz, Math.abs(p.tx) * 1.3 + 0.5, 0.16, Math.abs(p.tz) * 1.3 + 0.5, col[0] * 22, col[1] * 22, col[2] * 22);
+  lamp(hx, H - 0.3, hz, col, 1);
+}
+// rubber-tyred gantries astride the stacks
+function rtg(x, z0, lightsOn) {
+  const zA = z0 - 1.5, zB = z0 + 17.2, H = 22, Y = '#b8891a';
+  for (const dx of [-5, 5]) { for (const z of [zA, zB]) box(x + dx, H / 2, z, 0.9, H, 0.9, Y); box(x + dx, H, (zA + zB) / 2, 1.2, 1.5, zB - zA + 1.2, Y); }
+  for (const z of [zA, zB]) { box(x, 1.1, z, 11.5, 1.3, 1.1, Y); box(x, H - 1.6, z, 10, 0.5, 0.5, Y); box(x, 0.45, z, 12.5, 0.9, 0.7, '#191919'); }
+  const tz = zA + 5 + rnd() * 8; box(x, H - 2.2, tz, 6, 2.6, 3.2, Y); box(x + 4.4, H - 3.4, tz, 2.4, 2.4, 2.6, '#c9c6bd');
+  lit(x + 4.4, H - 3.2, tz - 1.33, 1.8, 1, 0.05, 2.2, 2.6, 3); lit(x + 5.63, H - 3.2, tz, 0.05, 1, 2, 2.2, 2.6, 3);
+  for (const z of [zA + 2.5, zB - 2.5]) { lit(x - 5, H - 0.9, z, 0.7, 0.2, 0.5, 16, 13, 9.5); lamp(x - 5, H - 1.1, z, WARM, 0.45, lightsOn); }
+  lit(x, H + 1.1, zA, 0.25, 0.25, 0.25, 30, 1.5, 1); lamps.push({ p: new V3(x, H + 1.1, zA), col: [1, 0.08, 0.05], I: 0.5, real: false, cone: false, small: true });
+}
+rtg(-66, -72, true); rtg(118, -72, true); rtg(-128, 46.6, true); rtg(44, 46.6, true); rtg(-8, -24.56, false); rtg(150, -0.84, false);
+// ship-to-shore cranes on the quay
+function quayCrane(x) {
+  const C = '#5d6f7d', D = '#3f4c57';
+  for (const dx of [-9, 9]) { for (const z of [88, 102]) box(x + dx, 22, z, 1.5, 44, 1.5, C); box(x + dx, 14, 95, 1.1, 1.3, 14, C); box(x + dx, 44, 95, 1.3, 1.6, 15.5, C); box(x + dx, 28, 95, 0.7, 0.7, 31, C, 1.1); }
+  for (const z of [88, 102]) { box(x, 14, z, 18, 1.3, 1.1, C); box(x, 44, z, 19.5, 1.6, 1.3, C); box(x, 0.6, z, 21, 1.2, 1.6, '#191919'); }
+  box(x, 46.5, 112, 3.2, 3, 80, C); box(x, 49.2, 82, 8, 5, 9, D);                       // the boom, and the machinery house
+  box(x - 2.2, 55, 95, 0.9, 20, 0.9, C); box(x + 2.2, 55, 95, 0.9, 20, 0.9, C); box(x, 64.6, 95, 5.4, 0.9, 0.9, C);
+  box(x, 56.5, 120, 0.35, 0.35, 53, D, 0.345); box(x, 57.5, 83, 0.35, 0.35, 27, D, -0.62);        // stays
+  const tz = 118 + rnd() * 18; box(x, 44.2, tz, 4, 1.6, 5, D); box(x + 2.9, 42.6, tz - 3, 2.2, 2.4, 2.4, '#c9c6bd'); lit(x + 2.9, 42.4, tz - 4.23, 1.6, 0.9, 0.05, 2.2, 2.6, 3);
+  for (const dx of [-1.5, 1.5]) for (const dz of [-2, 2]) box(x + dx, 37.5, tz + dz, 0.07, 12, 0.07, '#111');
+  box(x, 31.4, tz, 12.4, 0.4, 2.5, '#b8891a'); putBox(x, 31.2 - CH / 2, tz, Math.floor(rnd() * LINES.length));     // a box in the air
+  for (const z of [99, 113, 127, 141]) { lit(x, 44.85, z, 1.6, 0.2, 0.8, 20, 24, 29); lamp(x, 44.6, z, LED, 2.4, z === 99, z < 120); }
+  for (const p of [[x, 65.4, 95], [x, 48.4, 151.6], [x, 52, 78]]) { lit(...p, 0.3, 0.3, 0.3, 30, 1.5, 1); lamps.push({ p: new V3(...p), col: [1, 0.08, 0.05], I: 0.5, real: false, cone: false, small: true }); }
+}
+quayCrane(-112); quayCrane(-18); quayCrane(78);
+// the ship
+{ const X0 = -200, X1 = 122, L = X1 - X0, cx = (X0 + X1) / 2;
+  box(cx, 4.2, 128, L, 13.6, 40, '#14181d'); box(cx, -1.6, 128, L + 0.1, 2, 40.1, '#5a1c16'); box(cx, 11.3, 128, L, 0.6, 40.4, '#1b2026');
+  box(X1 + 9, 5.4, 128, 18, 11.2, 30, '#14181d'); box(X1 + 22, 6.4, 128, 9, 9.2, 16, '#14181d');                 // the bow, stepped
+  box(-176, 26.5, 128, 15, 30, 37, '#cfcbc0'); box(-176, 42.5, 128, 17, 2.6, 44, '#cfcbc0'); box(-184, 45, 128, 6, 11, 8, '#1c2a3a'); box(-184, 49, 128, 6.1, 1.6, 8.1, '#b8891a');
+  box(-176, 50, 128, 0.3, 12, 0.3, '#888'); lit(-176, 56.2, 128, 0.3, 0.3, 0.3, 30, 1.5, 1); lamps.push({ p: new V3(-176, 56.2, 128), col: [1, 0.08, 0.05], I: 0.5, real: false, cone: false, small: true });
+  for (let r = 0; r < 8; r++) for (let i = 0; i < 6; i++) if (rnd() < 0.62) { const w = rnd() < 0.3 ? [3.2, 3.4, 2.6] : [3.6, 3, 1.9]; lit(-182 + i * 2.3, 15 + r * 3.3, 109.45, 1.2, 0.9, 0.06, ...w); }
+  for (let i = 0; i < 9; i++) lit(-183 + i * 1.6, 42.3, 109.4 - 3.5, 1.3, 1, 0.06, 1.2, 1.6, 1.5);                // the bridge
+  for (const x of [-160, -40, 60]) { lit(x, 12.2, 109, 0.5, 0.25, 0.5, 30, 26, 20); lamp(x, 12, 108.6, WARM, 0.5, false, false); }
+  const [c, g] = canvas2d(1024, 128); g.fillStyle = '#e4dfd2'; g.font = '800 96px "Helvetica Neue", Arial, sans-serif'; g.textBaseline = 'middle'; g.fillText('HALCYON DAWN', 20, 68);
+  const name = new THREE.Mesh(new THREE.PlaneGeometry(26, 3.25), new THREE.MeshStandardMaterial({ map: tex(c), transparent: true, roughness: 0.5 })); name.position.set(96, 7.6, 107.96); name.rotation.y = Math.PI; scene.add(name);
+}
+// the yard office: two cabins, one on the other, with the lights left on
+box(156, 1.4, 67, 12, 2.8, 3, '#bdb9ae'); box(156, 4.25, 67, 12, 2.8, 3, '#a9a59b'); box(163.2, 2.8, 69.4, 1.2, 0.12, 5.4, '#555', 0.5);
+for (const y of [1.7, 4.5]) for (const dx of [-4, -1.4, 1.2, 3.8]) if (rnd() < 0.8) lit(156 + dx, y, 68.53, 1.7, 1.1, 0.05, 1.5, 2.1, 2.4);
+// quay furniture
+box(0, -2, QUAY_Z + 0.2, 900, 4.4, 0.6, '#3a3936'); box(0, 0.011, 101.2, 900, 0.02, 0.22, '#a8851c');
+for (let x = -260; x <= 260; x += 20) box(x, 0.3, 102.8, 0.55, 0.6, 0.55, '#1a1a1a');
+for (const z of [88, 102]) box(0, 0.02, z, 560, 0.05, 0.14, '#2a2a2a');
+// concrete barriers on the outside of the bends
+for (const s0 of [SX, SX + ARC + SZ, 2 * SX + 2 * ARC + SZ, LAP - ARC]) for (let i = 0; i < 6; i++) { const p = pathAt(s0 + i * 4.4 - 0.2), a = Math.atan2(p.tx, p.tz);
+  if (p.z > B - 20 && p.x < 0) continue; box(p.x + p.tz * 6.6, 0.42, p.z - p.tx * 6.6, 0.55, 0.84, 3.6, '#8d8a82', 0, a); }
+// two skeleton trailers left on the apron
+const wheels = [];
+for (const [x, z, col] of [[4, 68.5, '#8a2a20'], [-52, 69.5, '#2b3b55']]) {
+  box(x, 1.25, z, 12.2, 0.28, 0.5, col); for (const d of [-1.05, 1.05]) box(x, 1.2, z + d, 12.4, 0.16, 0.12, col); for (const d of [-5.8, -2, 2, 5.8]) box(x + d, 1.22, z, 0.16, 0.2, 2.4, col);
+  box(x + 3.8, 0.55, z - 0.7, 0.14, 1.1, 0.14, '#333'); box(x + 3.8, 0.55, z + 0.7, 0.14, 1.1, 0.14, '#333');
+  for (const d of [-4.6, -3.3, -2]) for (const w of [-1.02, 1.02]) wheels.push([x + d, 0.52, z + w]);
+}
+{ const g = new THREE.CylinderGeometry(0.52, 0.52, 0.5, 18).rotateX(Math.PI / 2), m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.6 }), wheels.length);
+  wheels.forEach((w, i) => m.setMatrixAt(i, _m.makeTranslation(...w))); scene.add(m); }
+// far-off lights, to give the dark some depth
+for (let i = 0; i < 26; i++) { const a = rnd() * Math.PI * 2, r = 330 + rnd() * 260, x = Math.cos(a) * r, z = Math.sin(a) * r * 0.7; if (z > 60) continue;
+  lamps.push({ p: new V3(x, 16 + rnd() * 14, z), col: rnd() < 0.75 ? SODIUM : LED, I: 1, real: false, cone: false }); }
+
+// build the instanced meshes
+for (const k of kinds) { const m = new THREE.InstancedMesh(boxGeo, k.mats, k.list.length);
+  k.list.forEach(([x, y, z, turn, tint], i) => { m.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, turn, 0)), _s.set(1, 1, 1))); m.setColorAt(i, _c.setScalar(tint)); });
+  m.frustumCulled = false; scene.add(m); }
+{ const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.4 }), steel.length);
+  steel.forEach(([x, y, z, sx, sy, sz, col, rx, ry], i) => { m.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, 0)), _s.set(sx, sy, sz))); m.setColorAt(i, _c.set(col)); });
+  m.frustumCulled = false; scene.add(m);
+  const e = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ fog: false }), glowBoxes.length);
+  glowBoxes.forEach(([x, y, z, sx, sy, sz, r, g, b], i) => { e.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q.identity(), _s.set(sx, sy, sz))); e.setColorAt(i, _c.setRGB(r, g, b)); });
+  e.frustumCulled = false; scene.add(e); }
+// cones
+{ const spots = []; for (let s = 6; s < LAP; s += 9 + rnd() * 30) { const p = pathAt(s), side = rnd() < 0.5 ? -1 : 1, off = 5.1 + rnd() * 1.2; if (rnd() < 0.55) continue; spots.push([p.x - p.tz * side * off, p.z + p.tx * side * off, rnd() < 0.18]); }
+  for (let i = 0; i < 7; i++) spots.push([-30 + i * 2.4, 66 + (i % 2) * 0.2, false]);
+  const g = new THREE.ConeGeometry(0.17, 0.62, 14).translate(0, 0.31, 0), m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0xd4480f, roughness: 0.45 }), spots.length);
+  const base = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.04, 0.4), new THREE.MeshStandardMaterial({ color: 0x1a1a1a }), spots.length);
+  spots.forEach(([x, z, down], i) => { m.setMatrixAt(i, _m.compose(_p.set(x, down ? 0.17 : 0, z), _q.setFromEuler(_e.set(down ? 1.5 : 0, rnd() * 6, 0)), _s.set(1, 1, 1))); base.setMatrixAt(i, _m.makeTranslation(x, down ? -1 : 0.02, z)); });
+  scene.add(m, base); }
+
+const uFlash = { value: 0 };
+const reflRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+const mirrorCam = new THREE.PerspectiveCamera(), uTexMat = { value: new THREE.Matrix4() }, uRefl = { value: reflRT.texture };
+const NOISE = `
+  float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+  vec2 ripples(vec2 p, float t){          // rings where the rain lands in standing water
+    vec2 acc = vec2(0.);
+    for (int L = 0; L < 3; L++) { vec2 g = p * (1.5 + float(L) * 0.9) + float(L) * 7.3, i = floor(g), f = fract(g);
+      float h1 = h21(i + float(L)), h2 = h21(i + 19.7), ph = fract(t * (1.1 + 0.6 * h2) + h1), rad = ph * 0.46;
+      vec2 d = f - (0.3 + 0.4 * vec2(h1, h2)); float r = length(d);
+      acc += d / max(r, 1e-3) * sin((r - rad) * 46.) * smoothstep(0.08, 0., abs(r - rad)) * (1. - ph) * (1. - ph); }
+    return acc; }`;
+const wetGround = (mat, y) => { mat.onBeforeCompile = sh => {
+  Object.assign(sh.uniforms, { uTime, uTexMat, uRefl });
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec4 vRc; uniform mat4 uTexMat;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wp4 = modelMatrix * vec4(transformed, 1.); vWp = wp4.xyz; vRc = uTexMat * wp4;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec4 vRc; uniform float uTime; uniform sampler2D uRefl;' + NOISE)
+    .replace('#include <map_fragment>', `
+      float wn = vn(vWp.xz * 0.055) * 0.55 + vn(vWp.xz * 0.17 + 3.1) * 0.3 + vn(vWp.xz * 0.7) * 0.15;
+      float wet = smoothstep(0.46, 0.56, wn);                       // standing water
+      float damp = 0.55 + 0.45 * vn(vWp.xz * 0.9 + 11.);
+      #include <map_fragment>
+      diffuseColor.rgb *= mix(0.5, 0.2, wet) * (0.8 + 0.4 * vn(vWp.xz * 0.04 + 7.));
+      float slab = min(abs(fract(vWp.x / 12.6) - 0.5), abs(fract(vWp.z / 9.) - 0.5));       // the joints between the concrete slabs
+      diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.002, 0.006, slab);`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.34 * damp + 0.08, 0.03, wet);')
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      normal = normalize(mix(normal, nonPerturbedNormal, wet * 0.94));
+      vec2 rp = ripples(vWp.xz, uTime) * wet * 0.3 * smoothstep(70., 12., length(vWp - cameraPosition));
+      normal = normalize(normal + (viewMatrix * vec4(rp.x, 0., rp.y, 0.)).xyz);`)
+    .replace('#include <opaque_fragment>', `
+      vec3 Nw = normalize((vec4(normal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vWp);
+      float fr = 0.03 + 0.97 * pow(1. - max(dot(Nw, Vw), 0.), 5.);
+      vec2 ruv = vRc.xy / vRc.w + Nw.xz * vec2(0.05, 0.11);
+      float spread = mix(0.085, 0.006, wet);                         // damp tarmac smears a light into a long streak; a puddle holds it sharp
+      vec3 rc = vec3(0.); float tw = 0.;
+      for (int i = 0; i < 9; i++) { float k = float(i) / 8. - 0.5, w = 1. - abs(k) * 1.6; rc += texture2D(uRefl, clamp(ruv + vec2(0., k * spread), 0.001, 0.999)).rgb * w; tw += w; }
+      outgoingLight += rc / tw * fr * mix(0.5, 1., wet);
+      #include <opaque_fragment>`);
+}; return mat; };
+const aT = new THREE.Texture(imgAsphalt), aN = new THREE.Texture(imgAsphaltN);
+for (const t of [aT, aN]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = MAX_ANISO; t.needsUpdate = true; } aT.colorSpace = THREE.SRGBColorSpace;
+const flat = (x0, x1, z0, z1, y, tile) => { const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([x0 / tile, z0 / tile, x0 / tile, z1 / tile, x1 / tile, z1 / tile, x1 / tile, z0 / tile], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
+const ground = new THREE.Mesh(flat(-900, 900, -700, QUAY_Z, 0, 5), wetGround(new THREE.MeshStandardMaterial({ map: aT, normalMap: aN, normalScale: new THREE.Vector2(1.3, 1.3), color: 0x9a968f })));
+scene.add(ground);
+// the harbour water
+const waveN = (() => { const [c, g] = canvas2d(128, 128), im = g.createImageData(128, 128), H = (x, y) => vnoise(x * 0.09, y * 0.2) + 0.5 * vnoise(x * 0.23 + 5, y * 0.4);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const i = (y * 128 + x) * 4; im.data[i] = 128 + (H(x + 1, y) - H(x - 1, y)) * 260; im.data[i + 1] = 128 + (H(x, y + 1) - H(x, y - 1)) * 260; im.data[i + 2] = 230; im.data[i + 3] = 255; }
+  g.putImageData(im, 0, 0); return tex(c, false); })();
+const water = new THREE.Mesh(flat(-900, 900, QUAY_Z, 900, -2.6, 14), new THREE.MeshStandardMaterial({ color: 0x06090b, roughness: 0.12, normalMap: waveN, normalScale: new THREE.Vector2(0.6, 0.6) }));
+scene.add(water);
+
+// painted lines: yellow at the edge of the roadway, worn through in places
+{ const [c, g] = canvas2d(512, 16); g.fillStyle = '#b08c1c'; g.fillRect(0, 0, 512, 16);
+  for (let i = 0; i < 260; i++) { g.clearRect(rnd() * 512, rnd() * 16, 2 + rnd() * 22, 1 + rnd() * 5); }
+  const t = tex(c), mat = new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.4, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  for (const off of [-4.7, 4.7]) { const P = [], U = [], I = []; let n = 0;
+    for (let s = 0; s <= LAP + 0.5; s += 1) { const p = pathAt(s); for (const w of [-0.08, 0.08]) { P.push(p.x - p.tz * (off + w), 0.012, p.z + p.tx * (off + w)); U.push(s / 14, w > 0 ? 1 : 0); }
+      if (n) I.push(n * 2 - 2, n * 2, n * 2 - 1, n * 2 - 1, n * 2, n * 2 + 1); n++; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setIndex(I); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat); m.material.side = THREE.DoubleSide; scene.add(m); }
+  // bay numbers stencilled beside the stacks
+  const stencil = txt => { const [c, g] = canvas2d(256, 96); g.fillStyle = '#d8d4c8'; g.font = '900 92px "Arial Narrow", Impact, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(txt, 128, 52);
+    for (let i = 0; i < 150; i++) g.clearRect(rnd() * 256, rnd() * 96, 2 + rnd() * 14, 1 + rnd() * 5); return tex(c); };
+  const pg = new THREE.PlaneGeometry(3.4, 1.28).rotateX(-Math.PI / 2);
+  for (let s = 30, i = 0; s < LAP; s += 25.2, i++) { const p = pathAt(s), side = i % 2 ? 1 : -1, nx = -p.tz * side, nz = p.tx * side; if (p.z > B - 1 && side < 0) continue;
+    const m = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: stencil((i % 2 ? 'B' : 'A') + String(12 + i * 3).padStart(3, '0')), transparent: true, alphaTest: 0.4, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.position.set(p.x + nx * 6.6, 0.012, p.z + nz * 6.6); m.rotation.y = Math.atan2(-nx, -nz); scene.add(m); }
+}
+
+/* ---------- light in the air: a glow round every lamp, and the cone of rain-filled light beneath it ---------- */
+const glowTex = (() => { const [c, g] = canvas2d(256, 256); const r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.06, 'rgba(255,255,255,.55)'); r.addColorStop(0.2, 'rgba(255,255,255,.16)'); r.addColorStop(0.5, 'rgba(255,255,255,.045)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 6; i++) { g.save(); g.translate(128, 128); g.rotate(i * Math.PI / 6 + 0.26); const l = g.createLinearGradient(-128, 0, 128, 0); l.addColorStop(0, 'rgba(255,255,255,0)'); l.addColorStop(0.5, `rgba(255,255,255,${i % 3 ? 0.1 : 0.3})`); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(-128, -0.9, 256, 1.8); g.restore(); }
+  return tex(c, false); })();
+for (const L of lamps) { L.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(...L.col), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true })); L.sprite.position.copy(L.p); scene.add(L.sprite); }
+{ const cl = lamps.filter(L => L.cone), g = new THREE.ConeGeometry(0.72, 1, 28, 1, true).translate(0, -0.5, 0);
+  const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime },
+    vertexShader: `varying vec3 vN, vV, vC; varying float vH; varying vec3 vW;
+      void main(){ vH = -position.y; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vW = w.xyz; vec4 mv = viewMatrix * w; vV = -mv.xyz;
+        vN = normalize(mat3(viewMatrix) * mat3(instanceMatrix) * (normal / vec3(1., 0.72 * 0.72, 1.)));
+        #ifdef USE_INSTANCING_COLOR
+        vC = instanceColor;
+        #else
+        vC = vec3(1.);
+        #endif
+        gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec3 vN, vV, vC, vW; varying float vH; uniform float uTime;
+      float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+      void main(){ float d = length(vV), f = abs(dot(normalize(vN), normalize(vV)));
+        float a = pow(f, 1.6) * mix(1., 0.1, smoothstep(0., 1., vH)) * smoothstep(0., 0.04, vH) * smoothstep(1., 0.8, vH);
+        a *= 0.6 + 0.8 * vn(vec2(vW.x * 0.25 + vW.z * 0.21 + uTime * 0.7, vW.y * 0.1 + uTime * 1.6));        // rain and spray drifting through the beam
+        a *= exp(-d * d * 0.00003) * smoothstep(1.5, 8., d);
+        gl_FragColor = vec4(vC * a * 0.085, 1.); }` }), cl.length);
+  cl.forEach((L, i) => { const h = L.p.y; m.setMatrixAt(i, _m.compose(L.p, _q.identity(), _s.set(h, h, h))); m.setColorAt(i, _c.setRGB(L.col[0] * L.I, L.col[1] * L.I, L.col[2] * L.I)); });
+  m.frustumCulled = false; scene.add(m); }
+// the lamps that really light the ground: a small pool of lights handed to whichever lamps are nearest
+const POOL = 16, pool = [...Array(POOL)].map(() => { const l = new THREE.PointLight(0xffffff, 0, 85, 2); scene.add(l); return l; });
+const realLamps = lamps.filter(L => L.real), LAMP_I = 950;
+const head = new THREE.SpotLight(0xdfe8ff, 90, 45, 0.5, 0.7, 1.6);        // the bike's own front light
+scene.add(head, head.target);
+
+/* ---------- rain ---------- */
+const RAIN_N = 9000, rainBox = new V3(40, 22, 40), uCam = { value: new V3() }, uVel = { value: new V3(-5.5, -21, 2.2) }, uRel = { value: new V3(0, -21, 0) };
+const uLampP = { value: [...Array(8)].map(() => new V3()) }, uLampC = { value: [...Array(8)].map(() => new V3()) };
+{ const b = new Float32Array(RAIN_N * 6), e = new Float32Array(RAIN_N * 2), sd = new Float32Array(RAIN_N * 2);
+  for (let i = 0; i < RAIN_N; i++) { const x = rnd(), y = rnd(), z = rnd(), s = rnd(); b.set([x, y, z, x, y, z], i * 6); e.set([0, 1], i * 2); sd.set([s, s], i * 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(b, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(e, 1)); g.setAttribute('aSeed', new THREE.BufferAttribute(sd, 1));
+  const rain = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime, uCam, uVel, uRel, uLampP, uLampC, uFlash, uBox: { value: rainBox } },
+    vertexShader: `attribute float aEnd, aSeed; uniform float uTime, uFlash; uniform vec3 uCam, uVel, uRel, uBox, uLampP[8], uLampC[8]; varying vec3 vCol;
+      void main(){ vec3 p = position * uBox + uVel * uTime * (0.8 + 0.4 * aSeed);
+        p = mod(p - uCam, uBox) - uBox * 0.5 + uCam; p.y += 6.;
+        vec3 c = vec3(0.012, 0.011, 0.01) + vec3(0.5, 0.6, 0.8) * uFlash * 0.4;
+        for (int i = 0; i < 8; i++) { vec3 d = uLampP[i] - p; float r2 = dot(d, d); c += uLampC[i] * 14. / (20. + r2) * smoothstep(0.2, -0.3, d.y * inversesqrt(r2) * -1. - 0.9); }
+        p += normalize(uRel) * aEnd * length(uRel) * (0.018 + 0.016 * aSeed);
+        float dc = distance(p, uCam); vCol = c * (1. - aEnd * 0.85) * smoothstep(19., 12., dc) * smoothstep(0.6, 2.5, dc);
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+    fragmentShader: 'varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.); }' }));
+  rain.frustumCulled = false; rain.layers.set(1); scene.add(rain); }
+
+/* ---------- sky: a lid of cloud, lit from below by the town and now and then from inside ---------- */
+const uFog = { value: FOG.clone() };
+const lid = new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uTime, uFlash, uFog, uDir: { value: new V3(0.5, 0.3, -0.8).normalize() } },
+  vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `varying vec3 vD; uniform float uTime, uFlash; uniform vec3 uFog, uDir;` + NOISE + `
+    void main(){ vec3 d = normalize(vD); float up = max(d.y, 0.);
+      vec2 q = d.xz / (d.y + 0.22) * 1.3 + uTime * 0.012;
+      float cl = vn(q) * 0.55 + vn(q * 2.3 + 4.) * 0.3 + vn(q * 5.1) * 0.15;
+      vec3 col = mix(uFog, uFog * (0.3 + 0.5 * cl), smoothstep(0., 0.45, up));
+      float near = pow(max(dot(d, uDir), 0.), 3.);
+      col += vec3(0.55, 0.62, 0.9) * uFlash * (0.08 + 0.9 * cl * cl) * (0.25 + 1.6 * near) * smoothstep(-0.05, 0.3, d.y);
+      gl_FragColor = vec4(col, 1.); }` }));
+lid.renderOrder = -10; lid.frustumCulled = false; scene.add(lid);
+
+bloom.strength = 0.36; bloom.radius = 0.75; bloom.threshold = 1.5; lens.uniforms.uWide.value = 1;
+const sizeMirror = () => { const pr = renderer.getPixelRatio(); reflRT.setSize(Math.round(innerWidth * pr * 0.5), Math.round(innerHeight * pr * 0.5)); };
+addEventListener('resize', sizeMirror); sizeMirror();
+{ const l = new THREE.PointLight(0xffd9a8, 0.5, 2.2, 1.5); l.position.set(0, 0.25, -0.15); body.add(l); }      // a little of the lamplight on the bars, so they are not a black shape
+function thunder(delay, loud) {               // a long low roll, a moment after the flash
+  if (!audio || audio.ac.state !== 'running') return; const ac = audio.ac, t = ac.currentTime + delay, s = ac.createBufferSource(); s.buffer = audio.buf; s.loop = true;
+  const b = ac.createBiquadFilter(); b.type = 'lowpass'; b.frequency.setValueAtTime(260, t); b.frequency.exponentialRampToValueAtTime(55, t + 5);
+  const g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.08); g.gain.exponentialRampToValueAtTime(loud * 0.35, t + 1.2); g.gain.exponentialRampToValueAtTime(0.001, t + 6.5);
+  s.connect(b).connect(g).connect(ac.destination); s.start(t, Math.random()); s.stop(t + 7); }
+const CALM = new URLSearchParams(location.search).has('calm');
+const fx = { at: 6 + Math.random() * 8, t0: -99 }, fw = new V3(), tv = new V3(), lk = new V3(), fogNow = new THREE.Color();
+const flash = () => { fx.t0 = uTime.value; fx.at = uTime.value + 9 + Math.random() * 20; thunder(0.6 + Math.random() * 2.5, 0.35 + Math.random() * 0.3); lid.material.uniforms.uDir.value.set(Math.random() - 0.5, 0.25, Math.random() - 0.5).normalize(); };
+portStep = dt => {
+  const now = uTime.value; camera.updateMatrixWorld(); camera.getWorldDirection(fw);
+  head.position.copy(pose.p); head.position.y += 1.0; head.target.position.copy(pose.p).addScaledVector(pose.t, 11); head.target.position.y -= 0.4; head.target.updateMatrixWorld();
+  if (st.portFlash) { st.portFlash = false; flash(); }
+  if (now > fx.at && !CALM) flash();
+  const ft = now - fx.t0, fl = ft < 0 ? 0 : Math.max(Math.exp(-ft * 11), ft > 0.16 ? 0.75 * Math.exp(-(ft - 0.16) * 8) : 0, ft > 0.42 ? 0.4 * Math.exp(-(ft - 0.42) * 5) : 0);
+  uFlash.value = fl; hemi.intensity = 0.16 + fl * 2.2; hemi.color.setRGB(0.54 + fl * 0.2, 0.52 + fl * 0.3, 0.47 + fl * 0.6);
+  fogNow.setRGB(FOG.r + fl * 0.09, FOG.g + fl * 0.11, FOG.b + fl * 0.16); scene.fog.color.copy(fogNow); uFog.value.copy(fogNow);
+  // hand the real lights to the nearest lamps, fading the furthest so none of them pops
+  for (const L of realLamps) { tv.copy(L.p).sub(camera.position); L.d = tv.length() - 35 * tv.normalize().dot(fw); }
+  realLamps.sort((a, b) => a.d - b.d);
+  const edge = realLamps[POOL] ? realLamps[POOL].d : 1e9;
+  for (let i = 0; i < POOL; i++) { const L = realLamps[i], l = pool[i]; if (!L) { l.intensity = 0; continue; }
+    l.position.copy(L.p); l.color.setRGB(...L.col); l.intensity = LAMP_I * L.I * THREE.MathUtils.smoothstep(edge - L.d, 0, 30); l.distance = L.p.y > 30 ? 130 : 85; }
+  for (let i = 0; i < 8; i++) { const L = realLamps[i]; if (L) { uLampP.value[i].copy(L.p); uLampC.value[i].set(L.col[0] * L.I, L.col[1] * L.I, L.col[2] * L.I); } }
+  for (const L of lamps) { const d = L.p.distanceTo(camera.position), sc = (L.small ? 1.4 : 3.6 * Math.sqrt(L.I)) + d * (L.small ? 0.025 : 0.075);
+    L.sprite.scale.setScalar(sc); L.sprite.material.opacity = (L.small ? 0.7 + 0.3 * Math.sin(now * 3 + L.p.x) : 1) * Math.exp(-d * d * 0.0000045); }
+  uCam.value.copy(camera.position); uRel.value.set(uVel.value.x - pose.t.x * st.v, uVel.value.y, uVel.value.z - pose.t.z * st.v);
+  lid.position.copy(camera.position); waveN.offset.set(now * 0.01, now * 0.016);
+  lens.uniforms.uRain.value = 1; lens.uniforms.uSpeed.value *= 0.15;          // the wide lens streaks far less at the edges, and long streaks would shimmer on the ribbed steel
+  if (audio) audio.rain.g.gain.setTargetAtTime(0.11, audio.ac.currentTime, 0.4);
+  // the mirror: the same view from below the ground, drawn small, for the wet surface to pick up
+  mirrorCam.fov = camera.fov; mirrorCam.aspect = camera.aspect; mirrorCam.near = camera.near; mirrorCam.far = 900; mirrorCam.updateProjectionMatrix();
+  mirrorCam.position.set(camera.position.x, -camera.position.y, camera.position.z);
+  tv.set(0, 1, 0).applyQuaternion(camera.quaternion); mirrorCam.up.set(tv.x, -tv.y, tv.z);
+  mirrorCam.lookAt(lk.set(camera.position.x + fw.x, -(camera.position.y + fw.y), camera.position.z + fw.z)); mirrorCam.updateMatrixWorld();
+  uTexMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
+  ground.visible = water.visible = body.visible = false; renderer.setRenderTarget(reflRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); ground.visible = water.visible = body.visible = true;
+};
+}
 
 /* ---------- input: keys, slider, smart trainer ---------- */
 const START = real ? 850 : 0;          // Leckhampton: begin on the lane about 150 m below where the hill steepens, not out in the vale
@@ -3394,7 +3770,7 @@ const snd = { world: true, music: false, wv: 0.6, mv: 0.5, bufs: {}, emit: null,
 try { const k = JSON.parse(localStorage.getItem(SND_KEY)); if (k) for (const f of ['world', 'music', 'wv', 'mv']) if (typeof k[f] === typeof snd[f]) snd[f] = k[f]; } catch {}
 const sndBuf = name => snd.bufs[name] ||= fetch(`assets/sound/${name}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => audio.ac.decodeAudioData(b)).catch(() => null);
 // where each sound lives: [file, how far round the course (0 to 1), which side (+1 right, -1 left), metres off the road, how far it carries, how loud]
-const WORLD = XMAS || SEASON || ALPINE ? { bed: null, at: [] }
+const WORLD = XMAS || SEASON || ALPINE || PORT ? { bed: null, at: [] }
   : real ? { bed: ['skylark', 0.15], at: [['church', 0.04, -1, 320, 620, 1]] }
   : { bed: ['birds', 0.5], at: [['stream', 0.18, 1, 12, 130, 0.5], ['cowbells', 0.45, -1, 70, 300, 0.75], ['pines', 0.62, 1, 14, 150, 0.35], ['church', 0.85, -1, 320, 620, 1]] };
 function startWorld() {
@@ -3971,6 +4347,7 @@ function tick() {
     $('hud').style.maxWidth = Math.max(150, (hudEdge.x * 0.5 + 0.5) * innerWidth - 30 - 14) + 'px'; }
   }
 
+  if (portStep) portStep(dt);
   composer.render();
   if (first && !$('loading').classList.contains('hint')) { $('loading').classList.add('hint'); $('loadmsg').textContent = 'Ready · click to ride'; }   // the world is built: say so, and that a click skips the wait
   if (first && performance.now() >= (window.quoteUntil || 0)) { first = false; $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 900); }
