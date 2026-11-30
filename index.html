@@ -2430,9 +2430,8 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.Sh
         { vec2 cz = normalize(dn.xz), lean = cz + vec2(-cz.y, cz.x) * (up * 1.1 + (n(cz * 9. + up * 14.) - 0.5) * 0.035);                 // rain a few miles out: separate shafts falling from the cloud base to the sea, leaning hard with the wind
           float cells = n(lean * 4.3 + 3.7), shaft = smoothstep(0.56, 0.74, cells) + 0.7 * smoothstep(0.6, 0.76, n(lean * 9.5 + 11.));      // a few broad ones and some narrow ones between
           float strands = 0.3 + 0.7 * smoothstep(0.25, 0.75, fbm(lean * 34. + uTime * 0.005));                                                   // each one combed into streaks
-          float body = smoothstep(0.3, 0.14, up) * smoothstep(-0.012, 0.012, dn.y) * (0.75 + 0.25 * smoothstep(0.0, 0.1, up));
+          float body = smoothstep(0.2, 0.05, up + (cl - 0.5) * 0.08) * smoothstep(-0.012, 0.012, dn.y);      // they hang low, near the horizon, and their tops are lost in the cloud at a ragged height
           float veil = clamp(shaft, 0., 1.) * body;
-          col *= 1. - 0.45 * clamp(shaft, 0., 1.) * smoothstep(0.14, 0.3, up) * smoothstep(0.5, 0.3, up);                                  // the cloud is heaviest where it is raining
           vec3 rainCol = uZ * 1.9 + uH * 0.25 + uG * 0.05 * pow(sg, 3.) * strands;                                                             // slate, with a little of the sunset caught in the streaks
           col = mix(col, rainCol, veil * (0.38 + 0.42 * strands)); }
         { float md = distance(dn, uMoonD), veil = smoothstep(0.3, 0.72, cl + tear * -0.25);                       // the moon, up on the dark side of the sky, coming and going behind the cloud
