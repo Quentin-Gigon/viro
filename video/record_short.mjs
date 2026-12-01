@@ -61,4 +61,6 @@ await clip('open', 9, '?theme=coast', ride(280, 20));
 await clip('look', 11, '?theme=coast', ride(260, 690) + `setTimeout(() => r.lookTo(72, 2), 4000); setTimeout(() => r.lookTo(72, 2), 6000); setTimeout(() => r.lookTo(72, 2), 8000); setTimeout(() => r.lookTo(null), 9300);`);   // the recording starts 1.5 s after this; a look lets go by itself after a few seconds, so it is asked for again
 // 3. The storm: lightning twice.
 await clip('storm', 10, '?theme=coast', ride(300, 2380) + `setTimeout(() => { r.portFlash = true; }, 2600); setTimeout(() => { r.portFlash = true; }, 7000);`);
+// 4. The Four Seasons: the same stretch of lane in autumn, winter and spring, so the cut between them shows the year turning.
+for (const season of ['autumn', 'winter', 'spring']) await clip(season, 7, '?season=' + season, ride(260, 420));
 await b.close();
