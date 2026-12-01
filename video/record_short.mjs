@@ -10,6 +10,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || process.env.HOME + '/.npm
 const OUT = decodeURIComponent(new URL('./raw/', import.meta.url).pathname);
 fs.mkdirSync(OUT, { recursive: true });
 const only = process.argv.slice(2);
+const WIDE = !!process.env.WIDE, PRE = WIDE ? 'w-' : 'v-';      // WIDE=1 films the same shots in landscape (1920x1080), into raw/w-*.webm
 const b = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
   args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 
@@ -18,8 +19,8 @@ const GHOST = { t: 'trailer', d: Array.from({ length: 720 }, (_, i) => i * 9.45)
 
 async function clip(name, secs, query, setup) {
   if (only.length && !only.includes(name)) return;
-  try { fs.unlinkSync(OUT + 'v-' + name + '.webm'); } catch (e) {}
-  const ctx = await b.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
+  try { fs.unlinkSync(OUT + PRE + name + '.webm'); } catch (e) {}
+  const ctx = await b.newContext({ viewport: WIDE ? { width: 1920, height: 1080 } : { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   await ctx.addInitScript(g => {
     try { localStorage.setItem('golden-hour-ride-welcomed', '1'); localStorage.setItem('golden-hour-ride-ghost-valley', g); } catch (e) {}
     // Everything the ride sends to the speakers is also sent to a recording stream.
@@ -32,7 +33,7 @@ async function clip(name, secs, query, setup) {
   }, JSON.stringify(GHOST));
   const p = await ctx.newPage();
   p.on('pageerror', e => console.log(name, 'page error', e.message));
-  await p.exposeFunction('saveChunk', (b64) => { fs.appendFileSync(OUT + 'v-' + name + '.webm', Buffer.from(b64, 'base64')); });
+  await p.exposeFunction('saveChunk', (b64) => { fs.appendFileSync(OUT + PRE + name + '.webm', Buffer.from(b64, 'base64')); });
   await p.goto('http://localhost:8793/' + query);
   await p.waitForFunction(() => window.ride && window.ride.built, null, { timeout: 120000 });
   await p.keyboard.press('h');                              // hide the info; a key press also starts the sound
@@ -63,4 +64,6 @@ await clip('look', 11, '?theme=coast', ride(260, 690) + `setTimeout(() => r.look
 await clip('storm', 10, '?theme=coast', ride(300, 2380) + `setTimeout(() => { r.portFlash = true; }, 2600); setTimeout(() => { r.portFlash = true; }, 7000);`);
 // 4. The Four Seasons: the same stretch of lane in autumn, winter and spring, so the cut between them shows the year turning.
 for (const season of ['autumn', 'winter', 'spring']) await clip(season, 7, '?season=' + season, ride(260, 420));
+// 5. Christmas, for the last shot: snow at dusk in the Alps, a chalet with lit windows, and the sleigh going by.
+await clip('xmas', 10, '?theme=christmas', `const r = window.ride; r.target = 300; r.power = 300; r.v = 9; ride.weather('snow', true); setTimeout(() => ride.sleigh(), 2600);`);
 await b.close();
