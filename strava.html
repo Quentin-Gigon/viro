@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Golden Hour Ride · Strava</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; background: #1a130d; color: #fff; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-align: center; }
+  main { max-width: 320px; padding: 24px; }
+  h1 { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; opacity: .75; }
+  p { margin: 0; }
+</style>
+</head>
+<body>
+<main><h1>Golden Hour Ride</h1><p id="msg">Connecting to Strava…</p></main>
+<script>
+// Strava sends the rider back here after they sign in. This page swaps the sign-in code for a key, leaves the key
+// in this browser for the ride (which is waiting in the other window), and closes itself.
+(async function () {
+  var q = new URLSearchParams(location.search), msg = document.getElementById('msg'), KEY = 'golden-hour-ride-strava';
+  var say = function (t) { msg.textContent = t; };
+  var fail = function (t, why) { try { localStorage.setItem(KEY + '-result', JSON.stringify({ ok: false, why: why, at: Date.now() })); } catch (e) {} say(t); };
+  history.replaceState(null, '', location.pathname);            // the sign-in code is used once; keep it out of the address bar
+  var wanted = ''; try { wanted = localStorage.getItem(KEY + '-state') || ''; localStorage.removeItem(KEY + '-state'); } catch (e) {}
+  if (q.get('error') === 'not_set_up') return fail('Strava is not set up for this ride yet.', 'not_set_up');
+  if (q.get('error')) return fail('You did not connect Strava. You can close this window.', 'declined');
+  if (!q.get('code') || !wanted || q.get('state') !== wanted) return fail('That did not work. Close this window and press Send to Strava again.', 'state');
+  if ((q.get('scope') || '').indexOf('activity:write') < 0) return fail('The ride needs permission to upload activities. Close this window, press Send to Strava again, and leave that box ticked.', 'scope');
+  try {
+    var r = await fetch('/api/strava/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: q.get('code') }) });
+    var j = await r.json();
+    if (!j.ok) return fail(j.error === 'not_set_up' ? 'Strava is not set up for this ride yet.' : 'Strava did not accept that. Close this window and try again.', j.error);
+    localStorage.setItem(KEY, JSON.stringify({ access: j.access, refresh: j.refresh, until: j.until, name: j.name }));
+    localStorage.setItem(KEY + '-result', JSON.stringify({ ok: true, at: Date.now() }));
+    say('Connected. Sending your ride…');
+    setTimeout(function () { window.close(); say('Connected. You can close this window.'); }, 600);
+  } catch (e) { fail('Could not reach the ride. Close this window and try again.', 'network'); }
+})();
+</script>
+</body>
+</html>

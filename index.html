@@ -125,6 +125,12 @@
   #done button { font: inherit; font-size: 12px; letter-spacing: .06em; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.4); border-radius: 999px; padding: 9px 16px; cursor: pointer; }
   #done button:hover { background: rgba(255,255,255,.25); }
   #done #resume { background: rgba(255,255,255,.3); border-color: #fff; }
+  #done #strava { background: #fc4c02; border-color: #fc4c02; }
+  #done #strava:hover { background: #ff6a2b; }
+  #done #strava:disabled { opacity: .6; cursor: default; }
+  #done #d-strava { margin-top: 12px; font-size: 13px; opacity: .9; }
+  #done #d-strava a { color: #ffb38f; }
+  #done #d-strava button { margin-left: 8px; padding: 3px 10px; font-size: 11px; }
   #log { position: fixed; top: 62px; right: 18px; width: 270px; max-height: 70vh; overflow: auto; padding: 14px 16px; border-radius: 14px;
     background: rgba(20,16,12,.72); border: 1px solid rgba(255,255,255,.3); backdrop-filter: blur(8px); font-size: 13px; color: #fff; }
   #log h3 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
@@ -247,7 +253,7 @@
   <h3>Sound</h3>
   <p>Under Sound in Settings, <b>World sounds</b> adds birds, a stream, cowbells and a far church bell, each in its own place on the road. <b>Music</b> plays a slow piece on a loop. Each has its own volume.</p>
   <h3>Finishing</h3>
-  <p><b>Stop ride</b> shows what you did. From there you can download the ride and upload it to Strava.</p>
+  <p><b>Stop ride</b> shows what you did. From there you can send the ride to Strava, or download it as a file.</p>
   <button id="helpclose">Close</button>
 </div>
 <div id="done" hidden role="dialog" aria-label="Ride stopped">
@@ -260,7 +266,8 @@
   <div id="d-ghost" hidden></div>
   <div id="d-laps" hidden></div>
   <div class="acts"><button id="resume">Keep riding</button><button id="again">New ride</button></div>
-  <div class="acts" style="margin-top:8px"><button id="tcx" title="Saves a .tcx file of this ride. Upload it at strava.com/upload/select, or to Garmin Connect, TrainingPeaks and others.">Download for Strava</button></div>
+  <div class="acts" style="margin-top:8px"><button id="strava" hidden title="Sends this ride straight to your Strava. The first time, Strava asks you to sign in and allow it.">Send to Strava</button><button id="tcx" title="Saves a .tcx file of this ride, for Strava, Garmin Connect, TrainingPeaks and others.">Download ride file</button></div>
+  <div id="d-strava" hidden></div>
 </div>
 <div id="credit"></div>
 <div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><small id="loadmsg">Building the ride…</small><i id="loadbar"><b></b></i></div></div>
@@ -3319,7 +3326,7 @@ const stopRide = () => {
   st.stopped = true; setMenu(false); if (isClean()) setClean(false);
   $('d-km').textContent = (st.dist / 1000).toFixed(st.dist < 99950 ? 2 : 1); $('d-time').textContent = clockTime(st.time);
   $('d-pw').textContent = st.time > 1 ? Math.round(st.work / st.time) : 0; $('d-up').textContent = Math.round(st.climb);
-  $('tcx').hidden = st.track.length < 2;
+  $('tcx').hidden = st.track.length < 2; stravaShow();
   const verdict = st.pacerResult ? st.pacerResult() : ''; $('d-pacer').hidden = !verdict; $('d-pacer').textContent = verdict;
   // the ghost's verdict first (against the ghost you rode with), then whether this ride is the new ghost
   const spooked = st.ghostResult ? st.ghostResult() : '', best = st.keepGhost ? st.keepGhost() : false;
@@ -3368,7 +3375,7 @@ const rideFile = () => {
 <Lap StartTime="${iso(t0)}"><TotalTimeSeconds>${Math.round(st.time)}</TotalTimeSeconds><DistanceMeters>${st.dist.toFixed(1)}</DistanceMeters><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod>
 <Track>
 ${body}
-</Track></Lap><Notes>Golden Hour Ride, ${real ? 'Leckhampton Hill' : 'the valley'}</Notes></Activity></Activities>
+</Track></Lap><Notes>Golden Hour Ride, ${st.place}</Notes></Activity></Activities>
 </TrainingCenterDatabase>`;
 };
 st.rideFile = rideFile;                                    // for testing
@@ -3382,7 +3389,82 @@ $('tcx').addEventListener('click', () => {
   a.download = rideFileName();
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
-const resumeRide = () => { st.stopped = false; $('done').hidden = true; if (st.v < 3) st.v = 3; };
+// Send to Strava. The first time, a small window opens for Strava's sign-in; the key it gives stays in this browser.
+// The ride file then goes from this browser straight to Strava. The button only shows where the site has Strava set up.
+const STRAVA_KEY = 'golden-hour-ride-strava', STRAVA_API = 'https://www.strava.com/api/v3';
+const strava = { ready: false, busy: false, sent: 0 };
+const stravaKeys = () => { try { return JSON.parse(localStorage.getItem(STRAVA_KEY)) || null; } catch { return null; } };
+const stravaSay = (text, link, forget) => {
+  const el = $('d-strava'); el.hidden = !text; el.textContent = text || '';
+  if (link) { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'See it on Strava'; el.append(' ', a); }
+  if (forget) { const b = document.createElement('button'); b.textContent = 'Disconnect'; b.title = 'Forget your Strava sign-in on this computer'; b.onclick = () => { try { localStorage.removeItem(STRAVA_KEY); } catch {} stravaSay('Strava disconnected on this computer.'); }; el.append(b); }
+};
+const stravaShow = () => { const b = $('strava'); b.hidden = !strava.ready || st.track.length < 2; b.disabled = strava.busy || !!strava.sent; b.textContent = strava.sent ? 'Sent to Strava' : strava.busy ? 'Sending…' : 'Send to Strava'; };
+const stravaReset = () => { strava.sent = 0; stravaSay(''); stravaShow(); };
+fetch('/api/strava/config').then(r => r.json()).then(j => { strava.ready = !!(j && j.ready); stravaShow(); }).catch(() => {});
+// sign in: open Strava's page in a small window and wait for it to leave the key behind
+const stravaConnect = () => new Promise((done, fail) => {
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(12)), n => (n % 36).toString(36)).join('');
+  try { localStorage.setItem(STRAVA_KEY + '-state', state); localStorage.removeItem(STRAVA_KEY + '-result'); } catch { return fail(new Error('This browser is blocking storage, so the ride cannot remember your Strava sign-in.')); }
+  const w = window.open('/api/strava/start?state=' + state + '&host=' + encodeURIComponent(location.hostname), 'ghr-strava', 'width=520,height=760');
+  if (!w) return fail(new Error('Your browser blocked the Strava window. Allow pop-ups for this site and try again.'));
+  const t0 = Date.now(), tick = setInterval(() => {
+    let res = null; try { res = JSON.parse(localStorage.getItem(STRAVA_KEY + '-result')); } catch {}
+    if (res) { clearInterval(tick); try { localStorage.removeItem(STRAVA_KEY + '-result'); } catch {} return res.ok ? done(stravaKeys()) : fail(new Error(res.why === 'not_set_up' ? 'Strava is not set up for this ride yet.' : res.why === 'scope' ? 'Strava needs permission to upload activities. Try again and leave that box ticked.' : 'Strava was not connected.')); }
+    if (w.closed || Date.now() - t0 > 300000) { clearInterval(tick); fail(new Error('Strava was not connected.')); }
+  }, 400);
+});
+// a key that is good for at least the next minute: the saved one, a renewed one, or a new sign-in
+const stravaAccess = async canAsk => {
+  let k = stravaKeys();
+  if (k && k.access && k.until * 1000 > Date.now() + 60000) return k.access;
+  if (k && k.refresh) {
+    const j = await fetch('/api/strava/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refresh: k.refresh }) }).then(r => r.json()).catch(() => null);
+    if (j && j.ok) { k = { access: j.access, refresh: j.refresh, until: j.until, name: k.name }; try { localStorage.setItem(STRAVA_KEY, JSON.stringify(k)); } catch {} return k.access; }
+    if (!j || j.error === 'unreachable') throw new Error('Could not reach Strava. Try again in a moment.');
+    try { localStorage.removeItem(STRAVA_KEY); } catch {}
+  }
+  if (!canAsk) throw new Error('Press Send to Strava again to sign in.');
+  return (await stravaConnect()).access;
+};
+const sendToStrava = async () => {
+  if (strava.busy || strava.sent || st.track.length < 2) return;
+  strava.busy = true; stravaShow(); stravaSay(stravaKeys() ? 'Sending to Strava…' : 'Sign in to Strava in the window that just opened.');
+  try {
+    let key = await stravaAccess(true); stravaSay('Sending to Strava…');
+    const post = async () => {
+      const form = new FormData();
+      form.append('file', new Blob([rideFile()], { type: 'application/vnd.garmin.tcx+xml' }), rideFileName());
+      form.append('data_type', 'tcx'); form.append('trainer', '1'); form.append('external_id', rideFileName());
+      form.append('name', 'Golden Hour Ride: ' + st.place);
+      form.append('description', 'Ridden indoors on Golden Hour Ride. ' + location.origin);
+      return fetch(STRAVA_API + '/uploads', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: form });
+    };
+    let r = await post();
+    if (r.status === 401) { try { localStorage.removeItem(STRAVA_KEY); } catch {} throw new Error('Strava has forgotten this sign-in. Press Send to Strava to sign in again.'); }
+    let up = await r.json().catch(() => ({}));
+    if (!r.ok && !up.error) throw new Error(r.status === 429 ? 'Strava is busy (too many uploads just now). Try again in fifteen minutes.' : 'Strava did not take the ride (' + r.status + ').');
+    // Strava reads the file in its own time: ask every two seconds until it says the activity is ready, or what was wrong
+    for (let i = 0; i < 20 && !up.error && !up.activity_id && up.id; i++) {
+      await new Promise(res => setTimeout(res, 2000));
+      up = await fetch(STRAVA_API + '/uploads/' + up.id, { headers: { Authorization: 'Bearer ' + key } }).then(x => x.json()).catch(() => up);
+    }
+    if (up.error) {
+      const dup = /duplicate of.*?activities\/(\d+)/.exec(up.error);
+      if (dup) { strava.sent = +dup[1]; stravaSay('This ride is already on Strava.', 'https://www.strava.com/activities/' + dup[1], true); return; }
+      throw new Error('Strava said: ' + String(up.error).replace(/<[^>]*>/g, ''));
+    }
+    if (!up.activity_id) { strava.sent = 1; stravaSay('Sent. Strava is still reading it; it will be in your feed shortly.', 'https://www.strava.com/athlete/training', true); return; }
+    strava.sent = up.activity_id;
+    // call it a virtual ride rather than an outdoor one; if Strava refuses, the ride is still there
+    fetch(STRAVA_API + '/activities/' + up.activity_id, { method: 'PUT', headers: { Authorization: 'Bearer ' + key }, body: new URLSearchParams({ sport_type: 'VirtualRide' }) }).catch(() => {});
+    stravaSay('Your ride is on Strava.', 'https://www.strava.com/activities/' + up.activity_id, true);
+  } catch (e) { stravaSay(e && e.message ? e.message : 'That did not work. You can still download the ride file.'); }
+  finally { strava.busy = false; stravaShow(); }
+};
+$('strava').addEventListener('click', sendToStrava);
+st.strava = strava;                                        // for testing
+const resumeRide = () => { st.stopped = false; $('done').hidden = true; if (st.v < 3) st.v = 3; stravaReset(); };
 $('stop').addEventListener('click', stopRide);
 $('resume').addEventListener('click', resumeRide);
 $('again').addEventListener('click', () => { if (st.newRide) st.newRide(); st.dist = st.time = st.work = st.climb = 0; st.track = []; st.sampled = -1; if (st.pacerReset) st.pacerReset(); if (st.ghostReset) st.ghostReset(); if (st.lapReset) st.lapReset(); resumeRide(); });
