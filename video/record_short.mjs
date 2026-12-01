@@ -1,0 +1,64 @@
+// Records upright (1080x1920) footage of the Atlantic Coast for the short (build_short.py). Same method as record.mjs: the ride's own picture and sound, captured in headless Chrome
+// with the info hidden. Needs the local server on port 8793 (python3 -m http.server 8793). Writes WebM files to video/raw/.
+//   node video/record.mjs            every clip
+//   node video/record.mjs mist rain  just those
+// Each clip loads the page afresh, so the ride's own weather plan never turns the weather mid-shot.
+import { createRequire } from 'module';
+import fs from 'fs';
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT || process.env.HOME + '/.npm/_npx/e41f203b7505f1fb/node_modules/playwright-core');
+const OUT = decodeURIComponent(new URL('./raw/', import.meta.url).pathname);
+fs.mkdirSync(OUT, { recursive: true });
+const only = process.argv.slice(2);
+const b = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
+  args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+
+// A ghost to ride with: twelve minutes at a steady 34 km/h, so it starts beside you and slowly draws ahead.
+const GHOST = { t: 'trailer', d: Array.from({ length: 720 }, (_, i) => i * 9.45) };
+
+async function clip(name, secs, query, setup) {
+  if (only.length && !only.includes(name)) return;
+  try { fs.unlinkSync(OUT + 'v-' + name + '.webm'); } catch (e) {}
+  const ctx = await b.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
+  await ctx.addInitScript(g => {
+    try { localStorage.setItem('golden-hour-ride-welcomed', '1'); localStorage.setItem('golden-hour-ride-ghost-valley', g); } catch (e) {}
+    // Everything the ride sends to the speakers is also sent to a recording stream.
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (dest, ...rest) {
+      const out = connect.call(this, dest, ...rest);
+      if (dest instanceof AudioDestinationNode) { const ac = this.context; ac.__rec = ac.__rec || ac.createMediaStreamDestination(); connect.call(this, ac.__rec, ...rest); }
+      return out;
+    };
+  }, JSON.stringify(GHOST));
+  const p = await ctx.newPage();
+  p.on('pageerror', e => console.log(name, 'page error', e.message));
+  await p.exposeFunction('saveChunk', (b64) => { fs.appendFileSync(OUT + 'v-' + name + '.webm', Buffer.from(b64, 'base64')); });
+  await p.goto('http://localhost:8793/' + query);
+  await p.waitForFunction(() => window.ride && window.ride.built, null, { timeout: 120000 });
+  await p.keyboard.press('h');                              // hide the info; a key press also starts the sound
+  await p.waitForFunction(() => window.ride.audio().audio, null, { timeout: 10000 });
+  await p.evaluate(setup);
+  await p.waitForTimeout(1500);                             // let the ride settle at its new place and power
+  const fps = await p.evaluate(async secs => {
+    const ac = window.ride.audio().audio.ac, c = document.getElementById('c');
+    const ms = new MediaStream([...c.captureStream(30).getVideoTracks(), ...ac.__rec.stream.getAudioTracks()]);
+    const mr = new MediaRecorder(ms, { mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: 16e6, audioBitsPerSecond: 192000 });
+    let chain = Promise.resolve(), frames = 0, run = true;
+    const count = () => { frames++; if (run) requestAnimationFrame(count); }; requestAnimationFrame(count);
+    mr.ondataavailable = e => { if (!e.data.size) return; chain = chain.then(async () => { const u = new Uint8Array(await e.data.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); await window.saveChunk(btoa(s)); }); };
+    const done = new Promise(r => { mr.onstop = r; });
+    mr.start(1000); await new Promise(r => setTimeout(r, secs * 1000)); mr.stop(); run = false; await done; await chain;
+    return Math.round(frames / secs);
+  }, secs);
+  console.log(name, secs + 's', 'ride fps', fps);
+  await ctx.close();
+}
+
+const ride = (w, at) => `const r = window.ride; r.target = ${w}; r.power = ${w}; r.v = 9; r.s = ${at};`;
+// 1. The start of the coast road: the last light under the storm, and the whole sky in the wet road.
+await clip('open', 9, '?theme=coast', ride(280, 20));
+// 2. Looking around: ride on, turn your head out to sea and the lighthouse, and back to the road.
+await clip('look', 11, '?theme=coast', ride(260, 690) + `setTimeout(() => r.lookTo(72, 2), 4000); setTimeout(() => r.lookTo(72, 2), 6000); setTimeout(() => r.lookTo(72, 2), 8000); setTimeout(() => r.lookTo(null), 9300);`);   // the recording starts 1.5 s after this; a look lets go by itself after a few seconds, so it is asked for again
+// 3. The storm: lightning twice.
+await clip('storm', 10, '?theme=coast', ride(300, 2380) + `setTimeout(() => { r.portFlash = true; }, 2600); setTimeout(() => { r.portFlash = true; }, 7000);`);
+await b.close();
