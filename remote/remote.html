@@ -72,6 +72,7 @@
     <button data-a="sound" id="b-sound">Sound<small id="s-sound"></small></button>
     <button data-a="stop" id="stop"><span id="s-stop">Stop</span></button>
   </div>
+  <div id="awake" hidden style="font-size:12px;line-height:1.35;opacity:.75;text-align:center;padding:2px 10px 0"></div>
 </main>
 <div id="sum" hidden>
   <div class="top">Ride stopped</div>
@@ -229,9 +230,19 @@
       else fire(b);
     });
     soon(); setInterval(() => { if (!document.hidden) refresh(); }, 4000);
-    // keep the screen awake while the remote is open, where the phone allows it
-    const awake = () => navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {});
-    awake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
+    // Keep the screen awake while the remote is open. The phone can refuse (an iPhone in Low Power Mode does) or quietly take the
+    // hold back, so ask again whenever it is not held: on every touch, when the page comes back, and every twenty seconds.
+    // When the phone will not have it, say so, since the rider can do something about that and we cannot.
+    let hold = null, asking = false;
+    const awake = async () => {
+      if (hold || asking || document.hidden) return;
+      if (!navigator.wakeLock) { $('awake').hidden = false; $('awake').textContent = 'This browser cannot keep the screen on. Set Auto-Lock to Never while you ride.'; return; }
+      asking = true;
+      try { hold = await navigator.wakeLock.request('screen'); $('awake').hidden = true; hold.addEventListener('release', () => { hold = null; setTimeout(awake, 400); }); }
+      catch (err) { hold = null; $('awake').hidden = false; $('awake').textContent = 'Your phone will not keep the screen on. Turn off Low Power Mode, or set Auto-Lock to Never while you ride.'; }
+      asking = false;
+    };
+    awake(); document.addEventListener('visibilitychange', awake); document.addEventListener('pointerdown', awake, true); setInterval(awake, 20000);
   }
 </script>
 </body>
