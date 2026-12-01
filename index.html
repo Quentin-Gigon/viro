@@ -3967,18 +3967,24 @@ st.rejoinKey = REJOIN_KEY;
   // a gear by number: "gear four", "gear 4", "fourth gear", or just "four" or "4" said alone
   const NUM = { one: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
     first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12 };
-  const GEAR_SAID = new RegExp('\\bgear (?:number )?(\\d{1,2}|one|two|to|too|three|four|for|five|six|seven|eight|nine|ten|eleven|twelve)\\b'
+  const GEAR_SAID = new RegExp('\\bgears? (?:number |to |too |into )?(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b|\\bgear (to|too|for)\\s*$'
     + '|\\b(\\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) gear\\b'
     + '|^\\s*(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[.!]?\\s*$');
-  const gearSaid = m => { const w = m[1] || m[2] || m[3], n = NUM[w] || parseInt(w, 10); if (n >= 1 && n <= GEARS) setGear(n); };
+  const gearSaid = m => { const w = m[1] || m[2] || m[3] || m[4], n = NUM[w] || parseInt(w, 10); if (bike.point && n >= 1 && n <= GEARS) setGear(n); };
+  // With no trainer taking the gradient there are no gears or hills to change, so up and down, harder and easier move your power instead (as the handlebar buttons do)
+  const shift = d => { if (bike.point) setGear(GEAR + d); else setTarget(st.target + d * 20); };
+  const shifted = () => bike.point ? 'Gear ' + GEAR : 'Power ' + Math.round(st.target) + ' W';
+  const effort = d => { if (bike.point) setHills(HILLS * 100 + d * 20); else setTarget(st.target + d * 20); };
+  const efforted = () => bike.point ? hillsSay() : 'Power ' + Math.round(st.target) + ' W';
   st.say = heard => { const hit = WORDS.find(w => w[0].test(heard)); if (hit) hit[2](heard.match(hit[0])); return hit ? (typeof hit[1] === 'function' ? hit[1]() : hit[1]) : null; };   // for testing without a microphone
   const NOW = () => document.querySelector('#wx .on')?.textContent || '';   // the weather actually showing, in case this season has no such weather
   const WORDS = [                      // the first match in what was heard wins
-    [GEAR_SAID, () => 'Gear ' + GEAR, gearSaid],
-    [/\b(gear down|shift down|change down|lower gear|down a gear)\b/, () => 'Gear ' + GEAR, () => setGear(GEAR - 1)],
-    [/\b(gear up|shift up|change up|higher gear|up a gear)\b/, () => 'Gear ' + GEAR, () => setGear(GEAR + 1)],
-    [/\b(easier|easy|lighter|less|ease)\b/, () => hillsSay(), () => setHills(HILLS * 100 - 20)],
-    [/\b(harder|hard|heavier|more|tougher)\b/, () => hillsSay(), () => setHills(HILLS * 100 + 20)],
+    [GEAR_SAID, () => bike.point ? 'Gear ' + GEAR : 'Gears need a smart trainer', gearSaid],
+    // the second lines of each are what the browser often hears instead: "geared up", "gear app", "gears down"
+    [/\b(gears? down|geared down|shift(?:ing)? down|change down|(?:lower|easier|smaller|previous) gear|down a gear|down one)\b|^\s*down[.!]?\s*$/, shifted, () => shift(-1)],
+    [/\b(gears? up|geared up|gear app|shift(?:ing)? up|change up|(?:higher|harder|bigger|next) gear|up a gear|up one)\b|^\s*up[.!]?\s*$/, shifted, () => shift(1)],
+    [/\b(easier|easy|lighter|less|ease)\b/, efforted, () => effort(-1)],
+    [/\b(harder|hard|heavier|more|tougher)\b/, efforted, () => effort(1)],
     [/\b(flat|no hills|hills off)\b/, () => hillsSay(), () => setHills(0)],
     [/\b(full|real hills|all of it)\b/, () => hillsSay(), () => setHills(100)],
     ...(XMAS || ALPINE ? [[/\b(snow|snowing|snowy|christmas)\b/, NOW, () => setWeather('snow')]] : []),
@@ -3997,7 +4003,7 @@ st.rejoinKey = REJOIN_KEY;
     [/\bback\b/, 'Skip back', () => skip(-250)],
     [/\b(hide|hidden)\b/, 'Info hidden', () => setClean(true)],
     [/\b(show|info|display)\b/, 'Info shown', () => setClean(false)]];
-  let rec = null, on = false, last = 0;
+  let rec = null, on = false, done = new Set();
   // Voice is a row in Devices: a line of status and a switch. Whatever it acts on also flashes up as a toast.
   const label = t => {
     const said = t.replace('Voice: ', ''), plain = { off: 'Off', listening: 'Listening', blocked: 'Blocked: allow the microphone', 'needs Chrome': 'Needs Chrome or Edge' }[said];
@@ -4012,12 +4018,15 @@ st.rejoinKey = REJOIN_KEY;
     rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = 'en-GB';
     rec.onresult = e => {
       for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (done.has(i)) continue;                           // this thing said has been acted on already; the browser is only refining it
         const heard = e.results[i][0].transcript.toLowerCase(), hit = WORDS.find(w => w[0].test(heard));
-        if (hit && performance.now() - last > 2500) { last = performance.now(); hit[2](heard.match(hit[0])); label('Voice: ' + (typeof hit[1] === 'function' ? hit[1]() : hit[1])); }
+        if (hit && hit[0] === GEAR_SAID && !e.results[i].isFinal && /\b(gears?|to|too|for|into|number)\s*$/.test(heard)) continue;   // "gear to…" may yet become "gear to five": wait for the end
+        if (hit) { done.add(i); hit[2](heard.match(hit[0])); label('Voice: ' + (typeof hit[1] === 'function' ? hit[1]() : hit[1])); }
       }
     };
     rec.onend = () => { if (on) { try { rec.start(); } catch (err) {} } };          // the browser stops listening after a silence, so start again
     rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { on = false; label('Voice: blocked'); } };
+    rec.onstart = () => { done = new Set(); };               // each time listening begins again the browser counts from nothing
     on = true; rec.start(); label('Voice: listening');
   });
 }
