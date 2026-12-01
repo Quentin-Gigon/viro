@@ -93,6 +93,7 @@
   #menu .seg button { flex: 1; border: 0; background: none; border-radius: 7px; padding: 7px 0; cursor: pointer; font-size: 12px; opacity: .78; white-space: nowrap; }
   #menu .seg button:hover { opacity: 1; background: rgba(255,255,255,.08); }
   #menu .seg button.on { background: rgba(255,255,255,.24); opacity: 1; font-weight: 600; }
+  #menu .seg small { display: block; margin-top: 1px; font-size: 10px; font-weight: 400; opacity: .75; font-variant-numeric: tabular-nums; }
   #menu .switch { position: relative; flex: none; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: rgba(255,255,255,.2); cursor: pointer; transition: background .15s; }
   #menu .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
   #menu .switch[aria-checked=true] { background: #ffcf8f; } #menu .switch[aria-checked=true]::after { transform: translateX(16px); background: #2a1b0a; }
@@ -4450,8 +4451,11 @@ const secs = x => Math.max(1, Math.round(x)) + ' s';
 const lapSay = (a, b, gold, hold = 6) => { $('lapsay-a').textContent = a; $('lapsay-b').textContent = b; $('lapsay').className = 'on' + (gold ? ' gold' : ''); lap.sayT = hold; };
 const lapNote = () => {
   const T = LEVELS[lap.target] && targetTable();
-  $('lapnote').textContent = [T ? `${LEVELS[lap.target][0]} · a ${clockTime(T[LN])} lap` : '', bestLap ? `Your best · ${clockTime(bestLap.t)}` : ''].filter(Boolean).join(' · ') || 'Now and then, a line of text says how your lap is going.';
-  for (const b of $('laptarget').children) { b.classList.toggle('on', b.dataset.l === lap.target); if (b.dataset.l === 'best') b.hidden = !bestLap; }
+  $('lapnote').textContent = [T ? `${LEVELS[lap.target][0]} is a rider holding ${LEVELS[lap.target][1]} watts all the way round, who laps here in ${clockTime(T[LN])}.` : lap.target === 'off' ? 'A rider at a steady power to race round the lap. Four times a lap you are told how you are doing.' : '', bestLap ? `Your best lap here is ${clockTime(bestLap.t)}.` : ''].filter(Boolean).join(' ');
+  for (const b of $('laptarget').children) {                // each choice says what it is: the watts that rider holds, or the time of your best lap
+    const l = b.dataset.l, sub = LEVELS[l] ? LEVELS[l][1] + ' W' : l === 'best' && bestLap ? clockTime(bestLap.t) : '';
+    if (sub && (b.lastElementChild || b.appendChild(document.createElement('small'))).textContent !== sub) b.lastElementChild.textContent = sub;
+    b.classList.toggle('on', l === lap.target); if (l === 'best') b.hidden = !bestLap; }
   $('lapv').textContent = lap.target === 'off' ? 'Off' : lap.target === 'best' ? 'My best' : LEVELS[lap.target] ? LEVELS[lap.target][0] : 'Off';
 };
 const setLapTarget = k => {
