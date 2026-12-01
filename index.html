@@ -46,11 +46,11 @@
   #newcourse button { font: inherit; font-size: 11px; letter-spacing: .08em; color: #fff; background: none; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
   #newcourse button:first-child { background: #ffcf8f; border-color: #ffcf8f; color: #1a1408; font-weight: 600; }
   #ctl { position: fixed; top: 18px; right: 18px; display: flex; align-items: center; gap: 8px; }
-  #place, #ctl, #menu { font-size: 11px; letter-spacing: .08em; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
-  #place button, #ctl button, #menu button { font: inherit; color: #fff; background: rgba(20,16,12,.45); border: 1px solid rgba(255,255,255,.35);
+  #place, #ctl { font-size: 11px; letter-spacing: .08em; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+  #place button, #ctl button { font: inherit; color: #fff; background: rgba(20,16,12,.45); border: 1px solid rgba(255,255,255,.35);
     border-radius: 999px; padding: 7px 13px; cursor: pointer; backdrop-filter: blur(6px); white-space: nowrap; }
-  #place button:hover, #ctl button:hover, #menu button:hover { background: rgba(20,16,12,.7); }
-  #place button.on, #ctl button.on, #menu button.on { background: rgba(255,255,255,.3); border-color: #fff; }
+  #place button:hover, #ctl button:hover { background: rgba(20,16,12,.7); }
+  #place button.on, #ctl button.on { background: rgba(255,255,255,.3); border-color: #fff; }
   /* Devices: how you are connected. One chip with a dot per device, opening a panel with a line and a button for each. */
   .dd { display: inline-block; box-sizing: border-box; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); vertical-align: 1px; }
   .dd.ok { background: #6fd6ae; border-color: #6fd6ae; } .dd.warn { background: #ffb347; border-color: #ffb347; }
@@ -66,15 +66,49 @@
   #toast { position: fixed; left: 50%; top: 22px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: rgba(20,16,12,.8); border: 1px solid #ffcf8f;
     color: #fff; font-size: 13px; letter-spacing: .04em; pointer-events: none; opacity: 0; transition: opacity .25s; white-space: nowrap; }
   #menubtn { min-width: 38px; height: 30px; padding: 0; font-size: 13px; line-height: 13px; display: inline-flex; align-items: center; justify-content: center; }
-  #menu { position: fixed; top: 62px; right: 18px; width: 268px; max-height: calc(100vh - 90px); overflow: auto; box-sizing: border-box; padding: 14px;
-    border-radius: 14px; background: rgba(20,16,12,.74); border: 1px solid rgba(255,255,255,.3); backdrop-filter: blur(8px);
-    display: flex; flex-direction: column; gap: 10px; }
+  /* Settings. Every setting is one line: its name on the left, its control on the right. What you change while riding stays
+     open at the top, and only the lines you can use are there (gear and hills with a trainer, a power slider on a touch screen).
+     The rest fold away, each showing its setting on the closed line. Help and Stop ride stay at the bottom. */
+  #menu { position: fixed; top: 62px; right: 18px; width: 304px; max-width: calc(100vw - 36px); max-height: calc(100vh - 90px); box-sizing: border-box;
+    display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: rgba(22,17,13,.86); border: 1px solid rgba(255,255,255,.22);
+    backdrop-filter: blur(14px); box-shadow: 0 18px 50px rgba(0,0,0,.45); color: #fff; font-size: 13px; letter-spacing: .01em; font-weight: 400; }
   #menu[hidden], #menu [hidden] { display: none !important; }
-  #menu .lab { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; opacity: .7; margin-bottom: -4px; }
-  #menu .step { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  #menu .step button { min-width: 34px; padding-left: 0; padding-right: 0; }
-  #menu .step input { flex: 1; min-width: 0; accent-color: #ffcf8f; }
-  #menu .step input[type=text] { font: inherit; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 6px 12px; }
+  #menu .scroll { overflow: auto; padding: 8px; }
+  #menu button, #menu input { font: inherit; color: inherit; letter-spacing: inherit; }
+  #menu .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 0 8px; border-radius: 10px; box-sizing: border-box; }
+  #menu .k { white-space: nowrap; }
+  #menu .v { opacity: .6; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #menu .right { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  #menu .stack { padding: 8px 8px 10px; } #menu .stack > .k { display: block; margin-bottom: 8px; }
+  #menu .stack:has(> .seg[hidden]), #menu .stack:has(> .seg:empty) { display: none; }
+  #menu .sep { height: 1px; background: rgba(255,255,255,.12); margin: 8px; }
+  #menu .stepper { display: inline-flex; align-items: center; gap: 2px; }
+  #menu .stepper button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.06); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 0 2px; }
+  #menu .stepper button:hover { background: rgba(255,255,255,.16); }
+  #menu .stepper output { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
+  #menu .slide { display: inline-flex; align-items: center; gap: 10px; flex: 1; justify-content: flex-end; min-width: 0; }
+  #menu .slide input { width: 124px; min-width: 0; margin: 0; accent-color: #ffcf8f; }
+  #menu .slide output { width: 44px; text-align: right; font-variant-numeric: tabular-nums; opacity: .8; }
+  #menu .seg { display: flex; flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 10px; background: rgba(255,255,255,.08); }
+  #menu .seg button { flex: 1; border: 0; background: none; border-radius: 7px; padding: 7px 0; cursor: pointer; font-size: 12px; opacity: .78; white-space: nowrap; }
+  #menu .seg button:hover { opacity: 1; background: rgba(255,255,255,.08); }
+  #menu .seg button.on { background: rgba(255,255,255,.24); opacity: 1; font-weight: 600; }
+  #menu .switch { position: relative; flex: none; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: rgba(255,255,255,.2); cursor: pointer; transition: background .15s; }
+  #menu .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  #menu .switch[aria-checked=true] { background: #ffcf8f; } #menu .switch[aria-checked=true]::after { transform: translateX(16px); background: #2a1b0a; }
+  #menu button.row { width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
+  #menu button.row:hover, #menu button.row.on { background: rgba(255,255,255,.08); }
+  #menu .chev { flex: none; width: 7px; height: 7px; margin-left: 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); opacity: .5; transition: transform .18s; }
+  #menu .fold.open > button.row .chev { transform: rotate(45deg); } #menu .fold.open > button.row .v { visibility: hidden; }
+  #menu .inner { display: none; margin: 2px 0 6px; padding: 4px 0 8px; border-radius: 10px; background: rgba(255,255,255,.05); }
+  #menu .fold.open > .inner { display: block; }
+  #menu .hint { padding: 4px 8px 0; font-size: 12px; line-height: 1.4; opacity: .6; font-variant-numeric: tabular-nums; }
+  #menu kbd { font: inherit; display: inline-block; min-width: 20px; box-sizing: border-box; text-align: center; padding: 1px 5px; border: 1px solid rgba(255,255,255,.35); border-radius: 5px; }
+  #menu input[type=text] { flex: 1; min-width: 0; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 6px 12px; }
+  #menu .pfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.22); }
+  #menu #helpbtn { border: 0; background: none; cursor: pointer; opacity: .75; padding: 8px 4px; } #menu #helpbtn:hover { opacity: 1; }
+  #menu #stop { border: 0; border-radius: 999px; background: #ffcf8f; color: #2a1b0a; font-weight: 600; padding: 9px 20px; cursor: pointer; } #menu #stop:hover { background: #ffdcae; }
+  @media (prefers-reduced-motion: reduce) { #menu .chev, #menu .switch, #menu .switch::after { transition: none; } }
   /* Streaming view: for riders putting the ride on YouTube or Twitch with streaming software. The numbers gather into one strip,
      the bottom corners are left clear (the right one for the rider's own camera), and the buttons hide while riding. */
   #streambar { position: fixed; left: 0; top: 64px; padding: 10px 18px 11px 27px; background: rgba(20,16,12,.72); border-left: 3px solid #ffcf8f; border-radius: 0 12px 12px 0; text-shadow: 0 1px 8px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; pointer-events: none; }
@@ -82,8 +116,6 @@
   #streambar b { display: block; font-size: 20px; font-weight: 400; } #streambar span { display: block; font-size: 13px; opacity: .88; margin-top: 3px; letter-spacing: .02em; }
   body.stream #hud, body.stream #lapgap, body.stream #newcourse { display: none; }
   body.stream.nocursor #place, body.stream.nocursor #ctl { opacity: 0; } body.stream #place, body.stream #ctl { transition: opacity .6s; }
-  #menu .acts { display: flex; flex-wrap: wrap; gap: 6px; }
-  #menu #helpbtn { min-width: 32px; padding-left: 0; padding-right: 0; font-size: 13px; font-weight: 600; }
   #help { position: fixed; top: 62px; right: 18px; width: 300px; max-height: calc(100vh - 90px); overflow: auto; box-sizing: border-box; padding: 16px 18px;
     border-radius: 14px; background: rgba(20,16,12,.8); border: 1px solid rgba(255,255,255,.3); backdrop-filter: blur(8px); font-size: 13px; line-height: 1.5; color: #fff; }
   #help[hidden] { display: none; }
@@ -94,15 +126,8 @@
   #help dt { opacity: .7; white-space: nowrap; } #help dd { margin: 0; }
   #help kbd { font: inherit; padding: 0 5px; border: 1px solid rgba(255,255,255,.35); border-radius: 5px; }
   #help button { margin-top: 14px; font: inherit; font-size: 11px; color: #fff; background: none; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
-  #menu .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.16); }
-  #menu #stop { background: #ffcf8f; border-color: #ffcf8f; color: #2a1b0a; font-weight: 600; text-shadow: none; padding: 8px 16px; }
-  #menu #stop:hover { background: #ffdcae; }
-  #wx, #season, #pwait, #laptarget, #snd { display: flex; flex-wrap: wrap; gap: 4px; }
-  #menu #pacer { flex: 1; }
   #h-pacer b { color: #ffcf8f; }
-  #menu #ghost { flex: 1; } #menu #ghost:disabled { opacity: .55; cursor: default; }
   #h-ghost b { color: #cfe4ff; }
-  #lapnote { font-size: 11px; opacity: .75; margin-top: -4px; font-variant-numeric: tabular-nums; }
   #lapbar { position: fixed; left: 0; right: 0; top: 0; height: 3px; background: rgba(255,255,255,.2); pointer-events: none; }
   #lapbar i { position: absolute; inset: 0; background: rgba(255,255,255,.75); transform-origin: 0 50%; transform: scaleX(0); }
   #lapbar u { position: absolute; top: 0; width: 2px; height: 7px; background: #ffcf8f; }
@@ -173,42 +198,61 @@
   <div id="h-ghost" hidden><b id="h-ggap">0 s</b><span>ghost</span></div>
 </div>
 <div id="place"><button id="course" title="Choose where to ride. Changing place reloads the ride." aria-expanded="false">Course</button>
-  <div id="places" hidden><button data-p="alps">Alps</button><button data-p="coast">Atlantic Coast</button><button data-p="leckhampton">Leckhampton Hill</button><button data-p="seasons">The Four Seasons</button><button data-p="port">Night Shift</button></div>
+  <div id="places" hidden><button data-p="alps">Alps</button><button data-p="xmas">Alps at Christmas</button><button data-p="coast">Atlantic Coast</button><button data-p="leckhampton">Leckhampton Hill</button><button data-p="seasons">The Four Seasons</button><button data-p="port">Night Shift</button></div>
 </div>
 <div id="newcourse" hidden role="status"><small>New course</small><b id="nc-name"></b><span id="nc-text"></span><div><button id="nc-go">Ride it</button><button id="nc-later">Later</button></div></div>
 <div id="ctl">
   <button id="devbtn" aria-expanded="false" title="Connect your bike, and turn on voice control"><span class="dd" id="dd-trainer"></span><span class="dd" id="dd-voice"></span><span id="devlabel">Connect bike</span></button>
-  <button id="menubtn" aria-label="Settings" aria-expanded="false" title="Settings: season, weather, gears, hills, pacer and more (M key)"><!-- cog icon from Feather, MIT licence --><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  <button id="menubtn" aria-label="Settings" aria-expanded="false" title="Settings: weather, gears, hills, pacer, sound and more (M key)"><!-- cog icon from Feather, MIT licence --><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </div>
 <div id="menu" hidden>
-  <div class="lab">Season</div>
-  <span id="season" title="What the land looks like. Changing season reloads the ride."><button data-s="summer">Summer</button><button data-s="christmas">Christmas</button></span>
-  <div class="lab">Weather</div>
-  <span id="wx"><button data-w="snow">Snow</button><button data-w="golden" class="on">Golden</button><button data-w="overcast">Overcast</button><button data-w="rain">Rain</button><button data-w="mist">Mist</button></span>
-  <div class="step" id="gearrow" hidden title="Virtual gear for a smart trainer. Also the . and , keys, or say “gear up”, “gear down” or “gear four”."><button id="gless" aria-label="Gear down">−</button><span id="gval">Gear 6</span><button id="gmore" aria-label="Gear up">+</button></div>
-  <div class="step" id="hills" title="How much of each hill a smart trainer makes you feel. Turn it down if the climbs are too hard; 0 % is flat."><button id="hless" aria-label="Make hills easier">−</button><span id="hval">Hills 50 %</span><button id="hmore" aria-label="Make hills harder">+</button></div>
-  <div class="step" id="pwrrow" title="Your power when no trainer is connected. Also the ↑ and ↓ keys."><span>Power</span><input id="pwr" type="range" min="0" max="600" step="5" value="220" aria-label="Power in watts"></div>
-  <div class="lab">Pacer and ghost</div>
-  <div class="step" title="A computer rider who holds this many watts on your road, obeying the same hills you do. The number at the bottom is the gap: minus when they are ahead of you, plus when you are ahead."><button id="pless" aria-label="Pacer easier">−</button><button id="pacer">Pacer: off</button><button id="pmore" aria-label="Pacer harder">+</button></div>
-  <span id="pwait" title="Waits for you: the pacer eases off when you fall more than 20 seconds behind. Strict: they ride away."><button data-wait="1" class="on">Waits for you</button><button data-wait="0">Strict</button></span>
-  <div class="step"><button id="ghost" disabled>Ghost: none yet</button></div>
-  <div class="lab">Lap target</div>
-  <span id="laptarget" title="A lap time to ride against. Four times a lap, a line of text says how you are doing, then goes. Your best lap on each course is kept in this browser."><button data-l="off" class="on">Off</button><button data-l="easy">Easy</button><button data-l="steady">Steady</button><button data-l="strong">Strong</button><button data-l="best" disabled>My best</button></span>
-  <div id="lapnote"></div>
-  <div class="lab">Sound</div>
-  <span id="snd" title="World sounds: birds, a stream, cowbells and a far church bell, each in its own place on the road. Music: a slow piece that plays on a loop. Also by voice: “music on”, “music off”."><button data-k="world">World sounds</button><button data-k="music">Music</button></span>
-  <div class="step" id="wvrow"><span>World</span><input id="wv" type="range" min="0" max="100" step="5" value="60" aria-label="World sounds volume"></div>
-  <div class="step" id="mvrow"><span>Music</span><input id="mv" type="range" min="0" max="100" step="5" value="50" aria-label="Music volume"></div>
-  <div class="lab">Streaming view</div>
-  <span id="stream" title="For putting your ride on YouTube or Twitch with streaming software such as OBS. Gathers the numbers into one strip, leaves the bottom right clear for your camera, and hides the buttons while you ride."><button data-v="off" class="on">Off</button><button data-v="on">On</button></span>
-  <div class="step" id="snrow" hidden><span>Name</span><input id="sname" type="text" maxlength="24" placeholder="Shown to viewers" aria-label="Your name, shown to viewers"></div>
-  <div class="acts">
-    <button id="skip" title="Jump 250 m up the road (→ key; ← goes back)">Skip 250 m ›</button>
-    <button id="logbtn" title="Distance you have ridden, kept in this browser">Ride log</button>
-    <button id="clean" title="Hide everything on screen (H key, or say “hide”). Press H, click, or say “show” to bring it back">Hide everything</button>
-    <button id="obc" title="Connect Zwift Ride handlebars directly, or another controller through the BikeControl app. Shift: gears on a trainer, power without. Left and right: skip. Select and back: change the weather.">Connect controller</button>
+  <div class="scroll">
+    <div class="row" id="gearrow" hidden title="Virtual gear for a smart trainer. Also the . and , keys, or say “gear up”, “gear down” or “gear four”."><span class="k">Gear</span><span class="stepper"><button id="gless" aria-label="Gear down">−</button><output id="gval">6</output><button id="gmore" aria-label="Gear up">+</button></span></div>
+    <div class="row" id="hills" hidden title="How much of each hill a smart trainer makes you feel. Turn it down if the climbs are too hard; 0 % is flat."><span class="k">Hills</span><span class="stepper"><button id="hless" aria-label="Make hills easier">−</button><output id="hval">50 %</output><button id="hmore" aria-label="Make hills harder">+</button></span></div>
+    <div class="row" id="pwrrow" hidden title="Your power when no trainer is connected."><span class="k">Power</span><span class="slide"><input id="pwr" type="range" min="0" max="600" step="5" value="220" aria-label="Power in watts"><output id="pwrval">220 W</output></span></div>
+    <div class="stack"><span class="k">Weather</span><div class="seg" id="wx"><button data-w="snow">Snow</button><button data-w="golden" class="on">Golden</button><button data-w="overcast">Overcast</button><button data-w="rain">Rain</button><button data-w="mist">Mist</button></div></div>
+    <div class="stack"><span class="k">Begin in</span><div class="seg" id="season" hidden title="Where in the year the ride begins. Each lap moves on one season. Changing it reloads the ride."></div></div>
+    <div class="hint" id="keyhint" hidden style="padding-bottom:6px"><kbd>↑</kbd> <kbd>↓</kbd> change your power</div>
+    <button class="row" id="connrow" hidden><span class="k">Connect your bike</span><span class="right"><span class="v">For gears and hills</span><span class="chev"></span></span></button>
+    <div class="sep"></div>
+    <div class="fold">
+      <button class="row" aria-expanded="false"><span class="k" id="pacerk">Pacer</span><span class="right"><span class="v" id="pacerv">Off</span><span class="chev"></span></span></button>
+      <div class="inner">
+        <div class="row" title="A computer rider who holds a set power on your road, obeying the same hills you do. The number at the bottom is the gap: minus when they are ahead of you, plus when you are ahead."><span class="k">Ride with a pacer</span><button class="switch" id="pacer" role="switch" aria-checked="false" aria-label="Pacer"></button></div>
+        <div id="pacermore" hidden>
+          <div class="row"><span class="k">Their power</span><span class="stepper"><button id="pless" aria-label="Pacer easier">−</button><output id="pwatts">180 W</output><button id="pmore" aria-label="Pacer harder">+</button></span></div>
+          <div class="stack" title="They wait: the pacer eases off when you fall more than 20 seconds behind. They ride on: they leave you."><span class="k">If you drop behind</span><div class="seg" id="pwait"><button data-wait="1" class="on">They wait</button><button data-wait="0">They ride on</button></div></div>
+        </div>
+        <div class="row" id="ghostrow" hidden><span class="k" id="ghostk">Race your best ride</span><button class="switch" id="ghost" role="switch" aria-checked="false" aria-label="Ghost"></button></div>
+        <div class="hint" id="ghostnote"></div>
+      </div>
+    </div>
+    <div class="fold">
+      <button class="row" aria-expanded="false"><span class="k">Lap target</span><span class="right"><span class="v" id="lapv">Off</span><span class="chev"></span></span></button>
+      <div class="inner">
+        <div class="stack" style="padding-bottom:4px" title="A lap time to ride against. Four times a lap, a line of text says how you are doing, then goes. Your best lap on each course is kept in this browser."><div class="seg" id="laptarget"><button data-l="off" class="on">Off</button><button data-l="easy">Easy</button><button data-l="steady">Steady</button><button data-l="strong">Strong</button><button data-l="best" hidden>My best</button></div></div>
+        <div class="hint" id="lapnote"></div>
+      </div>
+    </div>
+    <div class="fold">
+      <button class="row" aria-expanded="false"><span class="k">Sound</span><span class="right"><span class="v" id="sndv"></span><span class="chev"></span></span></button>
+      <div class="inner">
+        <div class="row" title="Birds, a stream, cowbells and a far church bell, each in its own place on the road. Slide to nothing to turn them off."><span class="k">World</span><span class="slide"><input id="wv" type="range" min="0" max="100" step="5" value="60" aria-label="World sounds volume"><output id="wvo">60</output></span></div>
+        <div class="row" title="A slow piece that plays on a loop. Slide to nothing to turn it off. Also by voice: “music on”, “music off”."><span class="k">Music</span><span class="slide"><input id="mv" type="range" min="0" max="100" step="5" value="0" aria-label="Music volume"><output id="mvo">Off</output></span></div>
+      </div>
+    </div>
+    <div class="fold">
+      <button class="row" aria-expanded="false"><span class="k">More</span><span class="right"><span class="chev"></span></span></button>
+      <div class="inner">
+        <button class="row" id="logbtn" title="Distance you have ridden, kept in this browser"><span class="k">Ride log</span></button>
+        <button class="row" id="obc" title="Connect Zwift Ride handlebars directly, or another controller through the BikeControl app. Shift: gears on a trainer, power without. Left and right: skip. Select and back: change the weather."><span class="k" id="obck">Connect controller</span></button>
+        <button class="row" id="clean" title="Hide everything on screen (or say “hide”). Press H, click, or say “show” to bring it back"><span class="k">Hide everything</span><span class="v"><kbd>H</kbd></span></button>
+        <div class="row" title="For putting your ride on YouTube or Twitch with streaming software such as OBS. Gathers the numbers into one strip, leaves the bottom right clear for your camera, and hides the buttons while you ride."><span class="k">Streaming view</span><button class="switch" id="stream" role="switch" aria-checked="false" aria-label="Streaming view"></button></div>
+        <div class="row" id="snrow" hidden><span class="k">Name</span><input id="sname" type="text" maxlength="24" placeholder="Shown to viewers" aria-label="Your name, shown to viewers"></div>
+      </div>
+    </div>
   </div>
-  <div class="foot"><button id="helpbtn" aria-label="Help" title="How to ride, voice commands and keys">?</button><button id="stop" title="Stop and see your ride. You can carry on afterwards. Also by voice: “stop”.">Stop ride</button></div>
+  <div class="pfoot"><button id="helpbtn" title="How to ride, voice commands and keys">Help</button><button id="stop" title="Stop and see your ride. You can carry on afterwards. Also by voice: “stop”.">Stop ride</button></div>
 </div>
 <div id="log" hidden></div>
 <div id="devices" hidden role="dialog" aria-label="Connect bike">
@@ -251,7 +295,7 @@
   <h3>Lap target</h3>
   <p>Choose <b>Easy</b>, <b>Steady</b> or <b>Strong</b> under Lap target in Settings, or <b>My best</b> once you have finished a lap. At each quarter of the lap a line of text says how you are doing against that lap time, then fades. A lap you skip part of does not count.</p>
   <h3>Sound</h3>
-  <p>Under Sound in Settings, <b>World sounds</b> adds birds, a stream, cowbells and a far church bell, each in its own place on the road. <b>Music</b> plays a slow piece on a loop. Each has its own volume.</p>
+  <p>Under Sound in Settings, <b>World</b> adds birds, a stream, cowbells and a far church bell, each in its own place on the road. <b>Music</b> plays a slow piece on a loop. Each has its own volume.</p>
   <h3>Finishing</h3>
   <p><b>Stop ride</b> shows what you did. From there you can send the ride to Strava, or download it as a file.</p>
   <button id="helpclose">Close</button>
@@ -486,28 +530,23 @@ if (COURSE !== 'valley') {
   $('credit').textContent = real.credit + ' ' + real.osm.credit;
 }
 // Place is where you ride, season is what the land looks like, weather is the sky on top. Place and season are built
-// when the page loads, so choosing either reloads; weather changes at once. Only the Alps has a Christmas so far.
+// when the page loads, so choosing either reloads; weather changes at once. Christmas is a course of its own: the Alps at Christmas.
 {
-  const PLACE = real ? 'leckhampton' : YEARLANE ? 'seasons' : PORT ? 'port' : COAST ? 'coast' : 'alps', LOOK = XMAS ? 'christmas' : 'summer', list = $('places');
-  const go = (place, look) => { location.search = place === 'port' ? '?theme=port' : place === 'coast' ? '?theme=coast' : place === 'leckhampton' ? '?course=leckhampton' : place === 'seasons' ? '?season=' + (look in YEAR ? look : 'autumn') : look === 'christmas' ? '?theme=christmas' : ''; };
+  const PLACE = real ? 'leckhampton' : YEARLANE ? 'seasons' : PORT ? 'port' : COAST ? 'coast' : XMAS ? 'xmas' : 'alps', list = $('places');
+  const go = (place, look) => { location.search = place === 'port' ? '?theme=port' : place === 'coast' ? '?theme=coast' : place === 'leckhampton' ? '?course=leckhampton' : place === 'seasons' ? '?season=' + (look in YEAR ? look : 'autumn') : place === 'xmas' ? '?theme=christmas' : ''; };
   const YEAR = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
   if (!PORT) list.querySelector('[data-p="port"]').remove();      // Night Shift is put away for now: not offered, though ?theme=port still opens it
   for (const b of list.children) {
     if (b.dataset.p === PLACE) { b.classList.add('on'); $('course').textContent = b.textContent + ' ▾'; }
-    b.addEventListener('click', () => { if (b.dataset.p === PLACE) list.hidden = true; else go(b.dataset.p, b.dataset.p === 'seasons' ? 'autumn' : PLACE === 'seasons' || PLACE === 'port' || PLACE === 'coast' ? 'summer' : LOOK); });   // the lane always begins in autumn, like the film
+    b.addEventListener('click', () => { if (b.dataset.p === PLACE) list.hidden = true; else go(b.dataset.p, 'autumn'); });   // the lane always begins in autumn, like the film
   }
   $('course').addEventListener('click', () => { list.hidden = !list.hidden; $('course').setAttribute('aria-expanded', !list.hidden); });
-  if (PLACE === 'coast') $('season').hidden = true;      // one season on the coast so far; the weather is yours to choose
-  if (PLACE === 'port') { $('season').hidden = true; $('wx').hidden = true; }      // the port has one season and one weather: a wet night
-  else if (PLACE === 'seasons') {                             // on the lane the season buttons choose where in the year the ride begins; each lap moves on one season
+  if (PLACE === 'port') $('wx').hidden = true;            // the port has one weather: a wet night
+  else if (PLACE === 'seasons') {                             // on the lane you choose where in the year the ride begins; each lap moves on one season
     const began = Object.keys(YEAR)[Math.floor(SEASON) % 4];
-    $('season').title = 'Where in the year the ride begins. Each lap moves on one season. Changing it reloads the ride.';
+    $('season').hidden = false;
     $('season').replaceChildren(...Object.entries(YEAR).map(([k, name]) => { const b = document.createElement('button'); b.dataset.s = k; b.textContent = name; b.classList.toggle('on', k === began); b.addEventListener('click', () => { if (k !== began) go('seasons', k); }); return b; }));
     $('wx').hidden = true;                               // the weather follows the year here: a spring shower, autumn mist, the first snow
-  } else for (const b of [...$('season').children]) {
-    if (b.dataset.s === 'christmas' && PLACE !== 'alps') { b.remove(); continue; }
-    b.classList.toggle('on', b.dataset.s === LOOK);
-    b.addEventListener('click', () => { if (b.dataset.s !== LOOK) go(PLACE, b.dataset.s); });
   }
 }
 function demH(x, z) {                 // the real ground under a point
@@ -3310,7 +3349,8 @@ window.ride = st; st.haze = hazeCol; st.built = st0;
 st.goNear = (x, z) => { let b = 0, bd = 1e12; for (let i = 0; i < N; i++) { const d = (P[i].x - x) ** 2 + (P[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } st.s = Math.max(0, b * LEN / N - 60); return Math.round(Math.sqrt(bd)); };   // for checking: ride to the road nearest a point
 st.weather = (n, i) => setWeather(n, i); st.dbg = { featAt, P, N, OPEN }; st.st0 = st0; st.settle = uSettle; st.len = LEN;
 const skip = m => { st.s = (((st.s + m) % LEN) + LEN) % LEN; if (st.lapVoid) st.lapVoid(); };   // a lap with a skip in it does not count
-const setTarget = w => { st.target = Math.min(900, Math.max(0, w)); $('pwr').value = st.target; };
+const TOUCH = matchMedia('(pointer: coarse)').matches;      // a phone or tablet: no arrow keys for the power
+const setTarget = w => { st.target = Math.min(900, Math.max(0, w)); $('pwr').value = st.target; $('pwrval').textContent = Math.round(st.target) + ' W'; };
 addEventListener('keydown', e => {
   if (e.key === 'ArrowUp') setTarget(st.target + 10);
   if (e.key === 'ArrowDown') setTarget(st.target - 10);
@@ -3319,7 +3359,7 @@ addEventListener('keydown', e => {
   if (e.key === '.' || e.key === '>') setGear(GEAR + 1);
   if (e.key === ',' || e.key === '<') setGear(GEAR - 1);
 });
-$('pwr').addEventListener('input', e => { st.target = +e.target.value; });
+$('pwr').addEventListener('input', e => { st.target = +e.target.value; $('pwrval').textContent = st.target + ' W'; });
 
 // hide everything on screen, leaving only the ride: the button, the H key, or by voice. H, a click, or "show" brings it back.
 const setClean = hide => document.body.classList.toggle('clean', hide);
@@ -3327,7 +3367,6 @@ const isClean = () => document.body.classList.contains('clean');
 $('clean').addEventListener('click', e => { e.stopPropagation(); setClean(true); });
 addEventListener('click', () => { if (isClean()) setClean(false); });
 addEventListener('keydown', e => { if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) setClean(!isClean()); });
-$('skip').addEventListener('click', () => skip(250));
 // Stop ride: roll to a halt and show what you did. Keep riding carries on; New ride starts the numbers (and a new log entry) again.
 const clockTime = t => { t = Math.round(t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + s : m + ':' + s; };
 const stopRide = () => {
@@ -3496,6 +3535,11 @@ const setMenu = open => {
 $('helpbtn').addEventListener('click', () => { setMenu(false); $('help').hidden = false; });
 $('helpclose').addEventListener('click', () => { $('help').hidden = true; });
 $('menubtn').addEventListener('click', () => setMenu($('menu').hidden));
+for (const f of document.querySelectorAll('#menu .fold')) f.firstElementChild.addEventListener('click', () => {     // one folded row open at a time
+  const open = !f.classList.contains('open');
+  for (const o of document.querySelectorAll('#menu .fold')) { o.classList.toggle('open', open && o === f); o.firstElementChild.setAttribute('aria-expanded', open && o === f); }
+});
+$('connrow').addEventListener('click', () => setDevices(true));
 $('c').addEventListener('click', () => { setMenu(false); setDevices(false); $('help').hidden = true; $('places').hidden = true; if (!$('log').hidden) $('logbtn').click(); });
 addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) setMenu($('menu').hidden); });
 $('logbtn').addEventListener('click', () => setTimeout(() => { if (!$('log').hidden) { setMenu(false); setDevices(false); $('help').hidden = true; } }, 0));   // after the log has opened
@@ -3530,10 +3574,13 @@ let HILLS = (() => {
   if (q !== null && q !== '' && isFinite(+q)) n = +q;
   return Math.max(0, Math.min(100, n)) / 100;
 })();
+const hillsSay = () => HILLS ? 'Hills ' + Math.round(HILLS * 100) + ' %' : 'Hills off';
+const hillsLabel = () => { $('hval').textContent = HILLS ? Math.round(HILLS * 100) + ' %' : 'Off'; };
+hillsLabel();
 const setHills = pct => {
   HILLS = Math.max(0, Math.min(100, Math.round(pct / 10) * 10)) / 100;
   try { localStorage.setItem(HILLS_KEY, String(Math.round(HILLS * 100))); } catch {}
-  $('hval').textContent = HILLS ? 'Hills ' + Math.round(HILLS * 100) + ' %' : 'Hills off';
+  hillsLabel();
   bike.at = 0; if (bike.point) sendGrade();        // tell the trainer now, not on the next quarter-second tick
 };
 // Virtual gears, for a smart trainer that takes the gradient. There is no real chain to move, so a gear change
@@ -3545,7 +3592,7 @@ st.bike = bike; st.sendGrade = () => sendGrade();   // for testing without a tra
 st.useTrainer = dev => useTrainer(dev);
 const setGear = n => {
   GEAR = Math.max(1, Math.min(GEARS, Math.round(n)));
-  $('h-ge').textContent = GEAR; $('gval').textContent = 'Gear ' + GEAR;
+  $('h-ge').textContent = GEAR; $('gval').textContent = GEAR;
   bike.at = 0; if (bike.point) sendGrade();        // tell the trainer now, not on the next quarter-second tick
   return 'Gear ' + GEAR;
 };
@@ -3742,7 +3789,7 @@ st.rejoinKey = REJOIN_KEY;
   const ZRIDE = 0xfc82, ZOLD = '00000001-19ca-4651-86e5-fa29dcdd09d1', Z_ASYNC = '00000002-19ca-4651-86e5-fa29dcdd09d1', Z_RX = '00000003-19ca-4651-86e5-fa29dcdd09d1',
     Z_TX = '00000004-19ca-4651-86e5-fa29dcdd09d1';
   const btn = $('obc'), pad = { dev: null, haptic: null, down: new Set(), rx: null, held: 0 };
-  const label = t => { btn.textContent = t; btn.classList.toggle('on', !!pad.dev); };
+  const label = t => { $('obck').textContent = t; btn.classList.toggle('on', !!pad.dev); };
   btn.hidden = !new URLSearchParams(location.search).has('controller');   // off the top bar unless the address ends ?controller
   const weather = step => {
     const all = [...document.querySelectorAll('#wx button')], i = all.findIndex(b => b.classList.contains('on'));
@@ -3928,10 +3975,10 @@ st.rejoinKey = REJOIN_KEY;
     [GEAR_SAID, () => 'Gear ' + GEAR, gearSaid],
     [/\b(gear down|shift down|change down|lower gear|down a gear)\b/, () => 'Gear ' + GEAR, () => setGear(GEAR - 1)],
     [/\b(gear up|shift up|change up|higher gear|up a gear)\b/, () => 'Gear ' + GEAR, () => setGear(GEAR + 1)],
-    [/\b(easier|easy|lighter|less|ease)\b/, () => $('hval').textContent, () => setHills(HILLS * 100 - 20)],
-    [/\b(harder|hard|heavier|more|tougher)\b/, () => $('hval').textContent, () => setHills(HILLS * 100 + 20)],
-    [/\b(flat|no hills|hills off)\b/, () => $('hval').textContent, () => setHills(0)],
-    [/\b(full|real hills|all of it)\b/, () => $('hval').textContent, () => setHills(100)],
+    [/\b(easier|easy|lighter|less|ease)\b/, () => hillsSay(), () => setHills(HILLS * 100 - 20)],
+    [/\b(harder|hard|heavier|more|tougher)\b/, () => hillsSay(), () => setHills(HILLS * 100 + 20)],
+    [/\b(flat|no hills|hills off)\b/, () => hillsSay(), () => setHills(0)],
+    [/\b(full|real hills|all of it)\b/, () => hillsSay(), () => setHills(100)],
     ...(XMAS || ALPINE ? [[/\b(snow|snowing|snowy|christmas)\b/, NOW, () => setWeather('snow')]] : []),
     [/\b(rain|raining|rainy|storm|wet)\b/, NOW, () => setWeather('rain')],
     [/\b(mist|misty|fog|foggy)\b/, NOW, () => setWeather('mist')],
@@ -4172,13 +4219,17 @@ function stepSound() {
   }
 }
 const sndLabel = () => {
-  for (const b of $('snd').children) b.classList.toggle('on', snd[b.dataset.k]);
-  $('wvrow').hidden = !snd.world; $('mvrow').hidden = !snd.music; $('wv').value = Math.round(snd.wv * 100); $('mv').value = Math.round(snd.mv * 100);
+  const w = snd.world ? Math.round(snd.wv * 100) : 0, m = snd.music ? Math.round(snd.mv * 100) : 0;
+  $('wv').value = w; $('mv').value = m; $('wvo').textContent = w || 'Off'; $('mvo').textContent = m || 'Off';
+  $('sndv').textContent = 'World ' + (w ? 'on' : 'off') + ' · Music ' + (m ? 'on' : 'off');
   try { localStorage.setItem(SND_KEY, JSON.stringify({ world: snd.world, music: snd.music, wv: snd.wv, mv: snd.mv })); } catch {}
 };
-const setSound = (k, on) => { snd[k] = on; if (k === 'music' && !on && audio) snd.mus.off = audio.ac.currentTime + 2.5; sndLabel(); return (k === 'music' ? 'Music ' : 'World sounds ') + (on ? 'on' : 'off'); };
-const setVol = (k, v) => { snd[k === 'music' ? 'mv' : 'wv'] = Math.max(0, Math.min(1, Math.round(v * 20) / 20)); sndLabel(); };
-for (const b of $('snd').children) b.addEventListener('click', () => setSound(b.dataset.k, !snd[b.dataset.k]));
+const setSound = (k, on) => { const lv = k === 'music' ? 'mv' : 'wv'; if (on && !snd[lv]) snd[lv] = 0.5; snd[k] = on; if (k === 'music' && !on && audio) snd.mus.off = audio.ac.currentTime + 2.5; sndLabel(); return (k === 'music' ? 'Music ' : 'World sounds ') + (on ? 'on' : 'off'); };
+const setVol = (k, v) => {                                  // sliding to nothing turns it off, and keeps the old level for next time
+  v = Math.max(0, Math.min(1, Math.round(v * 20) / 20));
+  if (!v) { if (snd[k]) setSound(k, false); else sndLabel(); return; }
+  snd[k === 'music' ? 'mv' : 'wv'] = v; if (!snd[k]) setSound(k, true); else sndLabel();
+};
 $('wv').addEventListener('input', e => setVol('world', e.target.value / 100)); $('mv').addEventListener('input', e => setVol('music', e.target.value / 100));
 sndLabel();
 st.snd = snd; st.setSound = setSound; st.setVol = setVol;   // for the phone remote, and for testing
@@ -4236,7 +4287,8 @@ const gapText = () => {                                    // seconds between yo
   const t = Math.round(Math.abs(pacer.secs)); if (!t) return '0 s';
   return (pacer.secs > 0 ? '−' : '+') + (t < 100 ? t + ' s' : Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'));
 };
-const pacerLabel = () => { $('h-pw2').textContent = 'pacer · ' + pacer.watts + ' W'; $('pacer').textContent = pacer.on ? 'Pacer: ' + pacer.watts + ' W' : 'Pacer: off'; $('pacer').classList.toggle('on', pacer.on); };
+const foldLabel = () => { $('pacerv').textContent = [pacer.on ? pacer.watts + ' W' : '', st.ghostOn && st.ghostOn() ? 'Ghost' : ''].filter(Boolean).join(' · ') || 'Off'; };
+const pacerLabel = () => { $('h-pw2').textContent = 'pacer · ' + pacer.watts + ' W'; $('pacer').setAttribute('aria-checked', pacer.on); $('pacermore').hidden = !pacer.on; $('pwatts').textContent = pacer.watts + ' W'; foldLabel(); };
 const setPacer = on => {
   pacer.on = on;
   if (on) {                                                // they start beside you, at your speed; the first time, at about your own effort
@@ -4302,14 +4354,17 @@ const keepGhost = () => {
 };
 addEventListener('pagehide', keepGhost);
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepGhost(); });
+st.ghostOn = () => ghost.on;
 const ghostLabel = () => {
   const b = $('ghost');
-  b.disabled = !bestGhost && !ghost.on;
-  b.textContent = ghost.on ? 'Ghost: on' : bestGhost ? 'Ghost: ' + ghostKmh(bestGhost.d).toFixed(1) + ' km/h' : 'Ghost: none yet';
-  b.classList.toggle('on', ghost.on);
-  b.title = bestGhost
+  $('ghostrow').hidden = !bestGhost && !ghost.on;            // nothing to race until you have ridden here
+  $('pacerk').textContent = bestGhost || ghost.on ? 'Pacer and ghost' : 'Pacer';
+  $('ghostk').textContent = bestGhost ? 'Race your best · ' + ghostKmh(bestGhost.d).toFixed(1) + ' km/h' : 'Race your best ride';
+  b.setAttribute('aria-checked', ghost.on);
+  $('ghostnote').textContent = bestGhost
     ? `Your fastest ride here (${Math.round((bestGhost.d.length - 1) / 60)} min on ${new Date(bestGhost.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}), ridden again beside you. Beat it and your ride becomes the ghost.`
-    : 'Ride here for five minutes or more, then stop, and your fastest ride comes back as a see-through rider to race.';
+    : 'Ride here for five minutes or more, then stop, and your fastest ride comes back as a ghost to race.';
+  foldLabel();
 };
 const setGhost = on => {
   ghost.on = on && !!bestGhost;
@@ -4383,7 +4438,8 @@ const lapSay = (a, b, gold, hold = 6) => { $('lapsay-a').textContent = a; $('lap
 const lapNote = () => {
   const T = LEVELS[lap.target] && targetTable();
   $('lapnote').textContent = [T ? `${LEVELS[lap.target][0]} · a ${clockTime(T[LN])} lap` : '', bestLap ? `Your best · ${clockTime(bestLap.t)}` : ''].filter(Boolean).join(' · ') || 'Now and then, a line of text says how your lap is going.';
-  for (const b of $('laptarget').children) { b.classList.toggle('on', b.dataset.l === lap.target); if (b.dataset.l === 'best') b.disabled = !bestLap; }
+  for (const b of $('laptarget').children) { b.classList.toggle('on', b.dataset.l === lap.target); if (b.dataset.l === 'best') b.hidden = !bestLap; }
+  $('lapv').textContent = lap.target === 'off' ? 'Off' : lap.target === 'best' ? 'My best' : LEVELS[lap.target] ? LEVELS[lap.target][0] : 'Off';
 };
 const setLapTarget = k => {
   if (k !== 'off' && k !== 'best' && !LEVELS[k]) return;
@@ -4527,10 +4583,10 @@ const SCENE_PLAN = SEASON ? [['golden', 1e9]] : ALPINE ? [['alpine', 260], ['sno
   if (QS.has('stream')) { sv.on = true; if (QS.get('stream')) sv.name = QS.get('stream').slice(0, 24); }
   const apply = () => {
     document.body.classList.toggle('stream', sv.on); $('streambar').hidden = !sv.on; $('snrow').hidden = !sv.on;
-    for (const b of $('stream').children) b.classList.toggle('on', (b.dataset.v === 'on') === sv.on);
+    $('stream').setAttribute('aria-checked', sv.on);
     try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {}
   };
-  for (const b of $('stream').children) b.addEventListener('click', () => { sv.on = b.dataset.v === 'on'; apply(); });
+  $('stream').addEventListener('click', () => { sv.on = !sv.on; apply(); });
   $('sname').value = sv.name;
   $('sname').addEventListener('input', () => { sv.name = $('sname').value.trim().slice(0, 24); apply(); });
   $('sname').addEventListener('keydown', e => e.stopPropagation());      // typing a name must not press the ride's keys (H would hide everything)
@@ -4687,10 +4743,12 @@ function tick() {
       const g = $('lg-n').textContent, tg = !$('lapgap').hidden && g !== '—' ? (g[0] === '+' ? g.slice(1) + ' ahead of ' : g[0] === '−' ? g.slice(1) + ' behind ' : 'level with ') + $('lg-l').textContent : '';
       $('sb-b').textContent = [st.power.toFixed(0) + ' W', (st.v * 3.6).toFixed(0) + ' km/h', (grade >= 0 ? '+' : '') + grade.toFixed(1) + ' %', tg].filter(Boolean).join(' · ');
     }
-    $('h-gear').hidden = $('gearrow').hidden = !bike.point; // gears only mean something while a trainer is taking the gradient
+    $('h-gear').hidden = $('gearrow').hidden = $('hills').hidden = !bike.point; // gears and hills only mean something while a trainer is taking the gradient
     $('h-pacer').hidden = !pacer.on; if (pacer.on) $('h-gap').textContent = gapText();
     $('h-ghost').hidden = !ghost.on; if (ghost.on) $('h-ggap').textContent = ghostGapText();
-    $('pwrrow').hidden = !!bike.dev;                        // and the power slider only while there is no trainer to read
+    $('pwrrow').hidden = !!bike.dev || !TOUCH;              // the power slider only with no trainer to read and no keys to press;
+    $('keyhint').hidden = !!bike.dev || TOUCH;              // with keys, a reminder of them instead;
+    $('connrow').hidden = !!bike.dev;                       // and until a bike is connected, the way to connect one
     // say when the watts are not the rider's: no trainer at all, or one that has sent no power yet
     const mute = bike.dev && !bike.heard && performance.now() - bike.since > 5000;
     const pl = !bike.dev ? 'no trainer' : mute ? 'no reading' : '';
