@@ -2,7 +2,7 @@
 """Builds the short for X and YouTube, twice, as HyperFrames projects: upright (1080x1920) in short/ and landscape
 (1920x1080) in short-wide/. 31.5 s each, the same cut.
 Scenery from the ride and nothing else, with a few quiet words naming what is new: the Atlantic Coast, looking around,
-the Four Seasons, and Christmas to finish. (The story and the numbers are in the post that goes with it, not in the film.)
+and Christmas to finish. (The story and the numbers are in the post that goes with it, not in the film.)
 Footage: node record_short.mjs (upright, raw/v-*.webm) and WIDE=1 node record_short.mjs (landscape, raw/w-*.webm),
 converted to short/assets/*.mp4 and short-wide/assets/*.mp4.
 Music: the trailer's score. The picture is cut to it: the Christmas shot starts on the first bell (25.4 s) and the film
@@ -10,16 +10,15 @@ ends as the bells fall away. The ride's own sea, wind, thunder and sleigh bells 
 From video/:  python3 build_short.py, then in each of short/ and short-wide/:  npm run check && npm run render"""
 import subprocess, re
 # (start in the short, clip, where in the clip to start). Each shot runs until the next begins.
-# The three seasons start at the same place in the lane, so the cuts between them read as the year turning.
-CUTS = [(0, 'open', 0.4), (5.4, 'look', 0.8), (12.6, 'storm', 0.5), (16.2, 'autumn', 1.2), (19.2, 'winter', 1.2), (22.2, 'spring', 1.2), (25.4, 'xmas', 0.6)]
+# Long, unhurried shots: the head turns out to sea at 6.8 s, holds, and is back on the road by 15.6 s; lightning at 17.6 and 22 s.
+CUTS = [(0, 'open', 0.4), (6.0, 'look', 1.0), (17.0, 'storm', 0.5), (25.4, 'xmas', 0.6)]
 END = 31.5
 XF, GAME = 0.4, 2.0
 LIFT = {'storm': 4, 'xmas': 5}       # dB above the common level: the thunder and the sleigh should carry
 # The words, small and low: (id, start, end, label, line).
 WORDS = [
-    ('w1', 1.0, 5.0, 'New route', 'The Atlantic Coast'),
-    ('w2', 7.4, 12.0, 'New', 'Look around as you ride'),
-    ('w3', 16.6, 24.9, 'New route', 'The Four Seasons'),
+    ('w1', 1.0, 5.4, 'New route', 'The Atlantic Coast'),
+    ('w2', 9.2, 13.2, 'New', 'Look around as you ride'),
     ('w4', 26.0, 28.5, 'And for December', 'The Alps at Christmas'),
     ('w5', 28.9, 31.5, 'Free, in your browser', 'golden-hour-ride.space.fast'),
 ]

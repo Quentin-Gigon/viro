@@ -58,8 +58,11 @@ async function clip(name, secs, query, setup) {
 const ride = (w, at) => `const r = window.ride; r.target = ${w}; r.power = ${w}; r.v = 9; r.s = ${at};`;
 // 1. The start of the coast road: the last light under the storm, and the whole sky in the wet road.
 await clip('open', 9, '?theme=coast', ride(280, 20));
-// 2. Looking around: ride on, turn your head out to sea and the lighthouse, and back to the road.
-await clip('look', 11, '?theme=coast', ride(260, 690) + `setTimeout(() => r.lookTo(72, 2), 4000); setTimeout(() => r.lookTo(72, 2), 6000); setTimeout(() => r.lookTo(72, 2), 8000); setTimeout(() => r.lookTo(null), 9300);`);   // the recording starts 1.5 s after this; a look lets go by itself after a few seconds, so it is asked for again
+// 2. Looking around: ride on, turn your head slowly out to sea, hold, and come slowly back to the road.
+// The ride's own head turn is quick (it follows a thumb), which reads as a jerk on film. So here the head is moved by hand,
+// eased in and out: out over 2.8 s (from 1.8 s into the recording), held 3.2 s, back over 2.8 s (done at 10.6 s).
+await clip('look', 12.5, '?theme=coast', ride(260, 690) + `{ const g = r.gaze, T = performance.now(), Y = 72 * Math.PI / 180, P = 2 * Math.PI / 180, e = x => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
+  g.held = true; const f = () => { const t = (performance.now() - T) / 1000 - 3.3, k = t < 6 ? e(t / 2.8) : 1 - e((t - 6) / 2.8); g.yaw = Y * k; g.pitch = P * k; if (t < 9) requestAnimationFrame(f); else { g.yaw = g.pitch = 0; g.held = false; } }; requestAnimationFrame(f); }`);
 // 3. The storm: lightning twice.
 await clip('storm', 10, '?theme=coast', ride(300, 2380) + `setTimeout(() => { r.portFlash = true; }, 2600); setTimeout(() => { r.portFlash = true; }, 7000);`);
 // 4. The Four Seasons: the same stretch of lane in autumn, winter and spring, so the cut between them shows the year turning.
