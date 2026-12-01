@@ -4185,6 +4185,7 @@ st.snd = snd; st.setSound = setSound; st.setVol = setVol;   // for the phone rem
 
 st.santaBells = d => audio && xmas && snd.world ? santaBells(d) : null;
 st.santa = d => santaGo ? santaGo(uTime.value, d) : 'Christmas ride only';
+st.santaAt = () => { let o = null; scene.traverse(n => { if (n.isSprite && n.visible && n.material.color.getHex() === 0x1b1a2e) o = n; }); return o ? o.position.clone().project(camera) : null; };   // where Father Christmas is on the screen (-1 to 1 each way), for filming him
 st.sleigh = () => audio && xmas ? sleighBy() : 'No sound yet'; st.church = () => audio && xmas ? churchBells() : 'No sound yet'; st.audio = () => ({ audio, xmas });
 addEventListener('pointerdown', startAudio); addEventListener('keydown', startAudio);
 

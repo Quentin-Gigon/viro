@@ -1,38 +1,41 @@
 #!/usr/bin/env python3
 """Builds the short for X and YouTube, twice, as HyperFrames projects: upright (1080x1920) in short/ and landscape
-(1920x1080) in short-wide/. 31.5 s each, the same cut.
+(1920x1080) in short-wide/. 36 s each, the same cut.
 Scenery from the ride and nothing else, with a few quiet words naming what is new: the Atlantic Coast, looking around,
 and Christmas to finish. (The story and the numbers are in the post that goes with it, not in the film.)
 Footage: node record_short.mjs (upright, raw/v-*.webm) and WIDE=1 node record_short.mjs (landscape, raw/w-*.webm),
 converted to short/assets/*.mp4 and short-wide/assets/*.mp4.
-Music: the trailer's score. The picture is cut to it: the Christmas shot starts on the first bell (25.4 s) and the film
-ends as the bells fall away. The ride's own sea, wind, thunder and sleigh bells sit under it.
+Music: the trailer's score. The picture is cut to it: the bells come in (25.4 s) over the lit Christmas trees, and the film
+ends with the music. The ride's own sea, wind, thunder and sleigh bells sit under it.
 From video/:  python3 build_short.py, then in each of short/ and short-wide/:  npm run check && npm run render"""
 import subprocess, re
 # (start in the short, clip, where in the clip to start). Each shot runs until the next begins.
-# Long, unhurried shots: the head turns out to sea at 6.8 s, holds, and is back on the road by 15.6 s; lightning at 17.6 and 22 s.
-CUTS = [(0, 'open', 0.4), (6.0, 'look', 1.0), (17.0, 'storm', 0.5), (25.4, 'xmas', 0.6)]
-END = 31.5
+# The coast: the head turns out to sea at 5.6 s, holds, and is back on the road by 14.4 s; lightning at 15.8 s.
+# Christmas: a slow look right at the lit trees (the bells come in at 25.4 s, on the hold), then Father Christmas crossing the sky.
+CUTS = [(0, 'open', 0.4), (5.0, 'look', 1.2), (15.4, 'storm', 0.7), (19.0, 'xlook', 0.4), (28.4, 'santa', 0.2)]
+END = 36.0
 XF, GAME = 0.4, 2.0
-LIFT = {'storm': 4, 'xmas': 5}       # dB above the common level: the thunder and the sleigh should carry
+LIFT = {'storm': 4, 'santa': 5}       # dB above the common level: the thunder and Father Christmas's bells should carry
 # The words, small and low: (id, start, end, label, line).
 WORDS = [
-    ('w1', 1.0, 5.4, 'New route', 'The Atlantic Coast'),
-    ('w2', 9.2, 13.2, 'New', 'Look around as you ride'),
-    ('w4', 26.0, 28.5, 'And for December', 'The Alps at Christmas'),
-    ('w5', 28.9, 31.5, 'Free, in your browser', 'golden-hour-ride.space.fast'),
+    ('w1', 0.9, 4.5, 'New route', 'The Atlantic Coast'),
+    ('w2', 8.6, 12.6, 'New', 'Look around as you ride'),
+    ('w4', 21.6, 26.2, 'And for December', 'The Alps at Christmas'),
+    ('w5', 29.3, 32.2, 'Look up', 'Father Christmas'),
+    ('w6', 32.6, 36.0, 'Free, in your browser', 'golden-hour-ride.space.fast'),
 ]
 NL = '\n'
 def mean_db(src, start, dur):
     out = subprocess.run(['ffmpeg', '-hide_banner', '-ss', str(start), '-t', str(dur), '-i', src, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], capture_output=True, text=True).stderr
-    return float(re.search(r'mean_volume: (-?[0-9.]+)', out).group(1))
+    m = re.search(r'mean_volume: (-?[0-9.]+)', out)
+    return float(m.group(1)) if m else -60.0        # a stretch with no sound at all reports no level
 def mix_ride(d0):                                  # one smooth track of the ride's own sound, as in build_trailer.py
     ins, parts = [], []
     for i, (t0, clip, m0) in enumerate(CUTS):
         t1 = CUTS[i + 1][0] if i + 1 < len(CUTS) else END
         a, d = max(0, t0 - XF / 2), (t1 - t0) + XF
-        ma = max(0, m0 - (t0 - a))
-        gain = min(24, -30 - mean_db(f'{d0}/assets/{clip}.mp4', ma, d)) + LIFT.get(clip, 0)
+        ma, d = round(max(0, m0 - (t0 - a)), 3), round(d, 3)
+        gain = min(18, -30 - mean_db(f'{d0}/assets/{clip}.mp4', ma, d) + LIFT.get(clip, 0))      # a near-silent shot is not turned up into hiss
         ins += ['-ss', str(ma), '-t', str(d), '-i', f'{d0}/assets/{clip}.mp4']
         last = i + 1 == len(CUTS)
         parts.append(f'[{i}:a]volume={gain:.1f}dB,afade=t=in:d={XF if i else 0.01},afade=t=out:st={(d - 1.8) if last else (d - XF):.2f}:d={1.8 if last else XF},adelay={int(a * 1000)}:all=1[r{i}]')
