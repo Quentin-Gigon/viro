@@ -85,7 +85,8 @@
   <div class="fine" id="su-note"></div>
   <button class="gold" id="su-file">Get the ride file on this phone</button>
   <button class="line" id="su-resume">Keep riding</button>
-  <button class="line" id="su-new">New ride</button>
+  <button class="line" id="su-new">New ride from here</button>
+  <button class="line" id="su-restart">Restart from the start</button>
 </div>
 <div id="sheet" hidden><div class="in"><h2 id="sh-title"></h2><div id="sh-body"></div><button class="done" id="sh-done">Done</button></div></div>
 <script>
@@ -215,6 +216,7 @@
   });
   $('su-resume').addEventListener('click', () => { send('resume'); soon(); });
   $('su-new').addEventListener('click', () => { send('newride'); soon(); });
+  $('su-restart').addEventListener('click', () => { send('restart'); soon(); });
   const soon = () => { for (const ms of [450, 900, 1600]) setTimeout(refresh, ms); };
   if (!/^[a-z0-9]{6,12}$/.test(code)) say('Open this page by scanning the code on the ride.');
   else {

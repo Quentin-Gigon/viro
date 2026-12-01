@@ -78,6 +78,7 @@
     'pacer:wait': () => { document.querySelector('#pwait [data-wait="1"]').click(); return 'Pacer waits for you'; }, 'pacer:strict': () => { document.querySelector('#pwait [data-wait="0"]').click(); return 'Pacer is strict'; },
     resume: () => { if (ride().stopped) ride().say('carry on'); return 'Riding'; },
     newride: () => { if (ride().stopped && $('again')) $('again').click(); fileAt = 0; return 'New ride'; },
+    restart: () => { if (ride().restart) ride().restart(); fileAt = 0; return 'Back to the start'; },   // back to the start line with the numbers at nothing
     file: () => { fileAt = 0; sendFile(); return 'Sending the ride file to your phone'; },
     'glance:left': () => ride().glance ? ride().glance('left') : null, 'glance:right': () => ride().glance ? ride().glance('right') : null,
     hello: () => { setTimeout(closeCode, 0); return 'Phone connected'; } };
