@@ -108,6 +108,7 @@
   #menu input[type=text] { flex: 1; min-width: 0; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 6px 12px; }
   #menu .pfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.22); }
   #menu #helpbtn { border: 0; background: none; cursor: pointer; opacity: .75; padding: 8px 4px; } #menu #helpbtn:hover { opacity: 1; }
+  #menu #restart { border: 1px solid rgba(255,255,255,.3); border-radius: 999px; background: none; padding: 8px 14px; cursor: pointer; white-space: nowrap; } #menu #restart:hover, #menu #restart.sure { background: rgba(255,255,255,.14); border-color: #fff; }
   #menu #stop { border: 0; border-radius: 999px; background: #ffcf8f; color: #2a1b0a; font-weight: 600; padding: 9px 20px; cursor: pointer; } #menu #stop:hover { background: #ffdcae; }
   @media (prefers-reduced-motion: reduce) { #menu .chev, #menu .switch, #menu .switch::after { transition: none; } }
   /* Streaming view: for riders putting the ride on YouTube or Twitch with streaming software. The numbers gather into one strip,
@@ -254,7 +255,7 @@
       </div>
     </div>
   </div>
-  <div class="pfoot"><button id="helpbtn" title="How to ride, voice commands and keys">Help</button><button id="stop" title="Stop and see your ride. You can carry on afterwards. Also by voice: “stop”.">Stop ride</button></div>
+  <div class="pfoot"><button id="helpbtn" title="How to ride, voice commands and keys">Help</button><span class="right"><button id="restart" title="Back to the start with the numbers at nothing. The ride so far is kept in your ride log, and your trainer stays connected. Also by voice: “restart”.">Restart</button><button id="stop" title="Stop and see your ride. You can carry on afterwards. Also by voice: “stop”.">Stop ride</button></span></div>
 </div>
 <div id="log" hidden></div>
 <div id="devices" hidden role="dialog" aria-label="Connect bike">
@@ -3519,6 +3520,18 @@ const resumeRide = () => { st.stopped = false; $('done').hidden = true; if (st.v
 $('stop').addEventListener('click', stopRide);
 $('resume').addEventListener('click', resumeRide);
 $('again').addEventListener('click', () => { if (st.newRide) st.newRide(); st.dist = st.time = st.work = st.climb = 0; st.track = []; st.sampled = -1; if (st.pacerReset) st.pacerReset(); if (st.ghostReset) st.ghostReset(); if (st.lapReset) st.lapReset(); resumeRide(); });
+// Restart: back to the start with the numbers at nothing, without loading the page again, so the trainer and everything else stay as they are.
+// The ride so far stays in the log (and may be your new ghost). The button asks once, so a stray tap mid-ride costs nothing.
+const restartRide = () => {
+  if (st.keepGhost) st.keepGhost();
+  if (st.newRide) st.newRide(); st.dist = st.time = st.work = st.climb = 0; st.track = []; st.sampled = -1;
+  st.s = st.s0 ?? START; st.v = 6;
+  if (st.pacerReset) st.pacerReset(); if (st.ghostReset) st.ghostReset(); if (st.lapReset) st.lapReset(); if (st.lapStart) st.lapStart();
+  setMenu(false); resumeRide(); toast('Back to the start');
+};
+{ const b = $('restart'); let t = 0; const calm = () => { clearTimeout(t); b.textContent = 'Restart'; b.classList.remove('sure'); };
+  b.addEventListener('click', () => { if (b.classList.contains('sure')) { calm(); restartRide(); } else { b.textContent = 'Restart now?'; b.classList.add('sure'); t = setTimeout(calm, 3500); } }); }
+st.restart = restartRide;                                   // for testing
 // the menu: one button, the M key, and a click on the scenery closes it. The ride log shares its corner, so only one is open.
 let toastT = 0;
 const toast = t => { $('toast').textContent = t; $('toast').style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').style.opacity = 0; }, 1600); };
@@ -3998,6 +4011,7 @@ st.rejoinKey = REJOIN_KEY;
     [/\bmusic\b/, () => setSound('music', true), () => {}],
     [/\bghost off\b/, () => setGhost(false), () => {}],
     [/\bghost\b/, () => bestGhost ? setGhost(true) : 'No ghost yet', () => {}],
+    [/\b(restart|start again|start over|new ride|from the start)\b/, 'Back to the start', () => restartRide()],
     [/\b(stop|pause|finish)\b/, 'Stopped', () => stopRide()],
     [/\b(keep riding|carry on|resume|continue|start)\b/, 'Riding', () => resumeRide()],
     [/\b(skip|forward|ahead)\b/, 'Skip ahead', () => skip(250)],
@@ -4526,6 +4540,7 @@ function stepLap(dt) {
   }
 }
 st.lapVoid = () => { lap.live = false; lap.p = null; };
+st.lapStart = () => { lap.p = null; startLap(); };           // Restart: a fresh lap from wherever the start is
 st.lapReset = () => { lap.done = []; lap.n = 1; };          // New ride: the count starts again; the lap in progress carries on
 st.lapResult = () => lap.done.length ? `Lap${lap.done.length > 1 ? 's' : ''}: ${lap.done.slice(-8).map(clockTime).join(' · ')}${bestLap ? `. Your best here: ${clockTime(bestLap.t)}` : ''}` : '';
 st.laps = () => ({ done: lap.done.slice(-8).map(t => Math.round(t)), best: bestLap ? Math.round(bestLap.t) : 0 });   // for the phone's summary
@@ -4658,6 +4673,7 @@ const alpLap0 = +(new URLSearchParams(location.search).get('lap') || 0);
 let alpI = -1;
 if (ALPINE && SCENERY !== null) st.s = (alpLap0 % 1) * LEN;
 if (QS.has('at')) st.s = +QS.get('at') * LEN;                // photo mode: where on the lap to stand
+st.s0 = st.s;                                                // where this ride began, for Restart
 if (SCENERY !== null) { setClean(true); st.target = st.power = 90; if (SCENERY === 'nobars') rig.visible = false; }
 
 function tick() {
