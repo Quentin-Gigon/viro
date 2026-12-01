@@ -24,7 +24,7 @@
   #loadbar b { display: block; height: 100%; background: #cdb99a; transform-origin: left; transform: scaleX(0); animation: loadfill var(--t, 5s) cubic-bezier(.3,.1,.5,1) forwards; }
   @keyframes loadfill { to { transform: scaleX(1); } }
   @keyframes loadpulse { 0%, 100% { opacity: .4; } 50% { opacity: .8; } }
-  #hud { position: fixed; left: 30px; bottom: 26px; display: grid; grid-template-columns: repeat(var(--hc, 4), auto); justify-content: start; align-items: start; gap: 10px 22px;
+  #hud { position: fixed; left: 30px; bottom: 26px; display: grid; grid-template-columns: repeat(var(--hc, 4), auto); justify-content: start; align-items: start; gap: 10px 22px; transform-origin: left bottom;
     text-shadow: 0 1px 12px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; pointer-events: none; }
   #hud div { text-align: left; min-width: 58px; }
   #hud #h-pwn { display: block; } #hud #h-pwn[hidden] { display: none; }      /* 'no trainer', on its own line under the label so the row stays short */
@@ -4766,14 +4766,18 @@ function tick() {
     const mute = bike.dev && !bike.heard && performance.now() - bike.since > 5000;
     const pl = !bike.dev ? 'no trainer' : mute ? 'no reading' : '';
     if ($('h-pwn').textContent !== pl) { $('h-pwn').textContent = pl; $('h-pwn').hidden = !pl; $('h-power').classList.toggle('idle', !!pl); }
-    // the numbers never sit over the handlebars: they take only the gap to the left-hand hood. When they cannot all sit in one row they
-    // split into even rows of lined-up columns (five numbers as three and two, never four and one left over)
+    // the numbers never sit over the handlebars: they take only the gap to the left-hand hood, in one row. When the row is too long for
+    // the gap it is drawn smaller, down to six tenths; only on a screen too small even for that does it split, into even rows of lined-up columns
     if (!gaze.yaw && !gaze.pitch) { hudEdge.set(-0.24, 0.03, -0.11); rig.localToWorld(hudEdge).project(camera);     // (left as it was while the head is turned: the bars slide across the screen then)
     hudEdge.w = Math.max(150, (hudEdge.x * 0.5 + 0.5) * innerWidth - 30 - 14); }
-    { const kids = [...$('hud').children].filter(d => !d.hidden), key = kids.length + ':' + Math.round((hudEdge.w || 150) / 8);
-      if (key !== hudEdge.key) { hudEdge.key = key;
-        const per = Math.max(58, ...kids.map(d => d.offsetWidth)) + 22, fit = Math.max(1, Math.floor(((hudEdge.w || 150) + 22) / per)), rows = Math.ceil(kids.length / fit);
-        $('hud').style.setProperty('--hc', Math.ceil(kids.length / rows)); } }
+    { const hud = $('hud'), kids = [...hud.children].filter(d => !d.hidden), av = hudEdge.w || 150, now = performance.now(), key = kids.length + ':' + Math.round(av / 8);
+      if (key !== hudEdge.key || now - (hudEdge.at || 0) > 1000) { hudEdge.key = key; hudEdge.at = now;      // (and once a second, as the numbers themselves grow longer)
+        hud.style.setProperty('--hc', kids.length);
+        const k = Math.min(1, av / hud.offsetWidth);
+        if (k >= 0.6) hud.style.transform = k < 1 ? `scale(${k.toFixed(3)})` : '';
+        else { hud.style.transform = '';
+          const per = Math.max(58, ...kids.map(d => d.offsetWidth)) + 22, fit = Math.max(1, Math.floor((av + 22) / per)), rows = Math.ceil(kids.length / fit);
+          hud.style.setProperty('--hc', Math.ceil(kids.length / rows)); } } }
   }
 
   if (portStep) portStep(dt);
