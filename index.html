@@ -1007,7 +1007,16 @@ if (COAST) {
           vec3 rc = vec3(0.); float tw = 0.;
           for (int i = 0; i < 10; i++) { float k = (float(i) + jit) / 10. - 0.5, w = 1. - abs(k) * 1.5; rc += texture2D(uSeaRefl, clamp(ruv + vec2(0., k * spr), 0.001, 0.999)).rgb * w; tw += w; }      // pulled out long, toward you: that is the path of light
           outgoingLight = outgoingLight * (1. - 0.55 * fr) + rc / tw * fr * (1. - foamAmt) * 0.8 * (0.72 + 0.56 * sn1(vSeaP * vec2(0.05, 0.3) + uTime * 0.25)); }      // and the swell breaks the light into moving patches
-        #include <opaque_fragment>`); };
+        #include <opaque_fragment>`)
+      .replace('#include <fog_fragment>', `
+        { // The horizon. Haze takes far water toward the sky that stands just above it in the same direction, not toward one flat colour:
+          // bright where the last light is, dark where the storm is. So the far sea is nearly the sky's own colour and the line between them is soft.
+          float dS = length(vViewPosition); vec2 huv = vSeaRc.xy / vSeaRc.w; vec3 hz = vec3(0.);
+          for (int i = 0; i < 6; i++) hz += texture2D(uSeaRefl, clamp(huv + vec2((float(i) - 2.5) * 0.012, SEA_HZ_UP * (0.006 + float(i) * 0.004)), 0.001, 0.999)).rgb;
+          hz *= 0.86 / 6.;                                                                  // a breath darker than the sky, so there is still a horizon to find
+          float fogF = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, hz, smoothstep(400., 2400., dS)), fogF);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, hz, 0.8 * smoothstep(2200., 9000., dS)); }`).replace(/SEA_HZ_UP/g, '1.'); };
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), seaMat); sea.receiveShadow = true; scene.add(sea); st0.sea = sea;
   st0.seaN = wn;
 }
