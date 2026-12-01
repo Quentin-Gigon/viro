@@ -43,7 +43,7 @@ def mix_ride(d0):                                  # one smooth track of the rid
     subprocess.run(['ffmpeg', '-v', 'error', '-y', *ins, '-filter_complex', graph, '-map', '[out]', '-ar', '48000', f'{d0}/assets/ride.wav'], check=True)
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-t', str(END), '-i', 'trailer/assets/score.mp3', '-af', f'afade=t=out:st={END - 2.4}:d=2.4', '-ar', '48000', f'{d0}/assets/score.mp3'], check=True)
 
-def build(d0, W, H, words_css, label_px, line_px, shade):
+def build(d0, W, H, words_css, label_px, line_px, shade, big=()):
     mix_ride(d0)
     FULL = f'position:absolute;left:0;top:0;width:{W}px;height:{H}px'
     vids = []
@@ -56,6 +56,13 @@ def build(d0, W, H, words_css, label_px, line_px, shade):
         for k in range(2):
             tl.append(f'tl.fromTo("#{gid}-{k}", {{ opacity: 0, y: 12 }}, {{ opacity: 1, y: 0, duration: 0.8, ease: "power2.out" }}, {round(a + k * 0.35, 2)});')
             if b < END: tl.append(f'tl.to("#{gid}-{k}", {{ opacity: 0, duration: 0.5, ease: "power1.in" }}, {round(b - 0.55, 2)});')
+    for gid, a, b, rows in big:                    # the YouTube cut's big words: (id, start, end, [(class, text), ...])
+        inner = ''.join(f'<span id="{gid}-{k}" class="{c}">{t}</span>' for k, (c, t) in enumerate(rows))
+        els.append(f'      <div id="{gid}" class="clip big" data-start="{a}" data-duration="{round(b - a, 2)}" data-track-index="3">{inner}</div>')
+        for k in range(len(rows)):
+            if a == 0: tl.append(f'tl.fromTo("#{gid}-{k}", {{ scale: 1.07 }}, {{ scale: 1, duration: 2.6, ease: "power2.out" }}, 0);')      # there on the very first frame
+            else: tl.append(f'tl.fromTo("#{gid}-{k}", {{ opacity: 0, y: 26 }}, {{ opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }}, {round(a + 0.1 + k * 0.42, 2)});')
+            tl.append(f'tl.to("#{gid}-{k}", {{ opacity: 0, duration: 0.35, ease: "power1.in" }}, {round(b - 0.4, 2)});')
     els.append(f'      <div id="black" class="clip" data-start="{END - 1.0}" data-duration="1.0" data-track-index="4"><div id="black-in"></div></div>')
     tl.append(f'tl.fromTo("#black-in", {{ opacity: 0 }}, {{ opacity: 1, duration: 0.95, ease: "power1.in" }}, {round(END - 1.0, 2)});')
     open(f'{d0}/index.html', 'w').write(f"""<!doctype html>
@@ -73,6 +80,16 @@ def build(d0, W, H, words_css, label_px, line_px, shade):
       .words {{ position: absolute; {words_css} z-index: 3; text-shadow: 0 2px 22px rgba(0,0,0,.7); }}
       .words i {{ display: block; font-family: Inter, sans-serif; font-style: normal; font-weight: 500; font-size: {label_px}px; letter-spacing: .22em; text-transform: uppercase; color: #ffd39a; }}
       .words b {{ display: block; font-family: 'EB Garamond', serif; font-weight: 400; font-style: italic; font-size: {line_px}px; line-height: 1.12; margin-top: 12px; color: #f4ede1; }}
+      .big {{ position: absolute; left: 80px; top: 470px; width: 920px; z-index: 3; text-shadow: 0 3px 30px rgba(0,0,0,.8), 0 0 90px rgba(0,0,0,.55); }}
+      .big span {{ display: block; transform-origin: 0 50%; }}
+      .big .num {{ font-weight: 800; font-size: 232px; line-height: .95; letter-spacing: -.035em; color: #ffd39a; }}
+      .big .say {{ font-weight: 700; font-size: 88px; line-height: 1.06; letter-spacing: -.02em; margin-top: 18px; }}
+      .big .say em {{ font-style: normal; color: #ffd39a; }}
+      .big .sub {{ font-weight: 500; font-size: 56px; line-height: 1.2; margin-top: 40px; }}
+      .big .row {{ font-weight: 700; font-size: 84px; line-height: 1.05; letter-spacing: -.02em; margin-bottom: 34px; }}
+      .big .row em {{ font-style: normal; font-weight: 800; color: #ffd39a; }}
+      .big .lab {{ font-weight: 600; font-size: 34px; letter-spacing: .22em; text-transform: uppercase; color: #ffd39a; }}
+      .big .ser {{ font-family: 'EB Garamond', serif; font-style: italic; font-weight: 400; font-size: 124px; line-height: 1.02; margin-top: 20px; }}
       #black {{ {FULL}; z-index: 5; }} #black-in {{ {FULL}; background: #000; }}
     </style>
   </head>
@@ -101,3 +118,15 @@ def build(d0, W, H, words_css, label_px, line_px, shade):
 
 build('short', 1080, 1920, 'left: 92px; top: 1290px; width: 820px;', 28, 68, 'linear-gradient(180deg, rgba(14,10,8,0) 52%, rgba(14,10,8,.42) 72%, rgba(14,10,8,.3) 100%)')
 build('short-wide', 1920, 1080, 'left: 150px; top: 800px; width: 1300px;', 30, 76, 'linear-gradient(90deg, rgba(14,10,8,.4), rgba(14,10,8,0) 50%), linear-gradient(0deg, rgba(14,10,8,.5), rgba(14,10,8,0) 36%)')
+
+# The YouTube cut (upright): the same film, but it opens on the lightning with the numbers from the first video, then
+# "since then". Same length and the same Christmas half, so the bells still land on the lit trees.
+CUTS = [(0, 'open', 0.4), (3.8, 'storm', 1.4), (7.6, 'look', 0.6), (19.0, 'xlook', 0.4), (28.4, 'santa', 0.2)]
+WORDS = [w for w in WORDS if w[0] in ('w4', 'w5', 'w6')] + [('w2', 15.9, 18.7, 'New', 'Look around as you ride')]
+BIG = [
+    ('h0', 0, 3.7, [('num', '140,000'), ('say', 'people watched my video about an indoor cycling app I built')]),
+    ('h1', 3.9, 7.5, [('say', 'I was pretty worried it would <em>bomb.</em>'), ('sub', 'It&rsquo;s nothing like what my channel normally does.')]),
+    ('h2', 7.7, 11.8, [('row', '<em>311</em> comments'), ('row', '<em>43</em> stars on GitHub'), ('row', '<em>30</em> forks'), ('row', 'fixes from <em>3</em> strangers')]),
+    ('h3', 12.0, 15.7, [('lab', 'Since then: big updates'), ('ser', 'Two beautiful<br>new rides')]),
+]
+build('short-yt', 1080, 1920, 'left: 92px; top: 1290px; width: 820px;', 28, 68, 'linear-gradient(180deg, rgba(14,10,8,.28) 0%, rgba(14,10,8,.2) 52%, rgba(14,10,8,.42) 72%, rgba(14,10,8,.3) 100%)', BIG)

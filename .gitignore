@@ -17,3 +17,7 @@ video/short-wide/renders/
 video/short-wide/.hyperframes/
 video/short/renders/
 video/short/.hyperframes/
+video/short-yt/assets/
+video/short-yt/renders/
+video/short-yt/.hyperframes/
+video/short-yt/node_modules/
