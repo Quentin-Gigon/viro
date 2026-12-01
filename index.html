@@ -209,11 +209,12 @@
   <div class="scroll">
     <div class="row" id="gearrow" hidden title="Virtual gear for a smart trainer. Also the . and , keys, or say “gear up”, “gear down” or “gear four”."><span class="k">Gear</span><span class="stepper"><button id="gless" aria-label="Gear down">−</button><output id="gval">6</output><button id="gmore" aria-label="Gear up">+</button></span></div>
     <div class="row" id="hills" hidden title="How much of each hill a smart trainer makes you feel. Turn it down if the climbs are too hard; 0 % is flat."><span class="k">Hills</span><span class="stepper"><button id="hless" aria-label="Make hills easier">−</button><output id="hval">50 %</output><button id="hmore" aria-label="Make hills harder">+</button></span></div>
+    <div class="row" id="pwrkeys" hidden title="How hard you are pedalling, while no trainer is connected. Also the ↑ and ↓ keys."><span class="k">Power</span><span class="stepper"><button id="pwless" aria-label="Less power">−</button><output id="pwrval2">220 W</output><button id="pwmore" aria-label="More power">+</button></span></div>
     <div class="row" id="pwrrow" hidden title="Your power when no trainer is connected."><span class="k">Power</span><span class="slide"><input id="pwr" type="range" min="0" max="600" step="5" value="220" aria-label="Power in watts"><output id="pwrval">220 W</output></span></div>
     <div class="stack"><span class="k">Weather</span><div class="seg" id="wx"><button data-w="snow">Snow</button><button data-w="golden" class="on">Golden</button><button data-w="overcast">Overcast</button><button data-w="rain">Rain</button><button data-w="mist">Mist</button></div></div>
     <div class="stack"><span class="k">Begin in</span><div class="seg" id="season" hidden title="Where in the year the ride begins. Each lap moves on one season. Changing it reloads the ride."></div></div>
-    <div class="hint" id="keyhint" hidden style="padding-bottom:6px"><kbd>↑</kbd> <kbd>↓</kbd> change your power</div>
     <button class="row" id="connrow" hidden><span class="k">Connect your bike</span><span class="right"><span class="v">For gears and hills</span><span class="chev"></span></span></button>
+    <div class="row" id="voicerow" title="Say: rain, mist, overcast, sunny, skip, back, stop, carry on, hide or show. For a smart trainer: gear up, gear down, a gear number such as “four”, easier, harder, flat, full"><span class="k">Voice control</span><span class="right"><span class="v" id="voicev"></span><button class="switch" id="voicesw" role="switch" aria-checked="false" aria-label="Voice control"></button></span></div>
     <div class="sep"></div>
     <div class="fold">
       <button class="row" aria-expanded="false"><span class="k" id="pacerk">Pacer</span><span class="right"><span class="v" id="pacerv">Off</span><span class="chev"></span></span></button>
@@ -3350,7 +3351,7 @@ st.goNear = (x, z) => { let b = 0, bd = 1e12; for (let i = 0; i < N; i++) { cons
 st.weather = (n, i) => setWeather(n, i); st.dbg = { featAt, P, N, OPEN }; st.st0 = st0; st.settle = uSettle; st.len = LEN;
 const skip = m => { st.s = (((st.s + m) % LEN) + LEN) % LEN; if (st.lapVoid) st.lapVoid(); };   // a lap with a skip in it does not count
 const TOUCH = matchMedia('(pointer: coarse)').matches;      // a phone or tablet: no arrow keys for the power
-const setTarget = w => { st.target = Math.min(900, Math.max(0, w)); $('pwr').value = st.target; $('pwrval').textContent = Math.round(st.target) + ' W'; };
+const setTarget = w => { st.target = Math.min(900, Math.max(0, w)); $('pwr').value = st.target; $('pwrval').textContent = $('pwrval2').textContent = Math.round(st.target) + ' W'; };
 addEventListener('keydown', e => {
   if (e.key === 'ArrowUp') setTarget(st.target + 10);
   if (e.key === 'ArrowDown') setTarget(st.target - 10);
@@ -3359,7 +3360,8 @@ addEventListener('keydown', e => {
   if (e.key === '.' || e.key === '>') setGear(GEAR + 1);
   if (e.key === ',' || e.key === '<') setGear(GEAR - 1);
 });
-$('pwr').addEventListener('input', e => { st.target = +e.target.value; $('pwrval').textContent = st.target + ' W'; });
+$('pwr').addEventListener('input', e => setTarget(+e.target.value));
+$('pwless').addEventListener('click', () => setTarget(st.target - 10)); $('pwmore').addEventListener('click', () => setTarget(st.target + 10));
 
 // hide everything on screen, leaving only the ride: the button, the H key, or by voice. H, a click, or "show" brings it back.
 const setClean = hide => document.body.classList.toggle('clean', hide);
@@ -4001,7 +4003,9 @@ st.rejoinKey = REJOIN_KEY;
     const said = t.replace('Voice: ', ''), plain = { off: 'Off', listening: 'Listening', blocked: 'Blocked: allow the microphone', 'needs Chrome': 'Needs Chrome or Edge' }[said];
     btn.textContent = on ? 'Turn off' : 'Turn on'; $('dd-voice').className = 'dd' + (on ? ' ok' : '');
     $('ds-voice').textContent = plain || 'Heard: ' + said; if (!plain) toast(said);
+    $('voicesw').setAttribute('aria-checked', on); $('voicev').textContent = on ? 'Listening' : plain && plain !== 'Off' ? plain.replace(': allow the microphone', '') : '';
   };
+  $('voicesw').addEventListener('click', () => btn.click());
   if (!SR) { btn.title = 'Voice control needs Chrome or Edge'; btn.addEventListener('click', () => label('Voice: needs Chrome')); }
   else btn.addEventListener('click', () => {
     if (on) { on = false; rec.stop(); label('Voice: off'); return; }
@@ -4747,7 +4751,7 @@ function tick() {
     $('h-pacer').hidden = !pacer.on; if (pacer.on) $('h-gap').textContent = gapText();
     $('h-ghost').hidden = !ghost.on; if (ghost.on) $('h-ggap').textContent = ghostGapText();
     $('pwrrow').hidden = !!bike.dev || !TOUCH;              // the power slider only with no trainer to read and no keys to press;
-    $('keyhint').hidden = !!bike.dev || TOUCH;              // with keys, a reminder of them instead;
+    $('pwrkeys').hidden = !!bike.dev || TOUCH;              // with a mouse and keys, plus and minus buttons instead;
     $('connrow').hidden = !!bike.dev;                       // and until a bike is connected, the way to connect one
     // say when the watts are not the rider's: no trainer at all, or one that has sent no power yet
     const mute = bike.dev && !bike.heard && performance.now() - bike.since > 5000;
