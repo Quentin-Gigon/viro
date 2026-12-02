@@ -75,8 +75,9 @@
   #g-meter { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); width: min(340px, 70vw); text-align: center; }
   #g-bar { position: relative; height: 14px; border-radius: 999px; background: rgba(20,16,12,.55); border: 1px solid rgba(255,255,255,.35); overflow: hidden; }
   #g-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #fff; border-radius: 999px; transition: background .2s; } #g-meter.fly #g-fill { background: #ffcf8f; }
-  #g-bar u { position: absolute; left: 65%; top: -2px; bottom: -2px; width: 2px; background: #ffcf8f; }
+  #g-bar u { position: absolute; left: 43.3%; top: -2px; bottom: -2px; width: 2px; background: #ffcf8f; }
   #g-say { display: block; margin-top: 7px; font-size: 14px; letter-spacing: .04em; } #g-meter.fly #g-say { color: #ffcf8f; font-weight: 600; }
+  #g-mic { pointer-events: auto; margin-top: 8px; font: inherit; font-size: 13px; color: #fff; background: rgba(20,16,12,.55); border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 6px 14px; cursor: pointer; text-shadow: none; } #g-mic.on { border-color: #ffcf8f; color: #ffcf8f; cursor: default; }
   #g-pop { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 700; color: #ffcf8f; opacity: 0; white-space: nowrap; }
   #g-pop.go { animation: gpop 1.3s ease-out; } @keyframes gpop { 0% { opacity: 0; transform: translate(-50%, 16px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -26px) scale(1); } }
   #g-drop { position: absolute; right: 26px; bottom: 30px; pointer-events: auto; font: inherit; font-size: 17px; font-weight: 600; color: #2a1b0a; background: #ffcf8f; border: 0; border-radius: 999px; padding: 16px 26px; cursor: pointer; box-shadow: 0 8px 26px rgba(0,0,0,.35); text-shadow: none; opacity: .55; transition: opacity .15s, transform .15s; }
@@ -4018,7 +4019,8 @@ st.rejoinKey = REJOIN_KEY;
   st.say = heard => { const hit = WORDS.find(w => w[0].test(heard)); if (hit) hit[2](heard.match(hit[0])); return hit ? (typeof hit[1] === 'function' ? hit[1]() : hit[1]) : null; };   // for testing without a microphone
   const NOW = () => document.querySelector('#wx .on')?.textContent || '';   // the weather actually showing, in case this season has no such weather
   const WORDS = [                      // the first match in what was heard wins
-    ...(GAME ? [[/\b(throw|drop|present|presents|now)\b/, 'Present away', () => st.game && st.game.drop()]] : []),
+    ...(GAME ? [[/\b(ho+[ -]?ho+|hoho\w*|hoe hoe|oh oh oh|whoa whoa|ha ha ha)\b/, 'Ho ho ho!', () => st.game && st.game.ho()],
+      [/\b(throw|drop|present|presents|now)\b/, 'Present away', () => st.game && st.game.drop()]] : []),
     [GEAR_SAID, () => bike.point ? 'Gear ' + GEAR : 'Gears need a smart trainer', gearSaid],
     // the second lines of each are what the browser often hears instead: "geared up", "gear app", "gears down"
     [/\b(gears? down|geared down|shift(?:ing)? down|change down|(?:lower|easier|smaller|previous) gear|down a gear|down one)\b|^\s*down[.!]?\s*$/, shifted, () => shift(-1)],
@@ -4706,17 +4708,18 @@ st.s0 = st.s;                                                // where this ride 
    pedal against your own usual effort (found in the first few seconds), so a seven-year-old and a grown-up can both take off.
    Pedal harder than usual and the bike lifts over the roofs. Each house has a star over its chimney; when it glows, throw
    (space, a tap, the button, or say "throw"). One point from the road, three from the air. A round is three minutes.
+   The harder you pedal the higher you fly, and shouting "ho ho ho" (with voice control on) lifts you higher still for a few seconds.
    With no trainer it plays on the keys: hold the up arrow to pedal harder; let go and you sink. */
 if (GAME) {
   document.body.classList.add('game');
   const ROUND = +QS.get('round') || 180, FLY = 1.3, KEYS = 200, BEST = 'golden-hour-ride-presents-best';
-  const G = { on: false, over: false, t: ROUND, score: 0, done: 0, missed: 0, alt: 0, base: 0, sum: 0, n: 0, held: 0, cool: 0, best: 0, dev: null, go: false, ratio: 0 };
+  const G = { on: false, over: false, t: ROUND, score: 0, done: 0, missed: 0, alt: 0, base: 0, sum: 0, n: 0, held: 0, cool: 0, best: 0, dev: null, go: false, ratio: 0, ho: 0 };
   try { G.best = +localStorage.getItem(BEST) || 0; } catch {}
   const ui = document.createElement('div'); ui.id = 'game';
   ui.innerHTML = '<div id="g-top"><b id="g-score">🎁 0</b><span id="g-time"></span></div>'
-    + '<div id="g-meter"><div id="g-bar"><i id="g-fill"></i><u></u></div><span id="g-say"></span></div>'
+    + '<div id="g-meter"><div id="g-bar"><i id="g-fill"></i><u></u></div><span id="g-say"></span><button id="g-mic" hidden></button></div>'
     + '<div id="g-pop"></div><button id="g-drop">Throw 🎁<kbd>space</kbd></button>'
-    + '<div id="g-how"><h3>Present Run</h3><p><b>Pedal</b> to ride through the village.</p><p><b>Pedal hard</b> and you fly over the roofs.</p><p>When a star <b>glows</b> over a chimney, <b>throw</b> a present: press space, or tap.</p><p>One point from the road. <b>Three</b> from the air.</p><p id="g-start" style="margin-top:14px;opacity:.8"></p></div>'
+    + '<div id="g-how"><h3>Present Run</h3><p><b>Pedal</b> to ride through the village.</p><p><b>Pedal hard</b> and you fly over the roofs.</p><p>When a star <b>glows</b> over a chimney, <b>throw</b> a present: press space, or tap.</p><p>One point from the road. <b>Three</b> from the air.</p><p>The harder you pedal, the higher you go. Shout <b>HO HO HO</b> to go higher still!</p><p id="g-start" style="margin-top:14px;opacity:.8"></p></div>'
     + '<div id="g-end" hidden><h3>Round over</h3><p class="big" id="g-pts"></p><p id="g-sum"></p><p id="g-best"></p><div><button id="g-again">Play again</button><button id="g-ride">Just ride</button></div></div>';
   document.body.append(ui);
   const pop = t => { const e = $('g-pop'); e.textContent = t; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); };
@@ -4755,8 +4758,9 @@ if (GAME) {
     pr.to = to; pr.t = 0; pr.dur = 0.55 + pr.a.distanceTo(pr.b) / 70; pr.live = true; pr.g.visible = true; pr.g.position.copy(pr.a);
     ding(520, 0.03);
   };
+  const ho = () => { if (!G.on || G.over) return; G.ho = 6; pop('HO HO HO!'); [1568, 1760, 1976, 2349].forEach((f, i) => setTimeout(() => ding(f, 0.035), i * 90)); };      // sleigh bells, and up
   const reset = () => {
-    Object.assign(G, { on: false, go: false, over: false, t: ROUND, score: 0, done: 0, missed: 0, alt: 0, held: 0, cool: 0 });
+    Object.assign(G, { ho: 0, on: false, go: false, over: false, t: ROUND, score: 0, done: 0, missed: 0, alt: 0, held: 0, cool: 0 });
     for (const h of houses) { h.state = 0; h.seen = false; h.mark.visible = true; h.pulse = 0; }
     for (const q of pool) { q.live = false; q.g.visible = false; }
     $('g-end').hidden = true; $('g-how').hidden = false; $('g-how').classList.remove('gone'); $('g-score').textContent = '🎁 0';
@@ -4770,6 +4774,8 @@ if (GAME) {
     $('g-end').hidden = false; $('g-again').focus();
     if (st.lapBell) st.lapBell(); if (santaGo) santaGo(uTime.value);      // and Father Christmas flies over to say well done
   };
+  const CAN_HEAR = !!(window.SpeechRecognition || window.webkitSpeechRecognition), hearing = () => $('voicesw').getAttribute('aria-checked') === 'true';
+  $('g-mic').addEventListener('pointerdown', e => { e.stopPropagation(); if (!hearing()) $('voice').click(); });
   $('g-again').addEventListener('click', () => restartRide());
   $('g-ride').addEventListener('click', () => { location.search = '?theme=christmas'; });
   $('g-drop').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); drop(); });
@@ -4784,7 +4790,7 @@ if (GAME) {
   const step = dt => {
     const dev = !!bike.dev; if (dev !== G.dev) { G.dev = dev; G.base = dev ? 0 : KEYS; G.sum = G.n = 0; if (!dev) setTarget(KEYS); }      // a trainer came or went: find the rider's own effort afresh
     if (!dev && st.target > KEYS && !st.stopped) setTarget(Math.max(KEYS, st.target - 70 * dt));      // on the keys the effort drains away, so you must keep at it
-    if (!dev && st.target > 420) setTarget(420);
+    if (!dev && st.target > 600) setTarget(600);
     const p = st.power, riding = !st.stopped && !$('loading');
     G.open = $('loading') ? 0 : (G.open || 0) + dt;          // how long the ride has been on show
     if (!G.base && riding && p > 15) { G.sum += p * dt; G.n += dt; if (G.n >= 10) G.base = Math.max(30, G.sum / G.n); }      // ten seconds of pedalling sets your own flying speed
@@ -4793,7 +4799,8 @@ if (GAME) {
     if (!G.on && !G.over) { const t = dev ? 'Start pedalling to begin' : 'Press space to begin'; if ($('g-start').textContent !== t) $('g-start').textContent = t; }
     // flying: over the line for a moment and up you go, higher the harder you push; ease off and you glide back down
     G.held = r >= FLY && G.on ? G.held + dt : 0;
-    const want = G.held > 0.4 ? 7 + 9 * Math.min(1, (r - FLY) / 0.6) : 0;
+    let want = G.held > 0.4 ? 7 + 9 * Math.min(1, (r - FLY) / 0.6) + 30 * Math.max(0, Math.min(1, (r - 1.9) / 1.1)) : 0;      // over the roofs, then on up towards the mountain tops if you can keep pushing
+    if (G.ho > 0) { G.ho -= dt; if (p > 8 && G.on) want = want ? want + 22 : 11; }      // HO HO HO: higher still, and a lift off the road for legs that cannot quite fly yet
     G.alt += (want - G.alt) * Math.min(1, dt * (want > G.alt ? 1.2 : 0.6)); if (G.alt < 0.02) G.alt = 0;
     if (G.on && riding) { G.t -= dt; if (G.t <= 0) { G.t = 0; finish(); } }
     G.cool -= dt;
@@ -4818,13 +4825,14 @@ if (GAME) {
     }
     // what the rider reads
     const m = Math.floor(G.t / 60), s = Math.floor(G.t % 60); $('g-time').textContent = m + ':' + String(s).padStart(2, '0');
-    $('g-fill').style.width = (G.base ? Math.min(100, r / 2 * 100) : Math.min(100, G.n / 10 * 65)).toFixed(1) + '%';
+    $('g-fill').style.width = (G.base ? Math.min(100, r / 3 * 100) : Math.min(100, G.n / 10 * 43.3)).toFixed(1) + '%';
     $('g-meter').classList.toggle('fly', G.alt > 3);
-    const say = G.over ? '' : !riding ? '' : p < 8 ? 'Pedal to set off!' : !G.base ? 'Keep pedalling… finding your flying speed' : G.alt > 3 ? 'You are flying!' : r >= FLY ? 'Up you go!' : dev ? 'Pedal harder to fly!' : 'Hold the up arrow to fly!';
+    const say = G.over ? '' : !riding ? '' : p < 8 ? 'Pedal to set off!' : !G.base ? 'Keep pedalling… finding your flying speed' : G.ho > 0 && G.alt > 3 ? 'HO HO HO!' : G.alt > 30 ? 'Sky high!' : G.alt > 3 ? 'You are flying! Pedal harder to go higher' : r >= FLY ? 'Up you go!' : dev ? 'Pedal harder to fly!' : 'Hold the up arrow to fly!';
     if ($('g-say').textContent !== say) $('g-say').textContent = say;
     $('g-drop').classList.toggle('ready', ready && !G.over);
+    if (CAN_HEAR) { const on = hearing(), t = on ? '🎤 Shout HO HO HO to fly higher!' : '🎤 Turn on shouting'; $('g-mic').hidden = G.over; $('g-mic').classList.toggle('on', on); if ($('g-mic').textContent !== t) $('g-mic').textContent = t; }
   };
-  st.game = { speed, step, drop, reset, G, houses, pool, get alt() { return G.alt; } };
+  st.game = { speed, step, drop, ho, reset, G, houses, pool, get alt() { return G.alt; } };
 }
 if (SCENERY !== null) { setClean(true); st.target = st.power = 90; if (SCENERY === 'nobars') rig.visible = false; }
 
@@ -4870,7 +4878,7 @@ function tick() {
   const sway = Math.sin(phase);
   camera.position.copy(pose.p).addScaledVector(pose.r, LANE + sway * 0.004 * effort);
   camera.position.y += PH.h + (st.game ? st.game.alt : 0);
-  look.copy(ahead.p).addScaledVector(ahead.r, LANE); look.y += PH.look + (st.game ? st.game.alt * 0.8 : 0);      // flying: up you go, looking a little down at the roofs
+  look.copy(ahead.p).addScaledVector(ahead.r, LANE); look.y += PH.look + (st.game ? st.game.alt - Math.min(st.game.alt * 0.2, 5) : 0);      // flying: up you go, looking a little down at the roofs
   camera.lookAt(look);
   camera.rotateZ(-lean);
   body.position.copy(camera.position); body.quaternion.copy(camera.quaternion);          // the bike stays facing the road
