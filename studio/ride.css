@@ -1,6 +1,7 @@
+/* Ride screen. White panels, light numerals, one red accent: the road gets the screen. */
 body.riding {
   overflow: hidden;
-  background: #0e2029;
+  background: #0e1114;
 }
 #ride,
 .scene,
@@ -11,7 +12,22 @@ body.riding {
   inset: 0;
 }
 #ride {
-  color: #fff;
+  --ink: #111;
+  --sub: #6b6b6b;
+  --line: #e2e2e2;
+  --red: #d52b1e;
+  --panel: #fffffff0;
+  color: var(--ink);
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    Inter,
+    'Helvetica Neue',
+    Helvetica,
+    Arial,
+    sans-serif;
+  font-weight: 400;
   isolation: isolate;
   overscroll-behavior: none;
   touch-action: manipulation;
@@ -28,205 +44,225 @@ body.riding {
   display: block;
 }
 .scene-shade {
-  background: linear-gradient(#06162455, transparent 26%, transparent 65%, #04141b60);
+  background: linear-gradient(transparent 72%, #0000002b);
 }
 .hud {
   display: flex;
   flex-direction: column;
-  --gap: clamp(14px, 2vw, 32px);
+  --gap: clamp(10px, 1.4vw, 20px);
   padding: max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
-    max(9px, env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
+    max(7px, env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
   pointer-events: none;
 }
 .hud button,
 .pause-screen {
   pointer-events: auto;
 }
+/* No backdrop blur: it costs frames on phones and the panels read fine without it. */
 .glass {
-  background: #0d2430e8;
-  backdrop-filter: blur(15px);
-  border-radius: 17px;
-  box-shadow:
-    0 6px 26px #03101d23,
-    0 0 0 1px #e5f4f713 inset;
+  background: var(--panel);
+  border-radius: 8px;
+  box-shadow: 0 1px 12px #0000001f;
 }
-/* Mobile WebKit would otherwise blur the moving landscape behind every readout. */
-@media (pointer: coarse), (max-width: 960px) {
-  .hud .glass {
-    backdrop-filter: none;
-    background-color: #0d2430f0;
-  }
-}
-.hud-top,
-.readouts,
-.ride-tools,
-.live-side,
-.map-stats,
-.deck,
-.ride-actions,
-.gear-controls,
-.timeline {
-  display: flex;
-  align-items: center;
-}
-.hud-top,
-.live-side,
-.map-stats,
-.deck,
-.timeline {
-  justify-content: space-between;
-  gap: 12px;
-}
+
+/* Top: where you are, and what the road does next. */
 .hud-top {
+  display: flex;
+  justify-content: space-between;
   align-items: flex-start;
+  gap: 10px;
 }
-.readouts {
-  padding: 16px 0;
-  flex: 1;
-  max-width: 1020px;
+.chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 9px 13px;
+  font-size: 14px;
+  line-height: 1.2;
+  min-width: 0;
 }
-.readout {
-  padding: 0 clamp(9px, 1.75vw, 28px);
-  flex: 1;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-.readout + .readout {
-  border-left: 1px solid #e9f2ec29;
-}
-.readout span,
-.gear-controls small,
-.step-number {
-  display: block;
-  font-size: 12px;
-  line-height: 1.05;
-  text-transform: uppercase;
-  letter-spacing: 0.095em;
+.chip b {
   font-weight: 600;
-  color: #c6dbde;
 }
-.readout span {
-  margin-bottom: 4px;
+#modeLabel {
+  color: var(--sub);
 }
-.readout b {
-  font:
-    italic 800 clamp(32px, 3.5vw, 60px)/1 BarlowC,
-    sans-serif;
-  letter-spacing: -0.01em;
+.status-dot {
+  background: #1a9b6c;
 }
-.readout small,
-.gear-controls small {
-  color: #cee2e3;
+.chip .demo-badge {
+  border: 1px solid #cfcfcf;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sub);
+  padding: 1px 6px;
 }
-.readout small {
-  font-size: clamp(12px, 1.1vw, 16px);
-}
-.readout:first-child b {
-  color: #ffe08b;
-}
-.readout:nth-child(3) b {
-  color: #ff9a82;
+.top-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex: none;
 }
 .ride-tools {
-  padding: 5px;
-  gap: 1px;
+  display: flex;
+  padding: 2px;
+}
+.ride-tools .tool {
+  width: 38px;
+  height: 38px;
+  color: var(--ink);
 }
 .ride-tools .tool:hover,
 .round:hover {
-  background: #ffffff26;
+  background: #f0f0f0;
 }
-.live-side {
-  align-items: start;
-  margin-top: 15px;
-}
-.power-box,
 .map-box {
-  width: clamp(190px, 18vw, 268px);
-  padding: 18px 20px;
+  width: clamp(190px, 17vw, 250px);
+  padding: 11px 13px;
 }
 .eyeline {
-  letter-spacing: 0.07em;
-  font-size: 12px;
-  color: #f2fcff;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--sub);
+  letter-spacing: 0;
+  text-transform: none;
 }
 .eyeline strong {
-  margin-left: auto;
-  font-size: 16px;
-  color: #ffdb8c;
-}
-.status-dot {
-  background: #7be6c0;
-}
-.demo-badge {
-  border: 1px solid #fbd8a7a8;
-  border-radius: 5px;
-  font-size: 10px;
-  color: #ffe290;
-  padding: 3px 6px;
-  margin-left: auto;
-}
-.ride-clock {
+  color: var(--ink);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  margin: 5px 0 17px;
-  color: #c6d7dd;
-  font-size: 18px;
-  white-space: nowrap;
 }
-.ride-clock b {
-  font: 700 clamp(31px, 3vw, 50px)/1.2 BarlowC;
-  color: white;
+.eyeline strong.up {
+  color: var(--red);
 }
-.step-number {
-  color: #8ce5d3;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  overflow: hidden;
+.map-box .profile {
+  display: block;
+  width: 100%;
+  height: 40px;
+  margin-top: 4px;
+  color: var(--ink);
+}
+#profileMark {
+  stroke: var(--red);
+}
+#mapDot {
+  fill: var(--red);
+}
+.map-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.map-stats b {
+  font-weight: 600;
+}
+.map-stats b:empty {
+  display: none;
+}
+.map-stats > span {
+  color: var(--sub);
+}
+.map-box .course-map {
+  display: none;
+  width: 100%;
+  color: var(--ink);
+}
+
+/* Bottom: the numbers you ride to, the step you are in, and the controls. */
+.hud-bottom {
+  margin-top: auto;
+  align-self: center;
+  width: min(100%, 1280px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.cue,
+.ride-alert {
+  text-align: center;
+  padding: 8px 16px;
+  line-height: 1.3;
+  font-size: clamp(14px, 1.3vw, 18px);
+  font-weight: 500;
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+.ride-alert {
+  background: var(--red);
+  color: #fff;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.deck {
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+}
+.readouts {
+  display: flex;
+}
+.readout {
+  padding: 11px clamp(12px, 1.4vw, 20px);
+  border-right: 1px solid var(--line);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.readout > span {
+  display: block;
+  font-size: 12px;
+  color: var(--sub);
+  margin-bottom: 3px;
+}
+.readout > b {
+  font-weight: 300;
+  font-size: clamp(30px, 3vw, 44px);
+  letter-spacing: -0.025em;
+}
+.readout.main > b {
+  font-weight: 500;
+}
+.readout > small {
+  font-size: 13px;
+  color: var(--sub);
+}
+/* Speed, distance and ascent are for glancing at, not riding to. */
+.readout:nth-child(n + 4) > b {
+  font-size: clamp(22px, 2vw, 28px);
 }
 #targetRow {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  line-height: 1;
-  margin: 3px 0 6px;
+  font-size: 12.5px;
+  color: var(--sub);
+  margin-top: 3px;
 }
 #targetRow b {
-  font:
-    italic 800 clamp(47px, 5vw, 80px)/1 BarlowC,
-    sans-serif;
-  letter-spacing: -0.02em;
-}
-#targetRow strong {
-  font-size: 24px;
-}
-#targetRow small,
-#limitText,
-#ghost,
-.map-stats,
-.timeline,
-.pause-card small {
-  color: #c5dbde;
-  font-size: 14px;
-}
-#limitText {
-  font-size: 15px;
-}
-#ghost {
-  margin-top: 12px;
+  font-weight: 600;
+  color: var(--ink);
 }
 .effort {
   position: relative;
-  height: 6px;
-  background: #ffffff26;
-  border-radius: 3px;
-  margin-top: 15px;
+  height: 3px;
+  background: var(--line);
+  border-radius: 2px;
+  margin-top: 6px;
 }
 .effort i {
-  background: #87e3d1;
-  border-radius: 3px;
   display: block;
   height: 100%;
+  background: var(--ink);
+  border-radius: 2px;
   transition: width 0.4s;
 }
 .effort span {
@@ -234,67 +270,71 @@ body.riding {
   left: 50%;
   top: -3px;
   width: 2px;
-  height: 12px;
-  background: #fff;
-}
-.map-box .course-map {
-  height: clamp(94px, 9vw, 138px);
-  color: #c7f8ef;
-}
-.map-box .profile {
-  height: 35px;
-  color: #92dccf;
-  border-bottom: 1px solid #d2ede830;
-}
-.map-stats {
-  margin-top: 6px;
-  font-size: 13px;
-}
-.hud-bottom {
-  margin-top: auto;
-  align-self: center;
-  width: min(100%, 1060px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-.cue,
-.ride-alert {
-  text-align: center;
-  padding: 11px 21px;
-  line-height: 1.25;
-  font-size: clamp(16px, 1.5vw, 22px);
-  font-weight: 600;
-  max-width: 90%;
-  overflow-wrap: anywhere;
-}
-.cue {
-  border-radius: 13px;
-  background: #0d242edb;
-}
-.ride-alert {
-  background: #bb311c;
-  color: #fff;
-  border-radius: 12px;
-}
-.deck {
-  width: 100%;
-  padding: 15px 22px;
-  gap: clamp(15px, 2vw, 32px);
+  height: 9px;
+  background: var(--red);
 }
 .interval {
-  min-width: 0;
   flex: 1;
+  min-width: 230px;
+  padding: 11px clamp(12px, 1.4vw, 20px);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.step-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.step-number {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ride-clock {
+  font-size: 13px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ride-clock b {
+  font-weight: 300;
+  font-size: clamp(22px, 2.1vw, 30px);
+  letter-spacing: -0.02em;
+  color: var(--ink);
 }
 .interval .blocks {
-  height: 53px;
-  border-bottom: 1px solid #9daeb4;
+  display: block;
+  width: 100%;
+  height: 30px;
+  margin-top: 4px;
+  border-bottom: 1px solid #b9b9b9;
+}
+/* Height carries the intensity; the red marker shows where you are. */
+.interval .blocks path:not([id]) {
+  fill: #c9c9c9;
+}
+#powerTrace {
+  stroke: var(--ink);
+}
+#blockMark {
+  stroke: var(--red);
 }
 .timeline {
-  margin-top: 6px;
-  font-size: 15px;
-  line-height: 1.1;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 5px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
 }
 .timeline span {
   overflow: hidden;
@@ -302,112 +342,138 @@ body.riding {
   white-space: nowrap;
 }
 .timeline span:first-child {
-  color: white;
-  font-weight: 600;
+  color: var(--ink);
+  font-weight: 500;
+}
+#limitText,
+#ghost {
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 2px;
 }
 .open-title {
   display: flex;
-  gap: 9px;
+  gap: 8px;
   align-items: center;
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 600;
 }
 .ride-actions {
-  gap: 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
 }
 .gear-controls {
-  gap: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .gear-controls div {
   text-align: center;
-  min-width: 48px;
+  min-width: 44px;
   white-space: nowrap;
+}
+.gear-controls small {
+  display: block;
+  font-size: 11px;
+  color: var(--sub);
 }
 .gear-controls b {
   display: block;
-  font: 700 30px/1.12 BarlowC;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 .round {
-  width: 55px;
-  height: 55px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  background: #29434e;
-  color: white;
-  border: 1px solid #fbfefc21;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid #cfcfcf;
 }
 .round.finish {
-  background: var(--orange);
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
 }
 .round.finish:hover {
-  background: #bc371c;
+  background: #b32218;
 }
 .round svg {
-  stroke-width: 2.25;
+  stroke-width: 2;
 }
 .live-credit {
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: #faffff;
+  font-size: 10.5px;
+  color: #fff;
   text-shadow:
-    0 1px 4px #142e3a,
-    0 0 7px #142e3a;
+    0 1px 3px #000a,
+    0 0 6px #0007;
   line-height: 1.1;
 }
+
+/* Pause and finish. */
 .pause-screen {
   display: grid;
   place-items: center;
-  background: #04141d94;
-  backdrop-filter: blur(5px);
+  background: #0b0f1299;
   padding: 18px;
   overflow: auto;
   z-index: 2;
 }
 .pause-card {
-  padding: 32px;
+  padding: 28px;
   max-width: 440px;
   overflow-wrap: anywhere;
 }
 .pause-card h2 {
-  font-size: 36px;
-  line-height: 1.07;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 .pause-card .origin {
-  color: #a4e6d6;
-  margin-bottom: 14px;
+  color: var(--sub);
+  margin-bottom: 12px;
 }
 .pause-card p {
-  color: #d9e9ec;
-  margin: 13px 0 0;
-  font-size: 17px;
+  color: #333;
+  margin: 12px 0 0;
+  font-size: 16px;
+}
+.pause-card small {
+  color: var(--sub);
+  font-size: 13px;
 }
 .pause-card .row {
-  margin-top: 23px;
-}
-.pause-card .soft {
-  background: #eff6f3;
+  margin-top: 20px;
 }
 .pause-card p.sub {
-  font-size: 14px;
+  font-size: 13px;
+  color: var(--sub);
 }
 .pause-card .short-test {
   margin-top: 12px;
-  color: #f7d6c8;
+  color: var(--sub);
 }
 .pause-card #releaseMessage:not(:empty) {
   display: block;
   margin-top: 12px;
-  color: #ffcead;
+  color: var(--red);
 }
+
+/* Hidden panels, and the map-only view. */
 #unfocus {
   display: none;
   position: absolute;
-  top: 22px;
-  right: 22px;
-  padding: 12px;
+  top: 16px;
+  right: 16px;
+  padding: 10px;
+  color: var(--ink);
 }
 .clean .hud-top,
-.clean .live-side,
 .clean .hud-bottom .deck,
 .clean .cue,
 .clean .scene-shade {
@@ -415,7 +481,7 @@ body.riding {
 }
 .clean #unfocus {
   display: flex;
-  opacity: 0.65;
+  opacity: 0.8;
 }
 .clean .ride-alert {
   position: absolute;
@@ -423,7 +489,7 @@ body.riding {
   max-width: 85vw;
 }
 .flat-view .scene-shade {
-  background: #06182666;
+  background: #0b0f1266;
 }
 .flat-view canvas {
   visibility: hidden;
@@ -431,546 +497,250 @@ body.riding {
 .flat-view .map-box {
   width: clamp(230px, 32vw, 450px);
 }
-.flat-view .course-map {
+.flat-view .map-box .course-map {
+  display: block;
   height: 150px;
+  margin-top: 6px;
 }
-.flat-view .profile {
+.flat-view .map-box .profile {
   height: 58px;
 }
-@media (max-width: 1020px) {
-  .readout {
-    padding: 0 12px;
-  }
-  .readout span {
-    font-size: 11px;
-  }
-  .readouts {
-    padding: 13px 0;
-  }
-  .ride-tools {
-    padding: 4px;
-  }
-  .ride-tools .tool {
-    width: 34px;
-    height: 36px;
-  }
-  .map-box,
-  .power-box {
-    padding: 16px;
-    width: 196px;
-  }
-  .ride-clock {
-    margin-bottom: 14px;
-  }
-  .round {
-    width: 48px;
-    height: 48px;
-  }
-  .gear-controls,
-  .ride-actions {
-    gap: 9px;
-  }
-  .gear-controls div {
-    min-width: 38px;
-  }
-  .deck {
-    padding: 12px 15px;
-  }
-  .interval .blocks {
-    height: 44px;
-  }
-  .timeline {
-    font-size: 13px;
-  }
-}
-@media (max-width: 860px) {
-  .readout {
-    padding: 0 10px;
-  }
-  .readout b {
-    font-size: 32px;
-  }
-  .readout small {
-    font-size: 12px;
-  }
+
+/* Narrower screens drop the secondary numbers first. */
+@media (max-width: 1360px) {
   .readout:nth-child(6) {
     display: none;
   }
-  .readout span {
-    font-size: 10px;
+}
+@media (max-width: 1200px) {
+  .readout:nth-child(5) {
+    display: none;
   }
-  .deck {
-    gap: 14px;
+}
+@media (max-width: 1060px) {
+  .readout:nth-child(4) {
+    display: none;
+  }
+  .round {
+    width: 44px;
+    height: 44px;
   }
   .ride-actions {
     gap: 8px;
-  }
-  .gear-controls {
-    gap: 6px;
-  }
-  .gear-controls b {
-    font-size: 26px;
+    padding: 10px 12px;
   }
 }
-@media (max-width: 720px) {
-  .hud {
-    --gap: 10px;
-  }
-  .hud-top {
-    gap: 7px;
-  }
-  .readout:nth-child(5),
-  .ride-tools .tool:nth-child(3) {
-    display: none;
-  }
-  .readout b {
-    font-size: 30px;
-  }
-  .readout {
-    padding: 0 8px;
-  }
-  .readout span {
-    font-size: 9px;
+
+/* Portrait phones and tablets: numbers, then the step, then the controls. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .deck {
+    flex-wrap: wrap;
   }
   .readouts {
-    padding: 11px 0;
+    width: 100%;
+    border-bottom: 1px solid var(--line);
   }
-  .glass {
-    border-radius: 13px;
+  .readout {
+    flex: 1;
+    min-width: 0;
   }
-  .live-side {
-    margin-top: 9px;
-    gap: 8px;
-  }
-  .power-box,
-  .map-box {
-    padding: 14px;
-    width: 178px;
-  }
-  .eyeline {
-    font-size: 11px;
-  }
-  .cue,
-  .ride-alert {
-    max-width: 100%;
-    font-size: 16px;
-  }
-  .timeline {
-    font-size: 14px;
-  }
-  .deck {
-    flex-direction: column;
-    gap: 10px;
-    padding: 12px;
+  .readout:nth-child(3) {
+    border-right: 0;
   }
   .interval {
-    width: 100%;
-  }
-  .interval .blocks {
-    height: 38px;
+    flex-basis: 100%;
+    min-width: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
   }
   .ride-actions {
     width: 100%;
     justify-content: flex-end;
-    gap: 12px;
   }
   .gear-controls {
     margin-right: auto;
-    gap: 10px;
   }
-  .round {
-    width: 49px;
-    height: 49px;
+  .map-box {
+    width: 176px;
+    padding: 9px 11px;
   }
-  .hud-bottom {
-    gap: 7px;
+  .flat-view .map-box {
+    width: 55vw;
   }
-  .map-box .profile {
-    height: 30px;
-  }
-  .map-stats {
-    font-size: 12px;
+  .flat-view .map-box .course-map {
+    height: 110px;
   }
 }
-@media (max-width: 530px) and (orientation: portrait) {
-  .readouts {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 11px 0;
-    padding: 12px 0;
+@media (max-width: 480px) {
+  #modeLabel {
+    display: none;
   }
-  .readout,
-  .readout:nth-child(5),
-  .readout:nth-child(6) {
-    display: block;
-    padding-inline: 11px;
-  }
-  .readout:nth-child(4) {
-    border-left: 0;
-  }
-  .readout span {
-    font-size: 10px;
-    letter-spacing: 0.035em;
-  }
-  .readout b {
-    font-size: 32px;
-  }
-  .readout:nth-child(n + 4) b {
-    font-size: 23px;
-  }
-  .readout small {
-    font-size: 11px;
-  }
-  .ride-tools {
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  .ride-tools .tool {
-    width: 32px;
-    height: 36px;
-  }
-  .ride-tools .tool:nth-child(3) {
-    display: flex;
-  }
-  .ride-tools svg {
-    width: 18px;
-  }
-  .power-box,
-  .map-box,
-  .flat-view .map-box {
-    padding: 12px;
-    width: 50%;
-  }
-  .map-box .course-map {
-    height: 75px;
-  }
-  .map-box .eyeline {
-    font-size: 10px;
-    gap: 3px;
-    line-height: 1.2;
-  }
-  .map-box .eyeline strong {
+  .chip {
     font-size: 13px;
+    padding: 8px 10px;
   }
-  .map-stats {
-    font-size: 11px;
+  .readout {
+    padding: 9px 11px;
   }
-  .map-box .profile,
-  .flat-view .profile {
-    height: 25px;
-  }
-  .ride-clock {
-    font-size: 14px;
-    margin: 3px 0 9px;
-  }
-  .ride-clock b {
-    font-size: 29px;
-  }
-  .step-number {
-    font-size: 12px;
-  }
-  #targetRow {
-    gap: 5px;
-    margin: 0 0 5px;
-  }
-  #targetRow b {
-    font-size: 43px;
-  }
-  #targetRow strong {
-    font-size: 18px;
-  }
-  #targetRow small {
-    font-size: 12px;
-  }
-  #limitText,
-  #ghost {
-    font-size: 12px;
-  }
-  .effort {
-    margin-top: 9px;
-    height: 4px;
-  }
-  .effort span {
-    height: 10px;
+  .readout > b {
+    font-size: 32px;
   }
   .cue,
   .ride-alert {
-    font-size: 15px;
-    padding: 9px 12px;
-  }
-  .timeline {
-    font-size: 13px;
-    gap: 5px;
-  }
-  .deck {
-    padding: 10px;
-  }
-  .interval .blocks {
-    height: 32px;
-  }
-  .round {
-    width: 46px;
-    height: 46px;
-  }
-  .round svg {
-    width: 21px;
+    font-size: 14px;
+    max-width: 100%;
+    padding: 7px 12px;
   }
   .ride-actions {
-    gap: 9px;
+    gap: 8px;
+    padding: 9px 10px;
   }
-  .gear-controls {
-    gap: 6px;
-  }
-  .gear-controls small {
-    font-size: 10px;
-  }
-  .gear-controls b {
-    font-size: 24px;
-  }
-  .live-credit {
-    font-size: 10px;
+  .ride-tools .tool {
+    width: 34px;
+    height: 34px;
   }
 }
-@media (max-width: 380px) and (orientation: portrait) {
-  .readout,
-  .readout:nth-child(n + 4) {
-    padding-inline: 7px;
+@media (max-width: 380px) {
+  .round {
+    width: 40px;
+    height: 40px;
   }
-  .readout b {
+  .gear-controls {
+    gap: 5px;
+  }
+  .readout > b {
     font-size: 28px;
   }
-  .readout span {
-    font-size: 9px;
+}
+
+/* Phones on their side: one compact row. */
+@media (max-height: 620px) and (orientation: landscape) {
+  .hud {
+    --gap: 8px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
   }
-  .readout:nth-child(n + 4) b {
-    font-size: 21px;
+  .chip {
+    font-size: 12.5px;
+    padding: 6px 10px;
   }
-  .power-box,
+  .top-right {
+    gap: 5px;
+  }
+  .ride-tools .tool {
+    width: 32px;
+    height: 32px;
+  }
   .map-box {
-    padding: 10px;
+    width: 170px;
+    padding: 8px 10px;
+  }
+  .map-box .profile {
+    height: 24px;
+  }
+  .eyeline,
+  .map-stats {
+    font-size: 11.5px;
+  }
+  .hud-bottom {
+    gap: 4px;
+  }
+  .cue,
+  .ride-alert {
+    font-size: 13px;
+    padding: 5px 12px;
+  }
+  .readout:nth-child(n + 4) {
+    display: none;
+  }
+  .readout {
+    padding: 6px 10px;
+  }
+  .readout > span {
+    font-size: 10.5px;
+    margin-bottom: 1px;
+  }
+  .readout > b {
+    font-size: 26px;
+  }
+  .readout > small {
+    font-size: 11px;
+  }
+  #targetRow {
+    font-size: 11px;
+    margin-top: 1px;
+  }
+  .effort,
+  #limitText {
+    display: none;
+  }
+  .interval {
+    padding: 6px 10px;
+    min-width: 150px;
+  }
+  .step-number,
+  .ride-clock,
+  .timeline {
+    font-size: 11.5px;
+  }
+  .ride-clock b {
+    font-size: 19px;
+  }
+  .interval .blocks {
+    height: 16px;
+    margin-top: 2px;
+  }
+  .timeline {
+    margin-top: 3px;
+  }
+  .ride-actions {
+    gap: 7px;
+    padding: 6px 10px;
   }
   .round {
     width: 40px;
     height: 40px;
   }
-  .ride-actions {
-    gap: 6px;
-  }
-  .live-side {
-    gap: 6px;
-  }
-  .status-dot {
-    display: none;
-  }
-  .cue,
-  .ride-alert {
-    font-size: 14px;
-  }
-  .demo-badge {
-    font-size: 9px;
-  }
-  .eyeline {
-    font-size: 10px;
-  }
-}
-@media (max-height: 620px) and (orientation: landscape) {
-  .hud {
-    --gap: 9px;
-    padding-bottom: max(5px, env(safe-area-inset-bottom));
-  }
-  .hud-top {
-    gap: 10px;
-  }
-  .readouts {
-    padding: 8px 0;
-  }
-  .readout {
-    padding: 0 10px;
-  }
-  .readout b {
-    font-size: 26px;
-  }
-  .readout span {
-    font-size: 10px;
-  }
-  .readout small {
-    font-size: 11px;
-  }
-  .readout:nth-child(5) {
-    display: block;
-  }
-  .live-side {
-    margin-top: 8px;
-  }
-  .power-box,
-  .map-box,
-  .flat-view .map-box {
-    width: 174px;
-    padding: 11px 13px;
-  }
-  .map-box .course-map,
-  .flat-view .course-map {
-    height: 64px;
-  }
-  .map-box .profile,
-  .flat-view .profile {
-    height: 23px;
-  }
-  .map-stats {
-    font-size: 11px;
-  }
-  .ride-clock {
-    margin: 0 0 6px;
-    font-size: 14px;
-  }
-  .ride-clock b {
-    font-size: 24px;
-  }
-  .step-number {
-    font-size: 11px;
-  }
-  #targetRow {
-    margin: 0;
-  }
-  #targetRow b {
-    font-size: 35px;
-  }
-  #targetRow strong {
-    font-size: 19px;
-  }
-  #limitText,
-  #targetRow small,
-  #ghost {
-    font-size: 12px;
-  }
-  .effort {
-    display: none;
-  }
-  .eyeline {
-    font-size: 10px;
-  }
-  .eyeline strong {
-    font-size: 13px;
-  }
-  .deck {
-    padding: 8px 13px;
-    flex-direction: row;
-  }
-  .ride-actions {
-    width: auto;
-    gap: 7px;
-  }
-  .round {
-    width: 41px;
-    height: 41px;
-  }
   .round svg {
     width: 18px;
-  }
-  .cue,
-  .ride-alert {
-    font-size: 14px;
-    padding: 6px 12px;
-  }
-  .hud-bottom {
-    gap: 5px;
-  }
-  .interval .blocks {
-    height: 28px;
-  }
-  .timeline {
-    font-size: 12px;
-  }
-  .live-credit {
-    font-size: 9px;
-  }
-  .gear-controls b {
-    font-size: 23px;
-  }
-  .gear-controls small {
-    font-size: 10px;
-  }
-}
-@media (max-height: 420px) and (orientation: landscape) {
-  .map-box,
-  .power-box,
-  .flat-view .map-box {
-    width: 152px;
-    padding: 9px 10px;
-  }
-  .map-box .course-map {
-    height: 49px;
-  }
-  .map-box .profile {
-    display: none;
-  }
-  .ride-clock b {
-    font-size: 22px;
-  }
-  .hud-bottom {
-    position: absolute;
-    bottom: max(4px, env(safe-area-inset-bottom));
-    left: max(9px, env(safe-area-inset-left));
-    right: max(9px, env(safe-area-inset-right));
-    width: auto;
-  }
-  .cue,
-  .ride-alert {
-    position: absolute;
-    bottom: calc(100% + 10px);
-    font-size: 13px;
-    text-align: center;
-    width: max-content;
-    max-width: calc(100vw - 355px);
-  }
-  .ride-alert {
-    z-index: 1;
-  }
-  .ride-alert:not([hidden]) + .cue {
-    display: none;
-  }
-  .interval .blocks {
-    height: 20px;
-  }
-  .readout span {
-    font-size: 9px;
   }
   .gear-controls {
     gap: 6px;
   }
-  .readout:nth-child(6) {
-    display: none;
+  .gear-controls div {
+    min-width: 36px;
   }
-  .deck {
-    padding: 8px 12px;
+  .gear-controls b {
+    font-size: 19px;
+  }
+  .gear-controls small {
+    font-size: 10px;
+  }
+  .live-credit {
+    font-size: 9px;
+  }
+  .pause-card {
+    padding: 20px 24px;
+  }
+  .pause-card h2 {
+    font-size: 23px;
+  }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  .map-box .profile {
+    height: 18px;
+  }
+  .timeline span:last-child {
+    display: none;
   }
   .live-credit {
     font-size: 8px;
   }
-  .readout b {
-    font-size: 22px;
-  }
-  .ride-clock {
-    margin-bottom: 4px;
-  }
-  #targetRow b {
-    font-size: 31px;
-  }
-  .pause-card {
-    padding: 20px 26px;
-  }
-  .pause-card h2 {
-    font-size: 26px;
-  }
 }
-@media (max-width: 680px) and (orientation: landscape) {
-  .readout:nth-child(5) {
+@media (max-width: 700px) and (orientation: landscape) {
+  .readout:nth-child(3) {
     display: none;
   }
-  .readout {
-    padding: 0 8px;
-  }
-  .ride-tools .tool {
-    width: 30px;
+  .gear-controls div {
+    min-width: 30px;
   }
 }

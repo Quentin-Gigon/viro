@@ -17,10 +17,15 @@ import {
 import { timeText, total } from './workouts.mjs';
 import { Session, summarize } from './session.mjs';
 import { RideMotion } from './motion.mjs';
-import { locate } from './routes.mjs';
+import { locate, crest } from './routes.mjs';
 import { api, backup, upload, dropLocal } from './data.mjs';
 import { bluetoothError } from './bluetooth.mjs';
 
+// Set whenever the page is hidden, cleared by the ride clock once it has seen it.
+let wentHidden = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) wentHidden = true;
+});
 const text = (id, value) => {
   const el = $(id);
   if (el && el.textContent !== String(value)) el.textContent = value;
@@ -36,36 +41,40 @@ function markup(run) {
     <canvas id="landscape"></canvas><div class="scene-shade"></div></div>
     <div class="hud">
       <div class="hud-top">
-        <div class="readouts glass">
-          ${metric('Power', 'power', 'W')}${metric('Cadence', 'cadence', 'rpm')}${metric('Heart rate', 'heart', 'bpm')}
-          ${metric('Speed', 'speed', 'km/h')}${metric('Distance', 'distance', 'km')}${metric('Ascent', 'ascent', 'm')}
+        <div class="chip glass">
+          <span class="status-dot"></span><b>${esc(r.name)}</b><span id="modeLabel">${modes[run.mode]}</span>${run.demo ? '<b class="demo-badge">Demo</b>' : ''}
         </div>
-        <div class="ride-tools glass">
-          ${tool('audio', 'audio', 'Toggle cues') + tool('focus', 'focus', 'Hide panels') + tool('fullscreen', 'full', 'Full screen')}
-        </div>
-      </div>
-      <div class="live-side">
-        <div class="power-box glass">
-          <div class="eyeline"><span class="status-dot"></span><span id="modeLabel">${modes[run.mode]}</span>${run.demo ? '<b class="demo-badge">DEMO</b>' : ''}</div>
-          <div class="ride-clock"><b id="rideTime">00:00</b><span id="totalTime">${run.planned ? ' / ' + timeText(run.planned) : ''}</span></div>
-          <div class="step-number" id="stepLabel"></div>
-          <div id="targetRow"><b id="target">–</b><strong> W</strong><small>target</small></div>
-          <div id="limitText">${p.cadence ? p.cadence.join('–') + ' rpm' : ''} ${p.hrLimit ? ' · &lt; ' + p.hrLimit + ' bpm' : ''}</div>
-          <div class="effort"><i id="effortBar"></i><span></span></div>
-          <div id="ghost" hidden></div>
-        </div>
-        <div class="map-box glass">
-          <div class="eyeline"><span>${esc(r.name)}</span><strong id="grade">0%</strong></div>
-          ${miniMap(r, true)}${profile(r, true)}
-          <div class="map-stats"><span id="lap">Lap 1</span><b id="lapRemaining">${km(r.length)} km left</b></div>
+        <div class="top-right">
+          <div class="ride-tools glass">
+            ${tool('audio', 'audio', 'Toggle cues') + tool('focus', 'focus', 'Hide panels') + tool('fullscreen', 'full', 'Full screen')}
+          </div>
+          <div class="map-box glass">
+            <div class="eyeline"><span id="climbLabel">Road ahead</span><strong id="grade">0%</strong></div>
+            ${profile(r, true)}
+            <div class="map-stats"><b id="crest"></b><span><span id="lap">Lap 1</span> · <span id="lapRemaining">${km(r.length)} km left</span></span></div>
+            ${miniMap(r, true)}
+          </div>
         </div>
       </div>
       <div class="hud-bottom">
         <div class="ride-alert" id="alert" hidden role="alert"></div>
         <div class="cue glass" id="cue"></div>
         <div class="deck glass">
-          <div class="interval">${run.planned ? blocks(p, true) : '<div class="open-title">' + icon('mountain') + ' Open ride</div>'}
+          <div class="readouts">
+            <div class="readout main"><span>Power</span><b id="power">–</b> <small>W</small>
+              <div id="targetRow">target <b id="target">–</b> W</div>
+              <div class="effort"><i id="effortBar"></i><span></span></div>
+            </div>
+            ${metric('Heart rate', 'heart', 'bpm')}${metric('Cadence', 'cadence', 'rpm')}
+            ${metric('Speed', 'speed', 'km/h')}${metric('Distance', 'distance', 'km')}${metric('Ascent', 'ascent', 'm')}
+          </div>
+          <div class="interval">
+            <div class="step-head"><span class="step-number" id="stepLabel"></span>
+              <span class="ride-clock"><b id="rideTime">00:00</b><span id="totalTime">${run.planned ? ' / ' + timeText(run.planned) : ''}</span></span></div>
+            ${run.planned ? blocks(p, true) : '<div class="open-title">' + icon('mountain') + ' Open ride</div>'}
             <div class="timeline"><span id="intervalLeft"></span><span id="nextStep"></span></div>
+            <div id="limitText">${p.cadence ? p.cadence.join('–') + ' rpm' : ''} ${p.hrLimit ? ' · &lt; ' + p.hrLimit + ' bpm' : ''}</div>
+            <div id="ghost" hidden></div>
           </div>
           <div class="ride-actions">
             <div id="shiftPanel" class="gear-controls" ${!run.canShift ? 'hidden' : ''}>
@@ -193,7 +202,6 @@ export class RideView {
           : 'high'
         : settings.quality;
     const flat = () => {
-      this.building = false;
       if (!this.stopped) {
         $('ride').classList.add('flat-view');
         this.closeView();
@@ -218,9 +226,6 @@ export class RideView {
       // Swiss courses ride the surveyed terrain, roads, buildings and trees.
       // Anything else, or a failed survey load, keeps the stylised scenery.
       let scene = null;
-      // Building the scenery and compiling its shaders can hold the page for
-      // a few seconds. That gap is ours, not an idle screen: don't pause for it.
-      this.building = true;
       if (['alpine', 'buchenegg', 'zurich'].includes(route.id) && settings.scenery !== 'stylised') {
         try {
           const { createField } = await import('./field/landscape.mjs');
@@ -250,7 +255,6 @@ export class RideView {
     }
   }
   closeView() {
-    this.building = false;
     this.resize?.disconnect();
     cancelAnimationFrame(this.raf);
     this.scene?.dispose();
@@ -275,7 +279,6 @@ export class RideView {
         time,
         reducedMotion: this.reduced.matches,
       });
-      this.building = false;
       if (this.run.active) this.requestFrame();
     } catch (e) {
       this.closeView();
@@ -320,12 +323,14 @@ export class RideView {
     if (this.stopped) return;
     const r = this.run,
       now = performance.now(),
-      stalled = this.building || this.settling;
+      away = wentHidden;
     let dt = (now - this.last) / 1000;
     this.last = now;
-    // One tick of grace after the scenery's first frame, then normal checks.
-    this.settling = this.building;
-    if (stalled && dt > 3) dt = 0.2;
+    wentHidden = document.hidden;
+    // A long gap means the screen was off or the tab hidden: the session pauses.
+    // A gap while the page stayed visible is our own doing (building scenery,
+    // loading the next stretch of terrain), so the rider keeps their time.
+    if (dt > 3 && dt < 30 && !away) dt = 3;
     if (r.phase === 'paused' || this.finishing) return;
     const values = this.trainer.read(now);
     if (r.phase === 'waiting' && this.trainer.lastPower <= this.armAt) values.watts = null;
@@ -385,6 +390,11 @@ export class RideView {
     text('target', num(r.target));
     text('grade', (r.grade > 0 ? '+' : '') + r.grade.toFixed(1) + '%');
     text('gear', r.isErg ? (r.bias > 0 ? '+' : '') + r.bias + ' W' : r.gear);
+    // The question riders ask on a climb: how far, and how much higher.
+    const top = crest(r.route, pos.meters);
+    text('climbLabel', top ? 'To the top' : 'Road ahead');
+    text('crest', top ? km(top.meters) + ' km · ' + Math.round(top.rise) + ' m to go' : '');
+    $('grade').classList.toggle('up', r.grade >= 3);
     text('lap', 'Lap ' + (pos.lap + 1));
     text('lapRemaining', km(r.route.length - pos.meters) + ' km left');
     text(

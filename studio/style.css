@@ -31,22 +31,19 @@
   font-display: swap;
 }
 :root {
-  --paper: #f4f3ed;
-  --card: #fffefa;
-  --ink: #112f3a;
-  --sub: #526970;
-  --orange: #df3f22;
-  --rule: #d8dcd5;
-  --teal: #127368;
-  --fill: #e9efec;
-  --radius: 19px;
-  --shadow: 0 2px 3px #173a4310, 0 9px 30px #173a4305;
-  font-family:
-    Barlow,
-    -apple-system,
-    system-ui,
-    sans-serif;
-  font-weight: 500;
+  --paper: #f5f5f4;
+  --card: #fff;
+  --ink: #111;
+  --sub: #666;
+  --orange: #d52b1e;
+  --rule: #e2e2e2;
+  --teal: #111;
+  --fill: #ededed;
+  --radius: 8px;
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --shadow: 0 1px 2px #0000000d, 0 4px 18px #00000008;
+  font-family: var(--sans);
+  font-weight: 400;
   line-height: 1.4;
   background: var(--paper);
   color: var(--ink);
@@ -161,7 +158,7 @@ h3 {
 }
 #header {
   border-bottom: 1px solid var(--rule);
-  background: #f8f7f2;
+  background: #fafafa;
   padding-top: env(safe-area-inset-top);
 }
 .top {
@@ -177,9 +174,7 @@ h3 {
   white-space: nowrap;
 }
 .wordmark {
-  font:
-    italic 800 30px/1 BarlowC,
-    sans-serif;
+  font: 700 21px/1 var(--sans);
   letter-spacing: -0.03em;
   color: var(--ink);
   margin-right: 3px;
@@ -250,7 +245,7 @@ nav {
   flex: none;
 }
 .tool:hover {
-  background: #173a430c;
+  background: #0000000a;
 }
 .device-pill {
   font-size: 15px;
@@ -258,7 +253,7 @@ nav {
   padding: 10px 14px;
   background: var(--card);
   border-radius: 40px;
-  border: 1px solid #d4dad6;
+  border: 1px solid #dcdcdc;
 }
 .dot,
 .synced b,
@@ -267,15 +262,15 @@ nav {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #99a6a8;
+  background: #a8a8a8;
 }
 .ready .dot,
 .synced b {
-  background: #149077;
+  background: #1a9b6c;
 }
 .ready {
   color: var(--teal);
-  border-color: #8fc6b5;
+  border-color: #bdbdbd;
 }
 .eyebrow-row,
 .under-hero,
@@ -306,7 +301,7 @@ nav {
   grid-template-columns: 44.5% 55.5%;
   background: var(--card);
   position: relative;
-  border-radius: 22px;
+  border-radius: 10px;
   overflow: hidden;
   box-shadow: var(--shadow);
   isolation: isolate;
@@ -315,7 +310,7 @@ nav {
   grid-area: 1/2;
   position: relative;
   overflow: hidden;
-  background: #8dbcc4;
+  background: #cfd4d8;
 }
 .art img {
   position: absolute;
@@ -327,11 +322,11 @@ nav {
 }
 .map-label {
   border-radius: 30px;
-  box-shadow: 0 2px 7px #102a370d;
+  box-shadow: 0 2px 7px #0000000d;
   position: absolute;
   top: 21px;
   left: 22px;
-  background: #fffef4ed;
+  background: #fffffff0;
   padding: 10px 15px;
   font-size: 15px;
   color: var(--ink);
@@ -356,10 +351,8 @@ nav {
 .origin,
 .eyeline,
 .pill {
-  text-transform: uppercase;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.095em;
+  font-size: 12.5px;
+  font-weight: 500;
   gap: 6px;
 }
 .origin {
@@ -370,12 +363,8 @@ nav {
   stroke-width: 1.35;
 }
 .display {
-  font:
-    italic 800 clamp(48px, 5.55vw, 80px)/1 BarlowC,
-    Impact,
-    sans-serif;
-  letter-spacing: -0.033em;
-  text-transform: uppercase;
+  font: 600 clamp(34px, 3.9vw, 56px)/1.04 var(--sans);
+  letter-spacing: -0.035em;
   margin: 9px 5px 15px 0;
   overflow-wrap: anywhere;
 }
@@ -401,7 +390,7 @@ nav {
   color: var(--teal);
 }
 .facts svg {
-  color: #597279;
+  color: #666;
 }
 .note {
   font-size: 16px;
@@ -422,7 +411,7 @@ nav {
   height: 49px;
 }
 .step-preview .blocks {
-  border-bottom: 1px solid #b9c5be;
+  border-bottom: 1px solid #c4c4c4;
 }
 .preview-labels {
   gap: 6px;
@@ -459,10 +448,10 @@ nav {
 .primary {
   background: var(--orange);
   color: #fff;
-  box-shadow: 0 1px 2px #57190a0f;
+  box-shadow: 0 1px 2px #0000000f;
 }
 .primary:hover {
-  background: #c33719;
+  background: #b32218;
 }
 .cta .primary {
   font-size: 18px;
@@ -475,7 +464,7 @@ nav {
 }
 .soft:hover,
 .device-pill:hover {
-  background: #dfe9e5;
+  background: #e2e2e2;
 }
 .textbutton,
 .tabular {
@@ -527,14 +516,14 @@ nav {
 .route-card {
   text-align: left;
   display: block;
-  border-radius: 16px;
+  border-radius: 8px;
   background: var(--card);
   overflow: hidden;
   box-shadow: var(--shadow);
-  border: 1px solid #d7dcd5;
+  border: 1px solid #e0e0e0;
 }
 .route-card:hover {
-  box-shadow: 0 5px 22px #0b37401a;
+  box-shadow: 0 5px 22px #0000001a;
   transform: translateY(-2px);
 }
 .route-card[aria-pressed='true'] {
@@ -545,7 +534,7 @@ nav {
   aspect-ratio: 2.35;
   position: relative;
   overflow: hidden;
-  background: #90a7b1;
+  background: #b0b0b0;
 }
 .thumb img {
   object-fit: cover;
@@ -563,7 +552,7 @@ nav {
 .swiss {
   height: 21px;
   width: 21px;
-  background: #e53823;
+  background: #d52b1e;
   border-radius: 5px;
 }
 .swiss::before,
@@ -595,14 +584,14 @@ nav {
 .pill {
   display: inline-flex;
   font-size: 11px;
-  background: #112f3aeb;
+  background: #111111eb;
   color: white;
   padding: 6px 9px;
   border-radius: 6px;
 }
 .warning {
-  background: #ffdec7;
-  color: #903c0c;
+  background: #fde3e0;
+  color: #9c1f15;
 }
 .caption {
   padding: 14px 17px 17px;
@@ -678,12 +667,12 @@ footer {
   font-size: 15px;
   padding: 13px 15px;
   margin: 0 0 15px;
-  background: #fce7d1;
-  color: #733e18;
+  background: #f3f3f3;
+  color: #444;
 }
 .tip {
-  background: #e3f2eb;
-  color: #125749;
+  background: #eef6f1;
+  color: #17694f;
   margin: 0;
 }
 .notice .inline {
@@ -744,7 +733,7 @@ footer {
   gap: 18px;
 }
 .empty img {
-  border-radius: 14px;
+  border-radius: 8px;
   width: 300px;
   max-width: 95%;
 }
@@ -809,10 +798,10 @@ dialog {
   border: 0;
   color: var(--ink);
   padding: 0;
-  border-radius: 22px;
+  border-radius: 10px;
   width: min(510px, calc(100% - 32px));
   max-height: min(90svh, 940px);
-  box-shadow: 0 16px 120px #0a203840;
+  box-shadow: 0 16px 120px #00000040;
   background: var(--card);
   overflow: auto;
   overscroll-behavior: contain;
@@ -821,7 +810,7 @@ dialog.wide {
   width: min(620px, calc(100% - 20px));
 }
 dialog::backdrop {
-  background: #0b263a80;
+  background: #0b0f1280;
   backdrop-filter: blur(5px);
 }
 .dialog-head {
@@ -875,11 +864,11 @@ dialog::backdrop {
   transform: translateX(-50%);
   padding: 14px 20px;
   color: white;
-  background: #0c2a35;
-  border-radius: 13px;
+  background: #111;
+  border-radius: 8px;
   max-width: min(91vw, 540px);
   width: max-content;
-  box-shadow: 0 5px 30px #112b3c36;
+  box-shadow: 0 5px 30px #00000036;
   font-weight: 600;
   pointer-events: none;
   text-align: center;
@@ -950,7 +939,7 @@ dialog #toast {
 .summary-metrics > div {
   min-width: 0;
   border-radius: 12px;
-  background: #f1f3ed;
+  background: #f3f3f3;
   padding: 12px;
 }
 .summary-metrics small {
@@ -960,9 +949,8 @@ dialog #toast {
 .summary-metrics strong,
 .summary-metrics b {
   display: block;
-  font:
-    700 24px/1.15 BarlowC,
-    sans-serif;
+  font: 400 24px/1.15 var(--sans);
+  letter-spacing: -0.02em;
   margin-top: 4px;
 }
 form,
@@ -983,7 +971,7 @@ select {
   font-size: 16px;
   padding: 11px 13px;
   border-radius: 9px;
-  border: 1px solid #c1cecb;
+  border: 1px solid #cfcfcf;
   background: white;
   font-weight: 500;
 }
@@ -1054,7 +1042,8 @@ input[type='range'] {
   margin: 16px 0;
 }
 .remote-watts b {
-  font: italic 800 clamp(74px, 13vw, 126px)/1 BarlowC;
+  font: 300 clamp(74px, 13vw, 126px)/1 var(--sans);
+  letter-spacing: -0.04em;
   color: var(--ink);
 }
 .remote-values {
@@ -1074,11 +1063,11 @@ input[type='range'] {
 .remote-actions button {
   background: var(--ink);
   color: white;
-  border-radius: 18px;
+  border-radius: 10px;
   height: clamp(92px, 17vh, 162px);
 }
 #remoteGear {
-  font: 700 32px/1.1 BarlowC;
+  font: 500 32px/1.1 var(--sans);
 }
 #remPause {
   width: 100%;
@@ -1256,7 +1245,7 @@ input[type='range'] {
   .hero {
     display: flex;
     flex-direction: column;
-    border-radius: 16px;
+    border-radius: 8px;
   }
   .art {
     height: clamp(165px, 49vw, 270px);
@@ -1554,8 +1543,8 @@ input[type='range'] {
   align-items: center;
   flex-direction: column;
   padding: 16px;
-  background: #eff2ec;
-  border-radius: 16px;
+  background: #f1f1f1;
+  border-radius: 8px;
 }
 .remote-code img {
   display: block;
@@ -1675,4 +1664,9 @@ input#scrub {
 .split-detail th:first-child {
   text-align: left;
   padding-left: 0;
+}
+
+/* Workout shape in one neutral tone: height carries the intensity. */
+.blocks path:not([id]) {
+  fill: #c9c9c9;
 }

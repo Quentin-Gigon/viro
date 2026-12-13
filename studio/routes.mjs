@@ -101,6 +101,26 @@ export function locate(route, distance) {
     mapY: lerp(route.map[a][1], route.map[b][1]),
   };
 }
+// The next summit ahead on this lap: the highest point reached before the road
+// drops 20 m again. Null on descents, flats and within 100 m of the top.
+export function crest(route, meters) {
+  const points = route.points,
+    here = locate(route, meters).altitude;
+  let top = here,
+    at = meters;
+  for (let i = 0; i < points.length; i++) {
+    const [x, y] = points[i];
+    if (x <= meters) continue;
+    if (y > top) {
+      top = y;
+      at = x;
+    } else if (top - y > 20) break;
+  }
+  const rise = top - here,
+    run = at - meters;
+  // A real climb: at least 25 m up at 2 % or more on average.
+  return rise >= 25 && run >= 100 && rise / run >= 0.02 ? { meters: run, rise } : null;
+}
 export function advance(speed, watts, grade, kg, dt) {
   // Power balance at the rear wheel. Limit launch force and brake gently above 54 km/h.
   const mass = kg + 9,
