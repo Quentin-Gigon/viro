@@ -1,0 +1,122 @@
+// Each vertex uses local east, absolute orthometric height and local south.
+// The route axis is the same geodesic distance the session and FIT exporter use.
+export const mapped = (id) => ['alpine','buchenegg','zurich'].includes(id);
+
+export function decodeGround(buffer, id) {
+  const size = new DataView(buffer).getUint32(0,true);
+  if (size>180000 || size%4) throw Error('Invalid course header');
+  const info=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,size)));
+  const {nodes,points,faces}=info;
+  if(info.format!==1 || info.id!==id || !mapped(id) || !(info.length>0) ||
+    ![nodes,points,faces].every(n=>Number.isSafeInteger(n)&&n>1) ||
+    buffer.byteLength!==4+size+4*(7*nodes+3*points+3*faces))throw Error('Invalid course geometry');
+  const data=new Int32Array(buffer,size+4);
+  let offset=0;
+  function read(count,stride,output,scale){
+    const out=new output(count*stride);
+    for(let axis=0;axis<stride;axis++){
+      let acc=0;
+      for(let i=axis; i<out.length;i+=stride){
+        acc+=data[offset++];
+        out[i]=acc*scale;
+      }
+    }
+    return out;
+  }
+  const track=read(nodes,7,Float32Array,.01), vertices=read(points,3,Float32Array,.01),
+        triangles=read(faces,3,Uint32Array,1);
+  return {info,track,vertices,triangles};
+}
+
+export async function loadGround(id){
+  if(!mapped(id))throw Error('No survey for this course');
+  const response=await fetch(new URL(`./${id}/ground.bin`,import.meta.url));
+  if(!response.ok) throw Error('Terrain file unavailable');
+  const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
+  return decodeGround(await new Response(stream).arrayBuffer(),id);
+}
+
+function cubic(a,b,c,d,t) {
+  return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)));
+}
+export function center(field,d){
+  const {track,info}=field;
+  const max=info.nodes-1;
+  const i=Math.min(max,Math.max(0,d*max/info.length)), b=Math.min(max-1,Math.floor(i)), t=i-b;
+  const sample=k=>{
+    const a=track[7*b+k],c=track[7*(b+1)+k];
+    return cubic(b?track[7*(b-1)+k]:2*a-c,a,c,b+2<=max?track[7*(b+2)+k]:2*c-a,t);
+  };
+  return {x:sample(0),y:sample(1),z:sample(2),width:sample(3)};
+}
+
+// At a bend the rider looks through the turn. This only changes the view.
+// A camera never cuts directly between the 18 m profile sample points.
+export function eyeAt(field,d,speed=0,reduced=false){
+  const p=center(field,d),a=center(field,d-2.75),b=center(field,d+2.75);
+  const tx=b.x-a.x,tz=b.z-a.z, norm=Math.hypot(tx,tz)||1;
+  const f=center(field,d-3.5),g=center(field,d+8.5);
+  const dx=g.x-f.x, dz=g.z-f.z, len=Math.hypot(dx,dz)||1;
+  const moving=reduced?0:Math.min(1,speed*.18);
+  const line=Math.min(p.width*.55,1.46);
+  const offset=line+moving*.01*Math.sin(d*1.3);
+  const x=p.x-tz/norm*offset,z=p.z+tx/norm*offset;
+  const y=p.y+1.56-line*.013+moving*.003*Math.sin(d*2.6);
+  const slope=(g.y-f.y)/Math.max(3,len);
+  const turn=(tx*dz-tz*dx)/(len*norm);
+  // Both directions share the same centreline at the Küsnacht turnaround.
+  // Draw a U-turn between the lanes, without changing the logged distance.
+  const delta=d-6427.7;
+  if(field.info.id==='zurich' && Math.abs(delta)<15){
+    const start=center(field,6415.7), end=center(field,6427.7);
+    const mag=Math.hypot(end.x-start.x,end.z-start.z);
+    const ex=(end.x-start.x)/mag, ez=(end.z-start.z)/mag;
+    const ease=t=>t*t*(3-2*t);
+    const u=ease(Math.min(1,Math.max(0,.5+delta/17)));
+    const theta=Math.PI*u;
+    const r=1.46+1.18*Math.sin(theta);
+    const forward=-Math.hypot(delta,2.64)+2.64*Math.sin(theta);
+    const lateral=r*Math.cos(theta);
+    const blend=ease(Math.min(1,(15-Math.abs(delta))/6));
+    const mix=(a,b)=>a+(b-a)*blend;
+    return {x:mix(x,end.x+ex*forward-ez*lateral),y,z:mix(z,end.z+ez*forward+ex*lateral),
+      dx:mix(dx/len,ex*Math.cos(theta)+ez*Math.sin(theta)),
+      dz:mix(dz/len,ez*Math.cos(theta)-ex*Math.sin(theta)),dy:slope-.047,roll:0};
+  }
+  return {x,y,z,dx:dx/len,dz:dz/len,dy:slope-.047,roll:-turn*moving*.19};
+}
+
+// Build a sparse lookup over near triangles so structures and trees can be
+// grounded on the actual rendered triangles, including along a road cutting.
+export function surfaceHeight(field) {
+  const {vertices:v,triangles:t,info}=field;
+  const bins = new Map();
+  const coord=x=>Math.floor(x/30);
+  const bucket=(x,z)=>x*2048+z;
+  for(let i=0;i<t.length;i+=3){
+    const a=t[i]*3,b=t[i+1]*3,c=t[i+2]*3;
+    const x0=coord(Math.min(v[a],v[b],v[c])),x1=coord(Math.max(v[a],v[b],v[c]));
+    const z0=coord(Math.min(v[a+2],v[b+2],v[c+2])),z1=coord(Math.max(v[a+2],v[b+2],v[c+2]));
+    if(x0>200||z0>200||x1< -200||z1< -200)continue;
+    for(let col=x0;col<=x1;col++)for(let row=z0;row<=z1;row++){
+      const key=bucket(col,row),bin=bins.get(key);
+      if(bin)bin.push(i);else bins.set(key,[i]);
+    }
+  }
+  return function heightAt(e,n){
+    const x=e-info.east,z=info.north-n;
+    const candidates=bins.get(bucket(coord(x),coord(z)));
+    if(!candidates)return NaN;
+    for(const i of candidates){
+      const a=t[i]*3,b=t[i+1]*3,c=t[i+2]*3;
+      const x0=v[a],z0=v[a+2],x1=v[b]-x0,z1=v[b+2]-z0,x2=v[c]-x0,z2=v[c+2]-z0;
+      const det=x1*z2-z1*x2;
+      if(Math.abs(det)<1e-8)continue;
+      const u=((x-x0)*z2-(z-z0)*x2)/det;
+      if(u< -1e-6||u>1.000001)continue;
+      const w=(x1*(z-z0)-z1*(x-x0))/det;
+      if(w>= -1e-6 && w+u<=1.000001) return v[a+1]+u*(v[b+1]-v[a+1])+w*(v[c+1]-v[a+1]);
+    }
+    return NaN;
+  };
+}

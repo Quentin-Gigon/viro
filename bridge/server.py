@@ -26,6 +26,7 @@ TYPES = {
     ".md": "text/plain",
     ".txt": "text/plain",
     ".webp": "image/webp",
+    ".bin": "application/octet-stream",
     ".jpg": "image/jpeg",
     ".png": "image/png",
     ".LICENSE": "text/plain",

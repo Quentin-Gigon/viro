@@ -193,6 +193,7 @@ export class RideView {
           : 'high'
         : settings.quality;
     const flat = () => {
+      this.building = false;
       if (!this.stopped) {
         $('ride').classList.add('flat-view');
         this.closeView();
@@ -214,11 +215,31 @@ export class RideView {
         },
         { once: true },
       );
-      this.scene = createScenery(canvas, {
-        theme: route.id === 'custom' ? 'alpine' : route.id,
-        quality,
-        profile: route,
-      });
+      // Swiss courses ride the surveyed terrain, roads, buildings and trees.
+      // Anything else, or a failed survey load, keeps the stylised scenery.
+      let scene = null;
+      // Building the scenery and compiling its shaders can hold the page for
+      // a few seconds. That gap is ours, not an idle screen: don't pause for it.
+      this.building = true;
+      if (['alpine', 'buchenegg', 'zurich'].includes(route.id) && settings.scenery !== 'stylised') {
+        try {
+          const { createField } = await import('./field/landscape.mjs');
+          scene = await createField(canvas, { profile: route, quality });
+        } catch (e) {
+          console.warn('Surveyed scenery unavailable, using stylised view', e);
+        }
+      }
+      if (this.stopped) {
+        scene?.dispose();
+        return;
+      }
+      this.scene =
+        scene ||
+        createScenery(canvas, {
+          theme: route.id === 'custom' ? 'alpine' : route.id,
+          quality,
+          profile: route,
+        });
       this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
       this.resize = new ResizeObserver(() => this.requestFrame());
       this.resize.observe(canvas);
@@ -229,6 +250,7 @@ export class RideView {
     }
   }
   closeView() {
+    this.building = false;
     this.resize?.disconnect();
     cancelAnimationFrame(this.raf);
     this.scene?.dispose();
@@ -253,6 +275,7 @@ export class RideView {
         time,
         reducedMotion: this.reduced.matches,
       });
+      this.building = false;
       if (this.run.active) this.requestFrame();
     } catch (e) {
       this.closeView();
@@ -297,8 +320,12 @@ export class RideView {
     if (this.stopped) return;
     const r = this.run,
       now = performance.now(),
-      dt = (now - this.last) / 1000;
+      stalled = this.building || this.settling;
+    let dt = (now - this.last) / 1000;
     this.last = now;
+    // One tick of grace after the scenery's first frame, then normal checks.
+    this.settling = this.building;
+    if (stalled && dt > 3) dt = 0.2;
     if (r.phase === 'paused' || this.finishing) return;
     const values = this.trainer.read(now);
     if (r.phase === 'waiting' && this.trainer.lastPower <= this.armAt) values.watts = null;

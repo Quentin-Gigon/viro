@@ -95,7 +95,9 @@ def run(folder, save):
             page.on(
                 "console",
                 lambda e: (
-                    errors.append(e.text) if e.type == "error" or "Map view active" in e.text else None
+                    errors.append(e.text)
+                    if e.type == "error" or "Map view active" in e.text or "Surveyed scenery unavailable" in e.text
+                    else None
                 ),
             )
             page.on(
