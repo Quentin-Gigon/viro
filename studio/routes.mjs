@@ -106,11 +106,20 @@ export function advance(speed, watts, grade, kg, dt) {
   const mass = kg + 9,
     gravity = 9.80665,
     v = Math.max(0, speed);
-  const drive = Math.min(mass * 1.35, (Math.max(0, watts) * 0.967) / Math.max(v, 1.6));
+  const power = Math.max(0, watts) * 0.967;
+  const drive = Math.min(mass * 1.35, power / Math.max(v, 1.6));
   const drag = 0.5 * 1.18 * 0.335 * v * v,
     rolling = mass * gravity * 0.004,
     slope = mass * gravity * grade * 0.01;
   const brake = mass * Math.max(0, v - 15) * 1.4;
+  if (v < 1.6 && slope > 0 && power > 0) {
+    // A fixed launch speed can pin a pedalling rider at zero on steep pitches.
+    // Solve vNext = coast + dt * power / (mass * vNext) for its positive root.
+    // This stays stable from rest while still limiting launch acceleration.
+    const coast = v - (dt * (drag + rolling + slope)) / mass;
+    const next = (coast + Math.sqrt(coast ** 2 + (4 * power * dt) / mass)) / 2;
+    return clamp(Math.min(next, v + (drive * dt) / mass), 0, 18);
+  }
   return clamp(v + (dt * (drive - drag - rolling - slope - brake)) / mass, 0, 18);
 }
 const radians = Math.PI / 180;

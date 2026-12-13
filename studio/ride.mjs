@@ -16,6 +16,8 @@ import {
 } from './ui.mjs';
 import { timeText, total } from './workouts.mjs';
 import { Session, summarize } from './session.mjs';
+import { RideMotion } from './motion.mjs';
+import { locate } from './routes.mjs';
 import { api, backup, upload, dropLocal } from './data.mjs';
 import { bluetoothError } from './bluetooth.mjs';
 
@@ -137,6 +139,7 @@ export class RideView {
     this.onFinish = onFinish;
     this.run = new Session(s.plan, s.route, s.mode, demo ? 'demo' : 'trainer', s.settings);
     if (recovery) this.run.recover(recovery, s.agenda.date);
+    this.motion = new RideMotion(this.run);
     this.guide = audioGuide(s.settings.sounds, s.settings.voice);
     this.ack = 0;
     this.stopped = false;
@@ -164,8 +167,6 @@ export class RideView {
     this.wake();
     this.last = performance.now();
     this.armAt = this.last;
-    this.lastRender = 0;
-    this.raf = requestAnimationFrame((t) => this.frame(t));
     this.loop = setInterval(() => this.tick(), 200);
     if (run.settings.mirror) {
       this.remote();
@@ -187,15 +188,14 @@ export class RideView {
     const { settings, route } = this.run;
     const quality =
       settings.quality === 'auto'
-        ? matchMedia('(max-width: 960px)').matches
+        ? matchMedia('(max-width: 960px), (pointer: coarse)').matches
           ? 'low'
           : 'high'
         : settings.quality;
     const flat = () => {
       if (!this.stopped) {
         $('ride').classList.add('flat-view');
-        this.scene?.dispose();
-        this.scene = null;
+        this.closeView();
       }
     };
     if (quality === 'map' || !window.WebGLRenderingContext) {
@@ -219,39 +219,46 @@ export class RideView {
         quality,
         profile: route,
       });
-      this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      this.resize = new ResizeObserver(() => this.requestFrame());
+      this.resize.observe(canvas);
+      this.requestFrame();
     } catch (e) {
       flat();
       console.warn('Map view active', e);
     }
   }
+  closeView() {
+    this.resize?.disconnect();
+    cancelAnimationFrame(this.raf);
+    this.scene?.dispose();
+    this.scene = null;
+  }
+  requestFrame() {
+    if (!this.stopped && this.scene && this.raf == null)
+      this.raf = requestAnimationFrame((t) => this.frame(t));
+  }
   frame(t) {
-    if (this.stopped) return;
-    if (
-      this.scene &&
-      (this.run.active || t - this.lastRender > 200) &&
-      t - this.lastRender > (this.reduced ? 80 : 25)
-    ) {
-      const r = this.run;
-      try {
-        this.scene.render({
-          distance: r.distance,
-          speed: r.speed,
-          grade: r.grade,
-          altitude: r.position.altitude,
-          progress: r.position.progress,
-          time: r.elapsed,
-          reducedMotion: this.reduced,
-        });
-        this.lastRender = t;
-      } catch (e) {
-        this.scene.dispose();
-        this.scene = null;
-        $('ride').classList.add('flat-view');
-        console.warn('Map view active', e);
-      }
+    this.raf = null;
+    if (this.stopped || !this.scene) return;
+    try {
+      const { time, distance, speed } = this.motion.sample(t);
+      const { grade, altitude, progress } = locate(this.run.route, distance);
+      this.scene.render({
+        distance,
+        speed,
+        grade,
+        altitude,
+        progress,
+        time,
+        reducedMotion: this.reduced.matches,
+      });
+      if (this.run.active) this.requestFrame();
+    } catch (e) {
+      this.closeView();
+      $('ride').classList.add('flat-view');
+      console.warn('Map view active', e);
     }
-    this.raf = requestAnimationFrame((t2) => this.frame(t2));
   }
   async wake() {
     try {
@@ -315,6 +322,8 @@ export class RideView {
       });
     }
     if (r.active) {
+      this.motion.record(r, now);
+      this.requestFrame();
       const idx = r.step?.index ?? 0;
       if (this.lastBlock !== idx) {
         this.lastBlock = idx;
@@ -427,6 +436,8 @@ export class RideView {
     if (this.stopped || this.finishing || this.run.done) return;
     const r = this.run;
     r.pause(reason);
+    this.motion.reset(r);
+    this.requestFrame();
     if (!r.demo) {
       this.releasing = this.trainer.easy().then((ok) => {
         if (!ok && !this.stopped && r.phase === 'paused') {
@@ -492,10 +503,9 @@ export class RideView {
       ride = r.record();
     clearInterval(this.loop);
     clearInterval(this.relay);
-    cancelAnimationFrame(this.raf);
+    this.closeView();
     if (this.liveKey) api('live', { key: this.liveKey, close: true }, 2000).catch(() => {});
     this.wakeLock?.release().catch(() => {});
-    this.scene?.dispose();
     this.guide.close();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     $('hold').hidden = false;

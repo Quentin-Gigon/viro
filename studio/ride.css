@@ -50,6 +50,13 @@ body.riding {
     0 6px 26px #03101d23,
     0 0 0 1px #e5f4f713 inset;
 }
+/* Mobile WebKit would otherwise blur the moving landscape behind every readout. */
+@media (pointer: coarse), (max-width: 960px) {
+  .hud .glass {
+    backdrop-filter: none;
+    background-color: #0d2430f0;
+  }
+}
 .hud-top,
 .readouts,
 .ride-tools,

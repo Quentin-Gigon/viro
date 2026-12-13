@@ -12,6 +12,32 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bridge"))
 
+# Inspect the frames actually passed to the renderer. A fast standalone WebGL
+# benchmark can miss a stationary camera fed by a slower trainer timer.
+TRACK_MOTION = """
+async () => {
+    const { RideView } = await import('./ride.mjs');
+    const create = RideView.prototype.createView;
+    window.motion = { frames: 0, positions: [], paints: 0, reduced: null };
+    RideView.prototype.createView = async function() {
+        await create.call(this);
+        const render = this.scene.render;
+        const moving = () => this.run.active && this.run.elapsed >= 1;
+        this.scene.render = frame => {
+            render(frame);
+            motion.paints++;
+            motion.reduced = frame.reducedMotion;
+            if (moving()) motion.positions.push(frame.distance);
+        };
+        const count = () => {
+            if (moving()) motion.frames++;
+            if (!this.stopped) requestAnimationFrame(count);
+        };
+        requestAnimationFrame(count);
+    };
+}
+"""
+
 
 def run(folder, save):
     os.environ["SIHL_HOME"] = str(folder)
@@ -22,22 +48,22 @@ def run(folder, save):
     app = server.make_server(0, linked=True)
     threading.Thread(target=app.serve_forever, daemon=True).start()
     store.publish(
-        dict(
-            date=str(store.today()),
-            title="Lakeside spin",
-            status="ready",
-            limited=False,
-            note="A relaxed ride along the lakeshore. Stay comfortable and let your legs spin easily.",
-            steps=[
-                dict(label="Warm-up", seconds=300, **{"from": 90}, to=125),
-                dict(label="Cruise", seconds=1200, **{"from": 135}),
-                dict(label="Cool-down", seconds=300, **{"from": 125}, to=90),
+        {
+            "date": str(store.today()),
+            "title": "Lakeside spin",
+            "status": "ready",
+            "limited": False,
+            "note": "A relaxed ride along the lakeshore. Stay comfortable and let your legs spin easily.",
+            "steps": [
+                {"label": "Warm-up", "seconds": 300, "from": 90, "to": 125},
+                {"label": "Cruise", "seconds": 1200, "from": 135},
+                {"label": "Cool-down", "seconds": 300, "from": 125, "to": 90},
             ],
-            mode="guided",
-            route="zurich",
-            cap=185,
-            cadence=[83, 95],
-        )
+            "mode": "guided",
+            "route": "zurich",
+            "cap": 185,
+            "cadence": [83, 95],
+        }
     )
     url = f"http://127.0.0.1:{app.server_port}/"
     errors = []
@@ -58,7 +84,12 @@ def run(folder, save):
             (844, 390, "buchenegg"),
             (1024, 768, "alpine"),
         ]:
-            page = browser.new_page(viewport=dict(width=w, height=h), service_workers="block")
+            page = browser.new_page(
+                viewport={"width": w, "height": h},
+                service_workers="block",
+                has_touch=w < 1100,
+                reduced_motion="reduce" if w == 390 else "no-preference",
+            )
             page.set_default_timeout(9500)
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on(
@@ -84,9 +115,16 @@ def run(folder, save):
             screen(f"home-{w}")
             if route != "zurich":
                 page.locator('[data-id="' + route + '"]').first.click()
+            page.evaluate(TRACK_MOTION)
             page.locator("[data-action=demo]").click()
             expect(page.locator("#ride")).to_be_visible()
             page.wait_for_function("""()=>document.querySelector('#rideTime').textContent>='00:04'""")
+            metrics = page.evaluate("motion")
+            positions = metrics["positions"]
+            assert metrics["reduced"] == (w == 390)
+            assert len(positions) >= 0.9 * metrics["frames"] > 2
+            assert positions == sorted(positions)
+            assert len(set(positions)) >= 0.9 * len(positions), "Scenery stutters between trainer ticks"
             assert page.evaluate(
                 "!!document.querySelector('#landscape')?.getContext('webgl2') && !document.querySelector('#ride').classList.contains('flat-view')"
             )
@@ -101,7 +139,20 @@ def run(folder, save):
             page.keyboard.press("h")
             page.keyboard.press("Space")
             expect(page.locator("#hold")).to_be_visible()
+            page.wait_for_timeout(160)
+            paused = page.evaluate("motion.paints")
+            page.wait_for_timeout(350)
+            assert page.evaluate("motion.paints") == paused, "Idle scene is still animating"
+            if w == 844:
+                page.set_viewport_size({"width": h, "height": w})
+                page.wait_for_function("n => motion.paints > n", arg=paused)
+                assert page.evaluate("landscape.width < landscape.height")
+            count = page.evaluate("motion.positions.length")
             page.locator("[data-action=resume]").click()
+            page.wait_for_function(
+                "n => motion.positions.length > n && motion.positions.at(-1) > motion.positions[n-1]",
+                arg=count,
+            )
             page.locator("[data-action=finish]:visible").click()
             page.locator("[data-action=saveFinish]").click()
             expect(page.locator("dialog")).to_contain_text("Preview only")

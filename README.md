@@ -34,6 +34,8 @@ You need Python 3.9 or newer with time zone data. The web app and server have no
 
 Preview has no trainer output. Power and heart-rate ceilings in flat mode are alerts. A rider can exceed those numbers by pedalling harder. Stop for pain or an unexpected resistance change. Bluetooth interruptions can leave a trainer at its previous setting. Give it time to release before resuming.
 
+**Ride settings → Scenery → Automatic** uses lighter 3D on phones, tablets and narrow windows. The camera follows the screen refresh rate between confirmed positions. Reduce Motion removes camera sway and wind effects. On a slower computer try **Light 3D** or **Map and workout only**. Scenery settings have no effect on the trainer or recording clock.
+
 ### Courses and workouts
 
 - Zürich Lakefront runs from Bürkliplatz to Küsnacht and back. Buchenegg and Furka are one-way climbs. The courses repeat from the start when you reach the end. Aurora Valley is a fictional loop under the northern lights.
