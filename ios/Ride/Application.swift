@@ -70,7 +70,7 @@ final class AddressView: UIScrollView, UITextFieldDelegate {
         symbol.contentMode = .left
         symbol.heightAnchor.constraint(equalToConstant: 64).isActive = true
         stack.addArrangedSubview(symbol)
-        label("Sihl Ride", .largeTitle, .label)
+        label("Viro", .largeTitle, .label)
         (stack.arrangedSubviews.last as? UILabel)?.font = UIFontMetrics(forTextStyle: .largeTitle)
             .scaledFont(for: .systemFont(ofSize: 38, weight: .heavy))
         label("Enter your ride’s HTTPS address. Only trust a server you control. It can read the sensors you pair and change trainer resistance.", .body, .secondaryLabel)

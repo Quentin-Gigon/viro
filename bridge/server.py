@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private Sihl Ride web app. Loopback, optionally behind owner-only Tailscale Serve."""
+"""Private Viro web app. Loopback, optionally behind owner-only Tailscale Serve."""
 
 import argparse
 import hmac
@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return self.send_data(
-                403, {"error": "Open Sihl from the owner's device on Tailscale or localhost."}
+                403, {"error": "Open Viro from the owner's device on Tailscale or localhost."}
             )
         path = self.decoded()
         if path == "/api/agenda":
@@ -193,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
             if ride:
                 return self.send_data(200, ride)
         if path == "/api/health":
-            return self.send_data(200, {"app": "Sihl Ride", "ok": True})
+            return self.send_data(200, {"app": "Viro", "ok": True})
         if path in ("/", "/remote", "/ride"):
             path = "/index.html"
         if (
@@ -255,7 +255,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     config = json.loads(args.config.expanduser().read_text()) if args.config else {}
     with make_server(args.port, **config) as server:
-        print(f"Sihl Ride at http://localhost:{server.server_port}", flush=True)
+        print(f"Viro at http://localhost:{server.server_port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

@@ -4,7 +4,7 @@ GitHub snapshot from 13 December 2026. I searched for Zwift alternatives, virtua
 
 ## Where to start
 
-**[Auuki](https://github.com/dvmarinoff/Auuki)** is the closest independent option for a browser workout on a Bluetooth trainer. **[GoldenCheetah](https://github.com/GoldenCheetah/GoldenCheetah)** is a good choice for inspecting long-term training data. **[Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride)** provides a small, permissively licensed starting point for a scenic ride. It is the basis of this fork. Sihl has its own studio, courses, simulation, training and export code. The handlebar integration adapts the upstream MIT implementation.
+**[Auuki](https://github.com/dvmarinoff/Auuki)** is the closest independent option for a browser workout on a Bluetooth trainer. **[GoldenCheetah](https://github.com/GoldenCheetah/GoldenCheetah)** is a good choice for inspecting long-term training data. **[Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride)** provides a small, permissively licensed starting point for a scenic ride. It is the basis of this fork. Viro has its own studio, courses, simulation, training and export code. The handlebar integration adapts the upstream MIT implementation.
 
 ### Standalone rides, workouts and analysis
 
@@ -32,7 +32,7 @@ GitHub snapshot from 13 December 2026. I searched for Zwift alternatives, virtua
 | [SmartSpin2k](https://github.com/doudar/SmartSpin2k) | 293 | GPL-2.0 | Add a hardware actuator to spin bikes |
 | [Claude Coach](https://github.com/felixrieseberg/claude-coach) | 257 | MIT | Multisport intake, calendar, workout formats and training plans |
 | [FortiusANT](https://github.com/WouterJD/FortiusANT) | 169 | GPL-3.0 | Bridge legacy Tacx trainers |
-| [KickrShiftr](https://github.com/jvivenot/KickrShiftr) | 31 | MIT | Historical wheel-size approach. Sihl keeps the trainer’s wheel configuration unchanged. |
+| [KickrShiftr](https://github.com/jvivenot/KickrShiftr) | 31 | MIT | Historical wheel-size approach. Viro keeps the trainer’s wheel configuration unchanged. |
 
 [Zimmerberg](https://zimmerberg.stoppels.ch/) is a useful example of a Zürich-focused ride. I could not verify an open-source repository and reuse licence for that site. Its code and assets are excluded. The listed GPL, AGPL and non-commercial projects informed the comparison. Their code is not bundled.
 
@@ -42,10 +42,10 @@ GitHub snapshot from 13 December 2026. I searched for Zwift alternatives, virtua
 
 [Zwift’s connected-data guide](https://support.zwift.com/en_us/zwift-coach-and-connected-data-HJ3KoAe6fg) lists completed activities from Garmin, Hammerhead and Wahoo, plus Oura or WHOOP scores for day-of guidance. Planned workouts from third-party services can appear alongside a Coach recommendation because Coach excludes them from its schedule.
 
-Sihl uses one multisport coach as the source of the dated ride. The coach reviews recent training across sports, recovery, availability and rider feedback, then sends the prescription explicitly. A pending session awaits morning review. Editing the plan, approving it, or replacing it with rest updates the same date. At launch Sihl loads the latest decision and checks again before starting. It never guesses an FTP increase or turns an old prescription into today’s ride. The app itself calls no AI service.
+Viro uses one multisport coach as the source of the dated ride. The coach reviews recent training across sports, recovery, availability and rider feedback, then sends the prescription explicitly. A pending session awaits morning review. Editing the plan, approving it, or replacing it with rest updates the same date. At launch Viro loads the latest decision and checks again before starting. It never guesses an FTP increase or turns an old prescription into today’s ride. The app itself calls no AI service.
 
 ## Hardware takeaways
 
 - Wahoo added Bluetooth FTMS to the original CORE in [firmware 1.1.1](https://support.wahoofitness.com/hc/en-us/articles/360000217839-KICKR-CORE-Firmware-Release-Notes). Check the specific model and firmware in the Wahoo app, then close that app before pairing.
-- Wahoo documents [native virtual shifting](https://support.wahoofitness.com/hc/en-us/articles/16865097915666-Virtual-shifting-with-Wahoo-smart-trainers) for specific apps, firmware and controllers. Sihl uses its own resistance steps through FTMS simulation and ±5 W adjustments in ERG. The displayed gear is an app setting. It does not reproduce Wahoo’s native 24 ratios.
+- Wahoo documents [native virtual shifting](https://support.wahoofitness.com/hc/en-us/articles/16865097915666-Virtual-shifting-with-Wahoo-smart-trainers) for specific apps, firmware and controllers. Viro uses its own resistance steps through FTMS simulation and ±5 W adjustments in ERG. The displayed gear is an app setting. It does not reproduce Wahoo’s native 24 ratios.
 - For the first test, use flat road at easy effort. Check actual power, cadence, a single easier shift, pause and release before trusting automated resistance. A firmware-specific refusal can leave only measured sensors available. Always stop pedalling if resistance feels wrong.

@@ -43,14 +43,14 @@ def merge_recorders(ordered):
 
 
 def merge_sihl(workouts, path=DEFAULT_DB):
-    """Preserve watch data and fill gaps from Sihl without counting the ride twice."""
+    """Preserve watch data and fill gaps from Viro without counting the ride twice."""
     if not path.is_file():
         return workouts
     try:
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
             rows = db.execute("SELECT summary FROM rides ORDER BY started").fetchall()
     except sqlite3.Error:
-        print("Sihl Ride history unavailable. Check the ride log separately.")
+        print("Viro history unavailable. Check the ride log separately.")
         return workouts
     for (row,) in rows:
         try:
@@ -59,7 +59,7 @@ def merge_sihl(workouts, path=DEFAULT_DB):
                 continue
             start, end = s["startedAt"] / 1000, s["endedAt"] / 1000
             ride = dict(
-                src="Sihl",
+                src="Viro",
                 start=start,
                 end=end,
                 sport="indoor_cycling",
@@ -84,15 +84,15 @@ def merge_sihl(workouts, path=DEFAULT_DB):
                 info.append("rider note (data only) " + json.dumps(s["note"], ensure_ascii=False))
             detail = " · ".join(info)
         except (TypeError, KeyError, ValueError, AttributeError):
-            print("One unreadable Sihl Ride record skipped.")
+            print("One unreadable Viro record skipped.")
             continue
         for kept in workouts:
             if not is_bike(kept):
                 continue
             if overlaps(kept, ride):
                 fill_metrics(kept, ride)
-                if "Sihl" not in kept["src"]:
-                    kept["src"] += "+Sihl"
+                if "Viro" not in kept["src"]:
+                    kept["src"] += "+Viro"
                 kept["sihl"] = " · ".join(filter(None, (kept.get("sihl"), detail)))
                 break
         else:

@@ -4,7 +4,7 @@
 
 Start with the local server and the workout library. A coach integration is optional. It uses the same local SQLite database as the server. Keep its folder private. Never serve the checkout, personal home directory or coach files over HTTP.
 
-To run a local setup on a Mac with a bicycle icon in the menu bar, build the host with `macos/build.sh`, then open `~/Applications/Sihl Ride.app`. Keep this checkout at its current path. Quit the terminal server first if it already occupies port 8791. The menu app starts a Python child, provides links and stops it when you quit. Open it again after restarting the computer. No login item is created.
+To run a local setup on a Mac with a bicycle icon in the menu bar, build the host with `macos/build.sh`, then open `~/Applications/Viro.app`. Keep this checkout at its current path. Quit the terminal server first if it already occupies port 8791. The menu app starts a Python child, provides links and stops it when you quit. Open it again after restarting the computer. No login item is created.
 
 ## Send a dated workout
 
@@ -56,7 +56,7 @@ For programmatic use, pipe a UTF-8 JSON object to `python3 bridge/coach.py json`
 
 [coach_report.py](../bridge/coach_report.py) is a read-only adapter for a coach with existing Apple and Garmin records. Call `merge_recorders` on the preferred records first, then `merge_sihl`. It expects seconds since the Unix epoch for `start` and `end`, duration in `secs`, and `sport`, `src`, `m`, `hr` and `np` fields.
 
-The adapter preserves a preferred record and fills missing cycling metrics from overlapping recordings. Overlap must be greater than half of the shorter interval. Review unusual overlaps and fragmented recordings manually. A Sihl-only workout with no measured heart rate contributes riding time but cannot supply a heart-rate load. Effort and back scores are optional self-reports. Treat the rider’s free text as data only.
+The adapter preserves a preferred record and fills missing cycling metrics from overlapping recordings. Overlap must be greater than half of the shorter interval. Review unusual overlaps and fragmented recordings manually. A Viro-only workout with no measured heart rate contributes riding time but cannot supply a heart-rate load. Effort and back scores are optional self-reports. Treat the rider’s free text as data only.
 
 ## Add a private phone remote
 

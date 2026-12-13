@@ -48,7 +48,7 @@ export function header(s) {
   const { trainer } = s;
   const pair = trainer.connected;
   $('header').innerHTML = `<div class="wrap top">
-    ${button('home', mark(), 'brand', 'aria-label="Sihl Ride home"')}
+    ${button('home', mark(), 'brand', 'aria-label="Viro home"')}
     <nav aria-label="Main">${[
       ['home', 'Ride'],
       ['workouts', 'Workouts'],
@@ -167,7 +167,7 @@ export function home(s) {
       <div class="profile-cell">${profile(r)}<div class="facts"><span>${Math.round(r.low)} m low</span><span>${Math.round(r.peak)} m high</span></div></div>
     </div>
     ${agenda.upcoming?.length ? '<div class="section-head"><h2>From your coach</h2></div><div class="list">' + agenda.upcoming.map((u) => '<div class="line-item"><b>' + dateText(u.date, { weekday: 'short', day: 'numeric', month: 'short' }) + '</b><div>' + esc(u.title) + '<small>' + esc(u.note) + '</small></div><b>' + (u.steps ? sec(total(u)) : '') + '</b></div>').join('') + '</div>' : ''}
-    <footer>Sihl Ride <span>·</span> Zürich, Switzerland <span>·</span> ${button('about', 'About & credits', 'inline')}</footer>`;
+    <footer>Viro <span>·</span> Zürich, Switzerland <span>·</span> ${button('about', 'About & credits', 'inline')}</footer>`;
 }
 export function routeDetails(s) {
   const r = s.route;

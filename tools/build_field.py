@@ -1,4 +1,4 @@
-"""Prepare compact Swiss scenes for Sihl Ride. All processing takes place before a ride."""
+"""Prepare compact Swiss scenes for Viro. All processing takes place before a ride."""
 import argparse
 import json
 import math

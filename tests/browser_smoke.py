@@ -1,4 +1,4 @@
-"""End-to-end test with a simulated KICKR, real Chromium and isolated Sihl storage.
+"""End-to-end test with a simulated KICKR, real Chromium and isolated Viro storage.
 
 Run with Python 3.10+ and Playwright. Does not use the personal server or health store.
 """
@@ -107,7 +107,7 @@ def test_all(playwright, folder):
     expect(p.locator(".origin").first).to_contain_text("Waiting for")
     assert action(p, "beginPair").count() == 0
     press(p, "about")
-    expect(p.locator("#sheet")).to_contain_text("Sihl Ride")
+    expect(p.locator("#sheet")).to_contain_text("Viro")
     press(p, "close")
     press(p, "remote")
     expect(p.locator(".remote-code")).to_contain_text("https://test.example:9443/remote")

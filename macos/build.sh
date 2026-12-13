@@ -3,16 +3,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 folder="$PWD"
-app="${1:-$HOME/Applications/Sihl Ride.app}"
+app="${1:-$HOME/Applications/Viro.app}"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 python3 - "$folder" "$app" <<'PY'
 from pathlib import Path
 import plistlib,sys
 p=Path(sys.argv[2])/'Contents/Info.plist'
-p.write_bytes(plistlib.dumps(dict(CFBundleName='Sihl Ride', CFBundleExecutable='SihlRide',
+p.write_bytes(plistlib.dumps(dict(CFBundleName='Viro', CFBundleExecutable='SihlRide',
   CFBundleIdentifier='local.sihlride.host', CFBundleShortVersionString='1.0',
   CFBundleVersion='1', CFBundlePackageType='APPL', LSUIElement=True, NSHighResolutionCapable=True,
-  CFBundleIconFile='Sihl', SihlFolder=sys.argv[1])))
+  CFBundleIconFile='Viro', SihlFolder=sys.argv[1])))
 PY
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

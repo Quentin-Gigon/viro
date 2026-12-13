@@ -1,4 +1,4 @@
-"""Derive local crown samples for the three Sihl Ride courses. See studio/field/TREES.md.
+"""Derive local crown samples for the three Viro courses. See studio/field/TREES.md.
 
 --check needs only the standard library. Rebuilding needs NumPy, SciPy,
 pyproj, Shapely 2 and rasterio with HTTPS, LERC and ZSTD support.

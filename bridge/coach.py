@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send a dated ride to Sihl without exposing the coach's files over HTTP."""
+"""Send a dated ride to Viro without exposing the coach's files over HTTP."""
 
 import argparse
 import json
@@ -83,4 +83,4 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyError, ValueError, TypeError) as error:
-        sys.exit("Sihl could not save the session. " + str(error))
+        sys.exit("Viro could not save the session. " + str(error))

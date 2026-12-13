@@ -1,4 +1,4 @@
-# Sihl Ride
+# Viro
 
 A self-hosted indoor cycling app with Swiss roads, guided workouts, Bluetooth trainer control and a phone remote. Ride on your own or let a local coach deliver a dated session. The app works without a subscription, cloud account or AI key.
 
@@ -8,7 +8,7 @@ A self-hosted indoor cycling app with Swiss roads, guided workouts, Bluetooth tr
 
 You need Python 3.9 or newer with time zone data. The web app and server have no additional runtime dependencies.
 
-1. On Mac, double-click **Start Sihl.command**. On any supported computer you can also run `python3 bridge/server.py` from this folder.
+1. On Mac, double-click **Start Viro.command**. On any supported computer you can also run `python3 bridge/server.py` from this folder.
 2. Open [localhost:8791](http://localhost:8791/) in Chrome or Edge on the computer beside your trainer. Leave the server running. **Preview** works without a trainer and never writes a ride.
 3. For your first hardware check, choose **Flat road**. Close other training apps. Pedal to wake the trainer, select **Connect trainer** and choose your KICKR or another compatible trainer. Confirm the device name. The timer waits for measured power. A paired trainer can take you straight into the session.
 4. Pedal gently. Check power and cadence. Try one easier shift, pause and check that resistance releases. If the connection drops or resistance feels wrong, stop pedalling. On a session shorter than a minute, use **Finish ride → Discard short pairing test** twice to keep a setup test out of the log.
@@ -77,6 +77,6 @@ Use `CHROMIUM_BIN` to override the test browser executable. See [the export veri
 
 ## Credits and licensing
 
-This project builds on Jamie Marsland’s [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride). Its original app and documentation remain available in the upstream repository and the full checkout. This source bundle needs only the Sihl files.
+This project builds on Jamie Marsland’s [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride). Its original app and documentation remain available in the upstream repository and the full checkout. This source bundle needs only the Viro files.
 
-The Sihl code and original artwork use the [MIT licence](LICENSE). Keep the [attributions](studio/credits.txt), included dependency licences and [separate course data terms](studio/routes/SOURCES.md) with copies. Third-party product names identify compatible equipment or file formats. This is an independent project.
+The Viro code and original artwork use the [MIT licence](LICENSE). Keep the [attributions](studio/credits.txt), included dependency licences and [separate course data terms](studio/routes/SOURCES.md) with copies. Third-party product names identify compatible equipment or file formats. This is an independent project.

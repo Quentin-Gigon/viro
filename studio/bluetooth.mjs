@@ -1,4 +1,4 @@
-// Sihl Ride. FTMS, Cycling Power, CSC and Heart Rate from the Bluetooth SIG profiles.
+// Viro. FTMS, Cycling Power, CSC and Heart Rate from the Bluetooth SIG profiles.
 // Every write goes through one serialized control point. Pairing itself never changes resistance.
 export const UUID = {
   ftms: 0x1826,

@@ -68,8 +68,8 @@ test('FIT checksums, activity metadata, chronology, sensor units and privacy', (
   assert.equal(crc(bytes), 0);
   const list = [...messages(bytes)];
   assert.deepEqual(list.map(m => m.id), [0, 23, 21, 20, 20, 21, 21, 20, 20, 21, 19, 18, 34]);
-  assert.deepEqual(list[0].values, { 0: 4, 1: 255, 4: fitStart, 8: 'Sihl Ride' });
-  assert.deepEqual(list[1].values, { 0: 0, 2: 255, 27: 'Sihl Ride', 253: fitStart });
+  assert.deepEqual(list[0].values, { 0: 4, 1: 255, 4: fitStart, 8: 'Viro' });
+  assert.deepEqual(list[1].values, { 0: 0, 2: 255, 27: 'Viro', 253: fitStart });
   assert.deepEqual(select(list, 21).map(e => [e[253] - fitStart, e[0], e[1]]),
     [[0, 0, 0], [5, 0, 4], [35, 0, 0], [45, 0, 4]]);
   const records = select(list, 20);

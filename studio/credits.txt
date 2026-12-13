@@ -20,8 +20,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Sihl Ride is based on Golden Hour Ride, by Jamie Marsland.
-New Sihl Ride code and original illustrations are also under the MIT licence.
+Viro is based on Golden Hour Ride, by Jamie Marsland.
+New Viro code and original illustrations are also under the MIT licence.
 Three.js r160 is included under the MIT licence. See vendor/three.LICENSE.
 Barlow and Barlow Condensed © The Barlow Project Authors, SIL Open Font License.
 See fonts/barlow-OFL.txt and fonts/barlowcondensed-OFL.txt.

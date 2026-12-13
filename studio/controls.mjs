@@ -126,7 +126,7 @@ export class Bars {
           const info = await open.getCharacteristic(obc(3)),
             encode = (t) => [t.length, ...new TextEncoder().encode(t)];
           await info.writeValueWithoutResponse(
-            Uint8Array.of(4, 1, ...encode('Sihl Ride'), ...encode('1.0'), 2, 1, 2),
+            Uint8Array.of(4, 1, ...encode('Viro'), ...encode('1.0'), 2, 1, 2),
           );
         } catch {}
       } else {

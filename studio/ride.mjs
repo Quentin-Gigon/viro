@@ -84,7 +84,7 @@ function markup(run) {
             ${control('pause', 'pause', 'Pause ride') + control('finish', 'stop', 'Finish ride', 'finish')}
           </div>
         </div>
-        <div class="live-credit">${r.id === 'aurora' ? 'Aurora Valley · Sihl Ride' : r.id === 'custom' ? 'Local GPX · Sihl Ride' : '© OpenStreetMap contributors · ©swisstopo'}</div>
+        <div class="live-credit">${r.id === 'aurora' ? 'Aurora Valley · Viro' : r.id === 'custom' ? 'Local GPX · Viro' : '© OpenStreetMap contributors · ©swisstopo'}</div>
       </div>
       <div class="pause-screen" hidden id="hold"></div>
       <button id="unfocus" class="glass" data-action="focus" aria-label="Show panels">${icon('focus')}</button>
@@ -657,7 +657,7 @@ export class RideView {
       if (document.fullscreenElement) await document.exitFullscreen();
       else if (document.documentElement.requestFullscreen)
         await document.documentElement.requestFullscreen();
-      else toast('Add Sihl to your Home Screen for a larger view.');
+      else toast('Add Viro to your Home Screen for a larger view.');
     }
   }
   async remote() {

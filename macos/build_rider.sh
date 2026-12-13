@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 derived="${SIHL_BUILD:-$PWD/ios/.build/Mac}"
-target="${SIHL_RIDER_APP:-$HOME/Applications/Sihl Rider.app}"
+target="${SIHL_RIDER_APP:-$HOME/Applications/Viro Rider.app}"
 config=""
 if [[ "${1:-}" = "--personal" ]]; then
   config="${SIHL_HOME:-$HOME/Library/Application Support/SihlRide}/private.json"
@@ -26,8 +26,8 @@ import json, plistlib, re, sys
 from pathlib import Path
 info = Path(sys.argv[1])
 values = plistlib.loads(info.read_bytes())
-values['CFBundleDisplayName'] = 'Sihl Rider'
-values['CFBundleName'] = 'Sihl Rider'
+values['CFBundleDisplayName'] = 'Viro Rider'
+values['CFBundleName'] = 'Viro Rider'
 values['NSBluetoothPeripheralUsageDescription'] = values['NSBluetoothAlwaysUsageDescription']
 values.pop('SihlPersonalURL', None)
 if sys.argv[2]:

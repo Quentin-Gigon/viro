@@ -129,7 +129,7 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
 
     @objc private func menu() {
         guard site != nil, presentedViewController == nil else { return }
-        let options = UIAlertController(title: "Sihl Ride", message: "Pause and save first. Reloading or changing the address closes the ride and disconnects your devices.", preferredStyle: .actionSheet)
+        let options = UIAlertController(title: "Viro", message: "Pause and save first. Reloading or changing the address closes the ride and disconnects your devices.", preferredStyle: .actionSheet)
         options.addAction(UIAlertAction(title: "Change address", style: .default) { [weak self] _ in self?.setup() })
         options.addAction(UIAlertAction(title: "Reload ride", style: .destructive) { [weak self] _ in
             guard let self, let site = self.site else { return }

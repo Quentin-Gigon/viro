@@ -1,4 +1,4 @@
-"""Extract the surveyed LoD2 surfaces along Sihl Ride's frozen road lines.
+"""Extract the surveyed LoD2 surfaces along Viro's frozen road lines.
 
 See studio/field/BUILDINGS.md for the inputs, licence and binary layout.
 --check works offline with the standard library.

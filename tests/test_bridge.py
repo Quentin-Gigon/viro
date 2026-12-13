@@ -234,14 +234,14 @@ class BridgeTests(unittest.TestCase):
         apple = dict(watch, src="Apple", hr=128, m=None, sport="cycling")
         merged = coach_report.merge_sihl(coach_report.merge_recorders([watch, apple]), store.DB)
         self.assertEqual(len(merged), 1)
-        self.assertEqual(merged[0]["src"], "Garmin+Apple+Sihl")
+        self.assertEqual(merged[0]["src"], "Garmin+Apple+Viro")
         self.assertEqual((merged[0]["hr"], merged[0]["np"], merged[0]["m"]), (128, 120, 400))
         for detail in ("effort 3/10", "back 0/10", "100% on target", "Nice ride"):
             self.assertIn(detail, merged[0]["sihl"])
         separate = coach_report.merge_sihl([dict(watch, sport="running")], store.DB)
         self.assertEqual(len(separate), 2)
         self.assertEqual(separate[1]["hr"], 124)
-        self.assertEqual(separate[1]["src"], "Sihl")
+        self.assertEqual(separate[1]["src"], "Viro")
         self.assertEqual(watch["hr"], None)
 
     def test_live_commands_expire_and_are_owned(self):

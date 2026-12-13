@@ -1,6 +1,6 @@
 // Offline exports of one indoor cycling session. Only measured fields are copied.
 // Absolute times are Unix milliseconds. The ride and sample timers exclude pauses.
-const APP = 'Sihl Ride';
+const APP = 'Viro';
 const U16_MAX = 0xfffe, U32_MAX = 0xfffffffe; // all ones means unavailable in FIT
 
 function integer(value, max, min = 0) {

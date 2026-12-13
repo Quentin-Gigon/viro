@@ -1,4 +1,4 @@
-"""Render actual Sihl scenes and menus in Chromium without access to the rider's data or devices."""
+"""Render actual Viro scenes and menus in Chromium without access to the rider's data or devices."""
 
 import argparse
 import os

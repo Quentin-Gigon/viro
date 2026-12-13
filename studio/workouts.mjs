@@ -243,7 +243,7 @@ export function buildZwo(plan, ftp) {
     );
   });
   return (
-    '<?xml version="1.0" encoding="UTF-8"?>\n<workout_file>\n  <author>Sihl Ride</author>\n  <name>' +
+    '<?xml version="1.0" encoding="UTF-8"?>\n<workout_file>\n  <author>Viro</author>\n  <name>' +
     xml(plan.title) +
     '</name>\n  <description>' +
     xml(plan.note) +

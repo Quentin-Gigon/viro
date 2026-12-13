@@ -1,4 +1,4 @@
-# Sihl Ride · Lessons from indoor cycling discussions
+# Viro · Lessons from indoor cycling discussions
 
 **Start with the interrupted interval.** One KICKR CORE rider could not find a way to reconnect without ending a workout. Another [lost the trainer connection](#dropouts-and-erg-restarts) while the Zwift Ride bars and heart monitor stayed connected. The rider needs to know which device failed, when to stop pedalling and how much work is saved.
 

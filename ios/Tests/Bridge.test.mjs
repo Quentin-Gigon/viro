@@ -1,4 +1,4 @@
-// No network or hardware. The production JS and Sihl Ride modules speak to an in-memory WebKit endpoint.
+// No network or hardware. The production JS and Viro modules speak to an in-memory WebKit endpoint.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -167,7 +167,7 @@ function simulatedWebKit(t, { powerOnly = false, openBike = false } = {}) {
   return { ...simulation, event };
 }
 
-test('Sihl trainer and strap can pair independently, receive values and release control', async t => {
+test('Viro trainer and strap can pair independently, receive values and release control', async t => {
   const { calls, event } = simulatedWebKit(t);
   const trainer = new Trainer(), strap = new HeartStrap();
   await trainer.pair();
@@ -195,7 +195,7 @@ test('Sihl trainer and strap can pair independently, receive values and release 
   assert.equal(strap.read(), null);
 });
 
-test('Sihl cycling-power fallback works without the FTMS service', async t => {
+test('Viro cycling-power fallback works without the FTMS service', async t => {
   const { event } = simulatedWebKit(t, { powerOnly: true });
   const trainer = new Trainer();
   await trainer.pair();
@@ -205,7 +205,7 @@ test('Sihl cycling-power fallback works without the FTMS service', async t => {
   await trainer.disconnect();
 });
 
-for (const openBike of [false, true]) test('Sihl handlebar setup uses ' + (openBike ? 'OpenBikeControl' : 'Ride UUIDs'), async t => {
+for (const openBike of [false, true]) test('Viro handlebar setup uses ' + (openBike ? 'OpenBikeControl' : 'Ride UUIDs'), async t => {
   const { calls, event } = simulatedWebKit(t, { openBike });
   const presses = [];
   const bars = new Bars(value => presses.push(value), () => {});
@@ -223,7 +223,7 @@ for (const openBike of [false, true]) test('Sihl handlebar setup uses ' + (openB
   bars.disconnect();
 });
 
-test('Sihl FIT, TCX and ZWO downloads survive immediate URL revocation and reject foreign links', async () => {
+test('Viro FIT, TCX and ZWO downloads survive immediate URL revocation and reject foreign links', async () => {
   const { calls, context, Anchor } = page();
   const start = Date.UTC(2025, 0, 1);
   const ride = {

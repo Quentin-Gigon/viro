@@ -416,8 +416,8 @@ async function feedback(form) {
 }
 function about() {
   modal(
-    'About Sihl Ride',
-    `<div class="brand">${mark()}</div><p>A private cycling studio for your trainer. Pair in Sihl Rider on Mac, the native iOS app, or Chrome or Edge on Mac. Your phone can also serve as a remote.</p>
+    'About Viro',
+    `<div class="brand">${mark()}</div><p>A private cycling studio for your trainer. Pair in Viro Rider on Mac, the native iOS app, or Chrome or Edge on Mac. Your phone can also serve as a remote.</p>
    <h3>On the bike</h3><p>Use ← and → to shift, Space to pause, H to hide panels and F for full screen. In ERG, shifting adjusts the target by 5 W. Stop if anything hurts.</p>
    <h3>Data & accuracy</h3><p>Power comes from the trainer. Heart rate and cadence need sensor data. Speed, distance and ascent are virtual. Average power includes coasting. Target time counts readings within 10% or 10 W, whichever is larger.</p>
    <p>Flat-road limits are alerts. Ease off if you go over. Gear changes adjust simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this tab. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>

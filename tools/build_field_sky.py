@@ -36,7 +36,7 @@ def rgbe(path):
 def build(cache):
     path=cache/'sky.hdr'
     if not path.exists():
-        r=requests.get(URL,headers={'User-Agent':'Sihl-Ride-offline-builder/1.0'},timeout=120)
+        r=requests.get(URL,headers={'User-Agent':'Viro-Ride-offline-builder/1.0'},timeout=120)
         r.raise_for_status()
         path.write_bytes(r.content)
     assert hashlib.md5(path.read_bytes()).hexdigest()==MD5

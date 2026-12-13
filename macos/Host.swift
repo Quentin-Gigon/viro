@@ -1,4 +1,4 @@
-// Lightweight menu-bar host for a local Sihl Ride checkout. No scheduler or login item.
+// Lightweight menu-bar host for a local Viro checkout. No scheduler or login item.
 import AppKit
 import Foundation
 
@@ -24,7 +24,7 @@ final class Host: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let home = FileManager.default.homeDirectoryForCurrentUser
     private lazy var data = home.appendingPathComponent("Library/Application Support/SihlRide")
     private lazy var file = data.appendingPathComponent("private.json")
-    private lazy var rider = home.appendingPathComponent("Applications/Sihl Rider.app")
+    private lazy var rider = home.appendingPathComponent("Applications/Viro Rider.app")
     private var hasRider: Bool {
         guard address.scheme == "https", let bundle = Bundle(url: rider),
               bundle.bundleIdentifier == "org.sihlride.rider" else { return false }
@@ -43,8 +43,8 @@ final class Host: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func applicationDidFinishLaunching(_ note: Notification) {
         self.item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        self.item.button?.image = NSImage(systemSymbolName: "bicycle", accessibilityDescription: "Sihl Ride")
-        self.item.button?.toolTip = "Sihl Ride"
+        self.item.button?.image = NSImage(systemSymbolName: "bicycle", accessibilityDescription: "Viro")
+        self.item.button?.toolTip = "Viro"
         self.item.menu = menu
         menu.delegate = self
         start()
@@ -65,11 +65,11 @@ final class Host: NSObject, NSApplicationDelegate, NSMenuDelegate {
             row.target = self
             menu.addItem(row)
         }
-        add("Sihl Ride · " + message)
+        add("Viro · " + message)
         menu.addItem(.separator())
         if child?.isRunning != true { add("Start server", #selector(start)) }
         if hasRider {
-            add("Open Sihl Rider", #selector(showRide))
+            add("Open Viro Rider", #selector(showRide))
             add("Open in browser", #selector(showWeb))
         } else {
             add("Open ride", #selector(showRide))
@@ -79,7 +79,7 @@ final class Host: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Open project", #selector(showProject))
         add("Show server log", #selector(showLog))
         menu.addItem(.separator())
-        add("Quit Sihl Ride…", #selector(quit))
+        add("Quit Viro…", #selector(quit))
     }
     @objc func start() {
         if child?.isRunning == true { return }
@@ -137,7 +137,7 @@ final class Host: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func quit() {
         let alert = NSAlert()
         alert.messageText = "Stop the private ride server?"
-        alert.informativeText = "Save your ride first. Your other screens will lose the connection until you open Sihl Ride again."
+        alert.informativeText = "Save your ride first. Your other screens will lose the connection until you open Viro again."
         alert.addButton(withTitle: "Keep running")
         alert.addButton(withTitle: "Stop server")
         NSApp.activate(ignoringOtherApps:true)

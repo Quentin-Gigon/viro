@@ -1,17 +1,17 @@
-# Sihl Ride for iPhone, iPad and Mac
+# Viro for iPhone, iPad and Mac
 
-This iOS 17+ and Mac Catalyst client displays your own Sihl Ride site in WKWebView. CoreBluetooth connects directly to the trainer, sensors and optional handlebars. There are no third-party app dependencies, server addresses or signing credentials in the project.
+This iOS 17+ and Mac Catalyst client displays your own Viro site in WKWebView. CoreBluetooth connects directly to the trainer, sensors and optional handlebars. There are no third-party app dependencies, server addresses or signing credentials in the project.
 
 ## Mac
 
-With Xcode installed, run `macos/build_rider.sh` from the project root. Open `~/Applications/Sihl Rider.app` and enter your own trusted HTTPS address. With an existing private Tailscale configuration, `macos/build_rider.sh --personal` adds the server address to your local app. Keep personal builds private. The local Mac app uses ad hoc signing and does not require a development profile. Press Command-comma to reload or change the address. The separate bicycle menu-bar app runs the server.
+With Xcode installed, run `macos/build_rider.sh` from the project root. Open `~/Applications/Viro Rider.app` and enter your own trusted HTTPS address. With an existing private Tailscale configuration, `macos/build_rider.sh --personal` adds the server address to your local app. Keep personal builds private. The local Mac app uses ad hoc signing and does not require a development profile. Press Command-comma to reload or change the address. The separate bicycle menu-bar app runs the server.
 
 ## Run from source
 
 1. Open `SihlRide.xcodeproj` in Xcode on a Mac. The shared scheme is **SihlRide**. The generated project is included. Run `xcodegen generate` from this directory only when regenerating from `project.yml`, before making local signing changes.
 2. For your own device, select the SihlRide target, choose your team in **Signing & Capabilities** and replace `org.example.SihlRide` with a unique bundle identifier. Keep personal signing changes local.
 3. Select your iPhone or iPad, enable Developer Mode if iOS asks, and use **Run** in Xcode. A generic unsigned verification build cannot be installed.
-4. Enter the final HTTPS address of your Sihl Ride site, with the path if applicable. The device must be able to reach the server and trust its TLS certificate. Use a bare host or host and path, with an optional port. Omit credentials, tokens, query strings and fragments. Tap **Trust and open ride** only for a server you control.
+4. Enter the final HTTPS address of your Viro site, with the path if applicable. The device must be able to reach the server and trust its TLS certificate. Use a bare host or host and path, with an optional port. Omit credentials, tokens, query strings and fragments. Tap **Trust and open ride** only for a server you control.
 5. Open **Devices**, tap **Pair** for a trainer or sensor, check the origin and permissions, then tap **Scan for devices**. Allow Bluetooth when iOS asks. Select a matching row and tap **Pair**. Repeat for each accessory. Close competing apps and wake the trainer if it is missing.
 
 The device remembers the address locally. Double-tap the ride with two fingers to reload or change it. You can also enable **Edit address on next open** in the app’s iOS Settings entry. Pause and save before either action.
@@ -20,7 +20,7 @@ The app supports portrait and landscape, including iPad split views. The ride an
 
 ## Browser interface
 
-`Ride/Bluetooth.js` loads at document start in the trusted main frame. Sihl Ride uses its ordinary Web Bluetooth path. The app provides the following subset.
+`Ride/Bluetooth.js` loads at document start in the trusted main frame. Viro uses its ordinary Web Bluetooth path. The app provides the following subset.
 
 - `navigator.bluetooth.requestDevice({ filters, optionalServices })` requires a user gesture. Filters are alternatives. Conditions in one filter must all match. Supported keys are `services`, `name`, `namePrefix` and a single `manufacturerData` company identifier. Use a service filter or include the service in `optionalServices` when selecting by name.
 - The selected device exposes `id`, `name`, `gatt` and standard event listeners for `gattserverdisconnected`. IDs are random grants scoped to this document. `gatt.connect()` resolves to the GATT server, `connected` tracks its state and `disconnect()` is synchronous.

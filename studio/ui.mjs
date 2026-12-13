@@ -96,7 +96,7 @@ export const tool = (a, shape, title, cls = '') =>
     'title="' + esc(title) + '" aria-label="' + esc(title) + '"',
   );
 export const mark = () =>
-  '<img class="mark" src="./mark.svg" alt=""><span class="wordmark">SIHL<span> RIDE</span></span>';
+  '<img class="mark" src="./mark.svg" alt=""><span class="wordmark">Viro</span>';
 export function routeCredit(r) {
   return r.id === 'aurora' || r.id === 'custom'
     ? esc(r.source)

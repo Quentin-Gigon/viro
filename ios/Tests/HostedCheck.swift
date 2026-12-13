@@ -80,7 +80,7 @@ final class HostedCheck: NSObject, WKScriptMessageHandlerWithReply, WKNavigation
 struct RunHosted {
     @MainActor static func main() {
         guard CommandLine.arguments.count == 2, let site = TrustedSite(CommandLine.arguments[1]) else {
-            print("Pass the HTTPS address of a Sihl Ride server you own.")
+            print("Pass the HTTPS address of a Viro server you own.")
             exit(1)
         }
         let application = NSApplication.shared
