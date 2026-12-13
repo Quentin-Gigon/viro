@@ -1,0 +1,705 @@
+import { $, button, icon, tool, modal, close, toast, esc, download, mark } from './ui.mjs';
+import { Trainer, HeartStrap, bluetoothError } from './bluetooth.mjs';
+import { Bars } from './controls.mjs';
+import { getCourses, parseGpx } from './routes.mjs';
+import { library, parseZwo, buildZwo, validateSteps } from './workouts.mjs';
+import {
+  api,
+  readLocal,
+  writeLocal,
+  localRides,
+  retryPending,
+  upload,
+  dropLocal,
+  backup,
+} from './data.mjs';
+import { restriction, summarize, canRecover } from './session.mjs';
+import { RideView, openRemote } from './ride.mjs';
+import { buildFit, buildTcx } from './export.mjs';
+import * as ui from './home.mjs';
+
+let active = null,
+  stopRemote = null,
+  reading = null,
+  pairing = false,
+  opening = false,
+  refreshing = false,
+  lastShift = 0;
+const defaults = {
+  ftp: 220,
+  kg: 75,
+  hills: 35,
+  quality: 'auto',
+  voice: false,
+  sounds: true,
+  ghost: true,
+  mirror: true,
+};
+const s = {
+  page: 'home',
+  courses: [],
+  route: null,
+  plan: null,
+  mode: 'guided',
+  local: [],
+  agenda: null,
+  settings: { ...defaults, ...readLocal('settings', {}) },
+  custom: readLocal('workouts', []),
+  offline: false,
+};
+function updateDevice() {
+  if (!s.agenda) return;
+  if ($('sheet').open) ui.deviceStatus(s);
+}
+s.trainer = new Trainer(updateDevice, (reason) => {
+  if (active && !active.run.demo) active.pause(reason);
+  else if (!active && s.agenda) {
+    paint();
+    toast(reason);
+  }
+});
+s.strap = new HeartStrap(updateDevice);
+s.bars = new Bars((dir) => {
+  if (performance.now() - lastShift < 180) return;
+  lastShift = performance.now();
+  if (active) active.shift(dir);
+  else if ($('sheet').open) toast(dir > 0 ? 'Right shifter detected' : 'Left shifter detected');
+}, updateDevice);
+function paint() {
+  if (active || stopRemote || !s.agenda) return;
+  ui.header(s);
+  $('main').innerHTML =
+    s.page === 'workouts' ? ui.workoutList(s) : s.page === 'history' ? ui.history(s) : ui.home(s);
+}
+function navigate(page = 'home') {
+  stopRemote?.();
+  stopRemote = null;
+  close();
+  s.page = page;
+  if (location.pathname === '/remote') history.replaceState(null, '', '/');
+  paint();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+function setPlan(plan, keepRoute = false) {
+  s.plan = plan;
+  if (!keepRoute)
+    s.route = s.courses.find((r) => r.id === (readLocal('route', null) || plan.route)) || s.courses[0];
+  s.mode = s.trainer.connected && !s.trainer.control ? 'observe' : plan.mode || 'guided';
+}
+function loadDefault() {
+  const p = s.agenda.today;
+  setPlan(p?.steps ? p : library(s.settings.ftp)[0]);
+}
+const getPlan = (id) => ui.workouts(s).find((p) => p.id === id);
+function select(plan) {
+  if (!plan) return;
+  if ((s.agenda.today?.limited || restriction(s.agenda)) && plan.source !== 'coach') {
+    setPlan(plan, true);
+    navigate();
+    toast('Preview selected. Coach restrictions still apply to trainer rides.');
+    return;
+  }
+  setPlan(plan, true);
+  navigate();
+}
+function hasConflict() {
+  if (s.offline) return 'Reconnect to check today’s plan before starting.';
+  if (restriction(s.agenda)) return restriction(s.agenda);
+  if (s.agenda.today?.limited && (s.plan.id !== s.agenda.today.id || !s.plan.limited))
+    return 'Load the coach session for live riding today.';
+  if (
+    s.plan.source === 'coach' &&
+    (s.plan.date !== s.agenda.date || s.plan.updated !== s.agenda.today?.updated)
+  )
+    return 'Your coach has updated today’s plan. Reload it first.';
+  return '';
+}
+async function refresh(force = false, quiet = false) {
+  if (active || refreshing) return;
+  refreshing = true;
+  try {
+    const [incoming, local] = await Promise.all([api('agenda'), localRides().catch(() => [])]);
+    if (active) return;
+    const first = !s.agenda;
+    const change =
+      first || s.agenda.date !== incoming.date || s.agenda.today?.updated !== incoming.today?.updated;
+    const changed =
+      change ||
+      s.offline ||
+      JSON.stringify(s.agenda.history) !== JSON.stringify(incoming.history) ||
+      JSON.stringify(s.agenda.upcoming) !== JSON.stringify(incoming.upcoming) ||
+      s.local.length !== local.length;
+    s.agenda = incoming;
+    s.offline = false;
+    s.local = local;
+    if (first && !readLocal('settings', null) && incoming.linked && incoming.defaults) {
+      s.settings = { ...s.settings, ...incoming.defaults };
+    }
+    if (change || force) loadDefault();
+    if (changed || force) paint();
+    if (!first && change && !quiet) toast('Your coach’s latest update is loaded.');
+  } catch (e) {
+    if (!s.agenda) {
+      s.agenda = {
+        date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' }),
+        today: null,
+        history: [],
+        upcoming: [],
+        linked: false,
+      };
+      loadDefault();
+    }
+    s.offline = true;
+    s.local = await localRides().catch(() => []);
+    paint();
+    if (!quiet) toast('Coach connection unavailable. Check Tailscale. Previews still work.');
+  } finally {
+    refreshing = false;
+  }
+}
+function recoveryPlan(ride) {
+  if (!ride || s.offline || restriction(s.agenda) || s.agenda.history.some((h) => h.id === ride.id))
+    return;
+  const p = getPlan(ride.workoutId);
+  if (s.agenda.today?.limited && p?.id !== s.agenda.today.id) return;
+  return canRecover(ride, p, s.agenda.date, s.settings) ? p : null;
+}
+async function recover(ride) {
+  const p = recoveryPlan(ride);
+  if (!p) {
+    toast('This checkpoint no longer matches today’s session. Save it as a partial ride instead.');
+    return;
+  }
+  if (!s.trainer.connected) await pair('trainer');
+  if (!s.trainer.connected || active) return;
+  close();
+  setPlan(p, true);
+  s.route = s.courses.find((c) => c.id === ride.route) || s.courses[0];
+  s.mode = s.trainer.control ? ride.mode : 'observe';
+  navigate();
+  await start(false, ride);
+}
+async function start(demo, recovery = null) {
+  if (active || opening) return;
+  opening = true;
+  try {
+    if (!demo) {
+      if (!s.trainer.connected) {
+        await pair('beginPair');
+        return;
+      }
+      const previous = s.plan;
+      const [fresh, live, local] = await Promise.all([
+        api('agenda', undefined, 4500),
+        api('live', undefined, 4500),
+        localRides().catch(() => []),
+      ]);
+      if (
+        fresh.today?.updated !== s.agenda.today?.updated ||
+        fresh.date !== s.agenda.date ||
+        previous !== s.plan
+      ) {
+        s.agenda = fresh;
+        loadDefault();
+        paint();
+        toast('The plan changed. Review the new session before starting.');
+        return;
+      }
+      s.agenda = fresh;
+      s.local = local;
+      if (live && !live.demo) {
+        toast('A trainer ride is still open. Finish there or wait a few seconds after closing it.');
+        return;
+      }
+      const conflict = hasConflict();
+      if (conflict) {
+        paint();
+        toast(conflict);
+        return;
+      }
+      if (recovery) {
+        const current = local.find((saved) => saved.id === recovery.id);
+        if (!recoveryPlan(current) || current.endedAt !== recovery.endedAt) {
+          navigate('history');
+          toast('The recovery copy changed. Review it again.');
+          return;
+        }
+      } else if (s.plan.source === 'coach') {
+        const match = local.find(
+          (saved) => saved.workoutId === s.plan.id && (recoveryPlan(saved) || saved.state === 'queued'),
+        );
+        if (match) {
+          await openSaved(match.id);
+          return;
+        }
+      }
+      if (!s.trainer.control) s.mode = 'observe';
+    }
+    active = new RideView(s, demo, finished, recovery);
+    await active.open();
+  } catch (e) {
+    active = null;
+    document.body.classList.remove('riding');
+    $('ride').hidden = true;
+    $('site').hidden = false;
+    toast(e.message || 'Could not start. Check the trainer and connection.');
+  } finally {
+    opening = false;
+  }
+}
+async function finished(ride, released, discarded = false) {
+  active = null;
+  if (ride) {
+    reading = ride;
+    if (ride.source === 'trainer' && !ride.state) {
+      const { samples, ...summary } = ride;
+      s.agenda.history.unshift(summary);
+    }
+    ui.summaryPanel(ride, s.agenda.linked, true);
+  }
+  paint();
+  if (!released) toast('Resistance release unconfirmed. Stop pedalling and check the KICKR.', 9000);
+  else if (!ride)
+    toast(
+      discarded
+        ? 'Pairing test discarded. Your workout is still ready.'
+        : 'Ride ended before recording pedal power.',
+    );
+  await refresh(false, true);
+}
+async function pair(which) {
+  if (pairing) return;
+  const device = which === 'bars' ? s.bars : which === 'strap' ? s.strap : s.trainer;
+  const useExisting = !!navigator.bluetooth?.getDevices && !!readTrainerId() && which !== 'newTrainer';
+  pairing = true;
+  if (which === 'beginPair' && hasConflict()) {
+    pairing = false;
+    toast(hasConflict());
+    return;
+  }
+  let startAfter = false;
+  try {
+    if (device.dev && which !== 'newTrainer') {
+      await device.disconnect();
+      if (device === s.trainer) s.mode = s.plan.mode;
+    } else {
+      const promise = device.pair(useExisting);
+      const target = document.querySelector('[data-action="' + which + '"]');
+      if (target) {
+        target.disabled = true;
+        target.textContent = 'Pairing…';
+      }
+      await promise;
+      if (device === s.trainer) {
+        if (!device.control) s.mode = 'observe';
+        else if (s.mode === 'observe' && s.plan.mode !== 'observe') s.mode = s.plan.mode;
+        startAfter = which === 'beginPair' && device.control && s.mode !== 'erg';
+      }
+    }
+    if ($('sheet').open) ui.devicePanel(s);
+    paint();
+    if (device === s.trainer && device.connected && !device.control)
+      toast('Power only. You can still ride and record with no resistance control.', 6500);
+    else if (which === 'beginPair' && !startAfter) toast('Paired. Press Start ride when ready.');
+  } catch (e) {
+    paint();
+    ui.devicePanel(s);
+    toast(bluetoothError(e), 7200);
+  } finally {
+    pairing = false;
+  }
+  if (startAfter) await start(false);
+}
+function readTrainerId() {
+  try {
+    return localStorage.getItem('sihl-trainer');
+  } catch {
+    return null;
+  }
+}
+function editorRow(step = { label: 'Steady', seconds: 300, from: 110, to: 110 }) {
+  return `<div class="editor-row">
+    <input aria-label="Step name" class="blockName" required maxlength="42" value="${esc(step.label)}">
+    <input aria-label="Minutes" class="minutes" type="number" step="any" required min=".016" max="720" value="${+(step.seconds / 60).toFixed(3)}">
+    <input aria-label="Start watts" class="start" type="number" min="30" max="800" required value="${step.from}">
+    <input aria-label="End watts" class="end" type="number" min="30" max="800" required value="${step.to}">
+    ${tool('removeRow', 'close', 'Remove step')}</div>`;
+}
+function editor(p) {
+  modal(
+    p ? 'Edit a copy' : 'Create workout',
+    `<form id="builder">
+    <label>Name<input name="title" required maxlength="70" value="${esc(p ? p.title + ' copy' : 'My ride')}"></label>
+    <label>Riding cue<input maxlength="300" name="note" placeholder="An optional reminder" value="${esc(p?.note || '')}"></label>
+    <p class="sub">Use equal watts for a steady block, different watts for a ramp. You can enter fractional minutes.</p>
+    <div class="editor-labels"><span>Block</span><span>Min</span><span>From W</span><span>To W</span></div>
+    <div id="rows">${p ? p.steps.map(editorRow).join('') : editorRow()}</div>
+    <div class="row">${button('addStep', icon('plus') + 'Add step', 'soft')}${button('repeatSteps', 'Repeat all', 'soft')}</div>
+    <button type="submit" class="primary">${icon('save')}Save workout</button>
+   </form>`,
+    'wide',
+  );
+}
+function saveCustom(p) {
+  const list = [p, ...s.custom];
+  if (!writeLocal('workouts', list)) throw new Error('Storage full. Remove an old workout first.');
+  s.custom = list;
+  select(p);
+}
+function saveBuilder(form) {
+  const data = new FormData(form);
+  const steps = [...form.querySelectorAll('.editor-row')].map((row) => ({
+    label: row.querySelector('.blockName').value.trim(),
+    seconds: Math.round(+row.querySelector('.minutes').value * 60),
+    from: +row.querySelector('.start').value,
+    to: +row.querySelector('.end').value,
+    cue: '',
+  }));
+  validateSteps(steps);
+  saveCustom({
+    id: crypto.randomUUID(),
+    source: 'custom',
+    route: s.route.id,
+    title: data.get('title').trim() || 'My workout',
+    note: data.get('note') || 'Use the gears to match your targets.',
+    mode: 'guided',
+    cap: 800,
+    steps,
+  });
+}
+function remotePage() {
+  close();
+  stopRemote?.();
+  stopRemote = openRemote();
+  history.replaceState(null, '', '/remote');
+}
+async function openSaved(id) {
+  const local = s.local.find((r) => r.id === id);
+  const data = local ? { ...local, ...summarize(local) } : await api('ride/' + id);
+  if (data.source !== 'trainer') return;
+  reading = data;
+  ui.summaryPanel(
+    data,
+    s.agenda.linked,
+    false,
+    !!recoveryPlan(data) && !!navigator.bluetooth?.requestDevice,
+  );
+}
+async function feedback(form) {
+  const data = new FormData(form);
+  const values = {
+    id: reading.id,
+    rpe: data.get('rpe') ? +data.get('rpe') : null,
+    pain: data.get('pain') ? +data.get('pain') : null,
+    note: data.get('note').trim(),
+  };
+  try {
+    if (reading.state) await upload({ ...reading, ...values });
+    else await api('feedback', values);
+  } catch (e) {
+    if (e.status && e.status < 500) throw e;
+    const queued = { ...reading, ...values, state: 'queued' };
+    await backup(queued, 'queued');
+    s.local = [queued, ...s.local.filter((r) => r.id !== queued.id)];
+    navigate('history');
+    toast('Feedback is saved on this device. It will sync when you reconnect.', 6000);
+    return;
+  }
+  close();
+  await refresh(false, true);
+  navigate('history');
+  toast(
+    values.pain > 2
+      ? 'Feedback saved. Stop riding and check in with your coach.'
+      : 'Ride feedback saved.',
+  );
+}
+function about() {
+  modal(
+    'About Sihl Ride',
+    `<div class="brand">${mark()}</div><p>A private cycling studio for your trainer. Pair in Sihl Rider on Mac, the native iOS app, or Chrome or Edge on Mac. Your phone can also serve as a remote.</p>
+   <h3>On the bike</h3><p>Use ← and → to shift, Space to pause, H to hide panels and F for full screen. In ERG, shifting adjusts the target by 5 W. Stop if anything hurts.</p>
+   <h3>Data & accuracy</h3><p>Power comes from the trainer. Heart rate and cadence need sensor data. Speed, distance and ascent are virtual. Average power includes coasting. Target time counts readings within 10% or 10 W, whichever is larger.</p>
+   <p>Flat-road limits are alerts. Ease off if you go over. Gear changes adjust simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this tab. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
+   <h3>Credits</h3><p>Built on Jamie Marsland’s Golden Hour Ride. Three.js, Barlow by Jeremy Tribby, Poly Haven surface textures. <a href="./credits.txt" target="_blank" rel="noopener">Licences and credits</a>.</p>
+   <p>Roads © OpenStreetMap contributors via BRouter. Elevation ©swisstopo. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
+  );
+}
+async function act(a, id, el) {
+  if (active) {
+    await active.action(a);
+    return;
+  }
+  switch (a) {
+    case 'close':
+      close();
+      break;
+    case 'home':
+    case 'history':
+    case 'workouts':
+      navigate(a);
+      if (a === 'history') await refresh(false, true);
+      break;
+    case 'about':
+      about();
+      break;
+    case 'devices':
+      ui.devicePanel(s);
+      break;
+    case 'settings':
+      ui.settings(s);
+      break;
+    case 'remote':
+      if (!navigator.bluetooth?.requestDevice || matchMedia('(max-width: 700px)').matches) remotePage();
+      else (await import('./phone.mjs')).phonePanel(s);
+      break;
+    case 'useRemote':
+      remotePage();
+      break;
+    case 'refresh':
+      await retryPending();
+      await refresh(s.page === 'home');
+      if (!s.offline) toast('Up to date.');
+      break;
+    case 'start':
+      await start(false);
+      break;
+    case 'demo':
+      await start(true);
+      break;
+    case 'trainer':
+    case 'beginPair':
+    case 'newTrainer':
+    case 'bars':
+    case 'strap':
+      await pair(a);
+      break;
+    case 'coach':
+      loadDefault();
+      paint();
+      break;
+    case 'details':
+      ui.steps(s);
+      break;
+    case 'viewSteps':
+      ui.steps(s, getPlan(id));
+      break;
+    case 'mode':
+      ui.modePanel(s);
+      break;
+    case 'selectMode':
+      s.mode = id;
+      close();
+      paint();
+      break;
+    case 'routeInfo':
+      ui.routeDetails(s);
+      break;
+    case 'route': {
+      const route = s.courses.find((c) => c.id === id);
+      if (s.route === route) {
+        ui.routeDetails(s);
+        break;
+      }
+      s.route = route;
+      writeLocal('route', route.id === 'custom' ? null : id);
+      paint();
+      document.querySelector('.hero')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      break;
+    }
+    case 'selectWorkout':
+      select(getPlan(id));
+      break;
+    case 'build':
+      editor();
+      break;
+    case 'editWorkout':
+      editor(getPlan(id));
+      break;
+    case 'removeWorkout':
+      modal(
+        'Remove workout?',
+        `<p>Remove ${esc(getPlan(id).title)} from this browser?</p><div class="row">${button('confirmDelete', 'Remove', 'primary', 'data-id="' + esc(id) + '"') + button('close', 'Cancel', 'soft')}</div>`,
+      );
+      break;
+    case 'confirmDelete':
+      s.custom = s.custom.filter((c) => c.id !== id);
+      writeLocal('workouts', s.custom);
+      if (s.plan.id === id) loadDefault();
+      close();
+      paint();
+      break;
+    case 'removeRow':
+      el.closest('.editor-row').remove();
+      break;
+    case 'addStep':
+      $('rows').insertAdjacentHTML('beforeend', editorRow());
+      break;
+    case 'repeatSteps': {
+      const rows = [...$('rows').children];
+      if (rows.length > 250) throw new Error('Maximum 500 steps.');
+      rows.forEach((e) => $('rows').append(e.cloneNode(true)));
+      break;
+    }
+    case 'zwo':
+      $('zwoFile').click();
+      break;
+    case 'gpx':
+      $('gpxFile').click();
+      break;
+    case 'zwoExport': {
+      const p = getPlan(id);
+      download(buildZwo(p, s.settings.ftp), 'application/xml', p.title + '.zwo');
+      break;
+    }
+    case 'showRide':
+      await openSaved(id);
+      break;
+    case 'recover':
+      await recover(reading);
+      break;
+    case 'doneToday':
+      await openSaved(s.agenda.history.find((h) => h.workoutId === s.agenda.today.id).id);
+      break;
+    case 'fit':
+    case 'tcx':
+      if (reading?.source === 'trainer')
+        download(
+          a === 'fit' ? buildFit(reading) : buildTcx(reading),
+          a === 'fit' ? 'application/octet-stream' : 'application/xml',
+          new Date(reading.startedAt).toISOString().slice(0, 10) + ' ' + reading.title + '.' + a,
+        );
+      break;
+    case 'discardLocal':
+      modal(
+        'Discard local ride?',
+        `<p>This removes the only local recovery copy of the ride.</p><div class="row">${button('discardConfirmed', 'Discard', 'primary') + button('close', 'Cancel', 'soft')}</div>`,
+      );
+      break;
+    case 'discardConfirmed':
+      await dropLocal(reading.id);
+      close();
+      await refresh(false, true);
+      navigate('history');
+      break;
+  }
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (el && !el.disabled) act(el.dataset.action, el.dataset.id, el).catch((e) => toast(e.message, 6000));
+});
+$('sheet').addEventListener('click', (e) => {
+  if (e.target === $('sheet')) {
+    const box = e.target.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+      close();
+  }
+});
+document.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const submit = form.querySelector('[type=submit]');
+  if (submit) submit.disabled = true;
+  try {
+    if (form.id === 'settingsForm') {
+      const data = new FormData(form);
+      for (const key of ['ftp', 'kg', 'hills']) s.settings[key] = +data.get(key);
+      for (const key of ['sounds', 'voice', 'ghost', 'mirror']) s.settings[key] = data.has(key);
+      s.settings.quality = data.get('quality');
+      writeLocal('settings', s.settings);
+      if (s.plan.source === 'library') s.plan = getPlan(s.plan.id);
+      close();
+      paint();
+      toast('Settings saved on this device.');
+    }
+    if (form.id === 'builder') saveBuilder(form);
+    if (form.id === 'feedbackForm') await feedback(form);
+  } catch (error) {
+    toast(error.message, 6500);
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+});
+for (const id of ['gpxFile', 'zwoFile']) {
+  $(id).onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 5000000) throw new Error('Please choose a file under 5 MB.');
+      const text = await file.text();
+      if (id === 'zwoFile') saveCustom(parseZwo(text, s.settings.ftp));
+      else {
+        const route = parseGpx(text, file.name.replace(/\.gpx$/i, ''));
+        s.courses = [...s.courses.filter((c) => c.id !== 'custom'), route];
+        s.route = route;
+        navigate();
+        ui.routeDetails(s);
+      }
+    } catch (e) {
+      toast(e.message, 6500);
+    } finally {
+      e.target.value = '';
+    }
+  };
+}
+document.addEventListener('keydown', (e) => {
+  if (!active || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  const a = {
+    ArrowUp: 'up',
+    ArrowRight: 'up',
+    ArrowDown: 'down',
+    ArrowLeft: 'down',
+    ' ': 'pause',
+    h: 'focus',
+    f: 'fullscreen',
+    Escape: 'pause',
+  }[e.key];
+  if (a) {
+    e.preventDefault();
+    if (a === 'pause' && active.run.phase === 'paused') return;
+    active.action(a).catch((error) => toast(error.message));
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (active && !active.stopped && active.run.phase !== 'paused')
+      active.pause('Screen hidden. Check your trainer to resume.');
+  } else if (active) active.wake();
+  else if (!stopRemote) refresh(false, true);
+});
+window.addEventListener('pagehide', () => {
+  if (active && !active.run.demo) {
+    active.pause();
+    s.trainer.dev?.gatt.disconnect();
+  }
+});
+window.addEventListener('beforeunload', (e) => {
+  if (active && !active.run.demo && !active.stopped) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+window.addEventListener('online', async () => {
+  if (!active) {
+    await retryPending();
+    await refresh(false, true);
+  }
+});
+async function init() {
+  s.courses = await getCourses();
+  await refresh();
+  if (location.pathname === '/remote') remotePage();
+  if (s.local.length)
+    retryPending().then((n) => {
+      if (n) refresh(false, true);
+    });
+  setInterval(() => {
+    if (!active && !stopRemote && !document.hidden && !$('sheet').open) refresh(false, true);
+  }, 45000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+init().catch((e) => {
+  $('main').innerHTML =
+    `<div class="empty"><h2>Could not load your ride</h2><p>${esc(e.message)}</p><a href="/">Try again</a></div>`;
+});

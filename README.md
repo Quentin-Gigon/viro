@@ -1,57 +1,80 @@
-# Golden Hour Ride
+# Sihl Ride
 
-A proof-of-concept indoor cycling ride that runs in the browser (Three.js, one `index.html`).
+A self-hosted indoor cycling app with Swiss roads, guided workouts, Bluetooth trainer control and a phone remote. Ride on your own or let a local coach deliver a dated session. The app works without a subscription, cloud account or AI key.
 
-Live: https://golden-hour-ride.space.fast/ · Leckhampton loop: https://golden-hour-ride.space.fast/?course=leckhampton · The Four Seasons: https://golden-hour-ride.space.fast/?season=autumn · Atlantic Coast: https://golden-hour-ride.space.fast/?theme=coast
+![A demo ride along Lake Zürich with live power, a map and a workout timeline](docs/images/zurich.webp)
 
-## What's in it
+## First ride
 
-- Atlantic Coast: a 4 km clifftop road round a headland at dusk, with a storm coming in. The sea is far below on your left the whole way. The road is wet and holds the sky in its puddles; the sea mirrors the cloud, the moon and the last light, with swell coming in and surf on the rocks. Rain falls in shafts out at sea, lightning comes now and then, and two lighthouses turn offshore. You ride the middle of the road, with the bike's own light ahead of you. It has one weather and one season, real climbs and descents, and its own lap times, ghost and ride log.
-- The Four Seasons: a 5.2 km country lane through an avenue of trees, past a lake, a wheat field, a flower meadow, a field of rape and a lone tree on a hill. Each lap moves on one season: the leaves turn and fall, snow settles, blossom comes, then summer. The weather follows the year (a spring shower, autumn mist, the first snow), and so does the sound. Choose it under the course button; the season buttons in Settings choose where in the year the ride begins. It keeps its own lap times, ghost and ride log.
-- Two more courses: an invented mountain valley, and a real 11.9 km Leckhampton loop built from Environment Agency lidar, dressed as the 19th-century hill (sheep, hay stooks, quarry smoke).
-- Four looks: Golden, Overcast, Rain and Mist. Buttons at the top, keys 1–4, or by voice.
-- Skip forward and back 250 m with the arrow keys.
-- Hide everything on screen for a clean view: the Hide info button, the H key, or say "hide". Press H, click, or say "show" to bring it back.
-- Power from a slider, or from a Bluetooth trainer (Chrome or Edge). If the trainer supports resistance control (FTMS), the ride also sends it the road gradient, so climbs feel harder; the button shows "Trainer: power and gradient" or "Trainer: power only". The trainer feels half the road gradient by default; the − and + buttons beside the trainer button change that in steps of 10 %, from off to the full gradient, and the choice is kept in the browser (`?hills=` sets it for one visit). With voice on, say "easier" or "harder" to move it by 20 %, "flat" for off, or "full" for all of it. The last trainer is remembered: the button reads "Reconnect trainer" and rejoins it without the browser's device list where Chrome allows that, and a dropped connection is retried automatically.
-- Descents count half in the speed model and the rider brakes above 54 km/h, so downhill speed stays sensible.
-- Christmas sounds on the Christmas ride, all made in the browser: snow crunching under the tyres, a sleigh going by now and then (its bells shake faster the faster you ride), a church far down the valley ringing rounds, and a crackling fire and a music box playing Silent Night as you pass each chalet.
-- On the Christmas ride, three girls build a snowman in the meadow below the first chalet, by lantern light: one lifts the head on, one rolls the next ball in, and the smallest waves the carrot.
-- Also on the Christmas ride, every few minutes Father Christmas crosses the sky far off over the mountains: a spark with glitter falling behind it, and the sleigh and four reindeer just visible if you look. Faint sleigh bells cross the sky with him.
-- And one Christmas star stands over the mountains, with a long ray reaching down toward the valley. It is in view as the ride begins.
-- When a new course arrives, a rider who has been before sees one small card near the course button, once: Ride it, or Later. After that a dot stays on the course button until they open it. Christmas is announced each year from 1 December to 6 January. Someone visiting for the first time is told nothing.
-- Where each lap begins there is a marker on the verge and a worn line across the road: a kilometre stone on the Alps, a stone milestone on Leckhampton, a finger post on the lane and a lantern post at Christmas. It carries one gold mark for each lap of the ride, the newest glows as you cross, a soft bell sounds, and the lap time shows for a few seconds.
-- A streaming view, for riders putting the ride on YouTube or Twitch with streaming software: switch it on under Settings, or end the address with `?stream` or `?stream=Your+name`. The numbers gather into one strip at the top left, the bottom right is left clear for a camera, and the buttons hide while you ride.
-- Look around: hold and drag on the picture (or a finger on a touch screen) to turn your head, about 120 degrees either way and some way up and down. The handlebars stay facing the road. Let go and the view eases back.
-- Lap times, and a quiet lap target: choose Easy, Steady or Strong under Lap target in Settings (or My best, once you have finished a lap). At each quarter of the lap one line of text says how you are doing against that lap time, gold when you are ahead and plain when you are behind, then fades. Your best lap on each course is kept in the browser. A lap you skip part of does not count.
-- World sounds and music, made in ElevenLabs: birds, a stream, cowbells and a far church bell (sheep and a skylark on Leckhampton), each in its own place on the road, and a slow piece of music that loops with its end faded into its start. Switches and volumes are under Sound in Settings; by voice, "music on" and "music off". `tools/make-sounds.mjs` makes the sounds and `tools/finish-sounds.sh` trims them into `assets/sound/`.
-- Race your ghost: ride a course for five minutes or more and stop, and your fastest ride there is kept in the browser. Turn on Ghost in Settings (or say "ghost") and a see-through rider rides it again beside you.
-- Use your phone as a gear shifter: open Connect bike, choose Pair phone and scan the code. Tap Weather, Pacer or Sound on the phone for their choices. When you stop, the phone shows what the ride came to, with your lap times, and can fetch the ride file from the laptop to save or share. This needs the small relay in `remote/`, so it works on the hosted site but not when the ride is run locally.
+You need Python 3.9 or newer with time zone data. The web app and server have no additional runtime dependencies.
 
-## Run it locally
+1. On Mac, double-click **Start Sihl.command**. On any supported computer you can also run `python3 bridge/server.py` from this folder.
+2. Open [localhost:8791](http://localhost:8791/) in Chrome or Edge on the computer beside your trainer. Leave the server running. **Preview** works without a trainer and never writes a ride.
+3. For your first hardware check, choose **Flat road**. Close other training apps. Pedal to wake the trainer, select **Connect trainer** and choose your KICKR or another compatible trainer. Confirm the device name. The timer waits for measured power. A paired trainer can take you straight into the session.
+4. Pedal gently. Check power and cadence. Try one easier shift, pause and check that resistance releases. If the connection drops or resistance feels wrong, stop pedalling. On a session shorter than a minute, use **Finish ride → Discard short pairing test** twice to keep a setup test out of the log.
+5. To keep a ride, use **Finish ride → Finish & save**. Add effort, back comfort and a short note. Open **History** to inspect the power trace, step averages or download FIT and TCX.
 
-```bash
-python3 -m http.server 8791
+[Home screen](docs/images/home.webp) · [Phone layout](docs/images/aurora.webp) · [Apple clients](ios/README.md) · [Coach and private hosting](docs/coach.md) · [Research and alternatives](docs/research.md)
+
+### Riding
+
+- **Flat road** keeps terrain resistance off. Use the gears to follow targets yourself. Virtual speed still follows the terrain.
+- **Terrain** adds a configurable share of the road gradient. The settings screen controls hill feel. The simulation limits requested gradients to −5% to +8%.
+- **ERG** asks the trainer to hold a structured power target. Start spinning before adding resistance. Power ramps in gently. Low cadence or missing power pauses the session. Only use ERG on a suitable workout with targets in every block.
+- **Sensors only** records without changing trainer resistance. A trainer exposing Cycling Power without an FTMS control point uses this mode.
+- **Devices** pairs an optional Bluetooth heart-rate strap and compatible Zwift Ride or OpenBikeControl buttons. Cadence comes from the trainer when available. Button firmware varies. Gear changes use FTMS simulation offsets. Wahoo’s proprietary 24-gear system is separate.
+
+| Control | Action |
+| --- | --- |
+| Left and right arrows or − and + | Shift easier or harder, or change the ERG target by 5 W |
+| Space or Escape | Pause. Resume on the rider screen. |
+| H | Hide or show panels |
+| F | Full screen when the browser supports it |
+| Phone remote | Read power, targets and timing, shift or pause from a second screen |
+
+Preview has no trainer output. Power and heart-rate ceilings in flat mode are alerts. A rider can exceed those numbers by pedalling harder. Stop for pain or an unexpected resistance change. Bluetooth interruptions can leave a trainer at its previous setting. Give it time to release before resuming.
+
+### Courses and workouts
+
+- Zürich Lakefront runs from Bürkliplatz to Küsnacht and back. Buchenegg and Furka are one-way climbs. The courses repeat from the start when you reach the end. Aurora Valley is a fictional loop under the northern lights.
+- The three Swiss maps, distances, climbing profiles and grades use [OpenStreetMap and swisstopo data](studio/routes/SOURCES.md). Three.js renders an original moving illustration. Landmarks are approximate. The imagery and bends are artistic, and the app provides no outdoor navigation.
+- **Import GPX** uses a continuous track of 100 m to 600 km. The coordinates stay in the tab. Without complete elevations the route is flat. A ride saves its course name and virtual altitude.
+- **Workouts** contains a library, a block editor and a ZWO importer. Supported blocks include warm-ups, constant power, ramps, repeated intervals, free riding and cool-downs. Opening cues are carried across. Unsupported block types are reported. Confirm your FTP before importing or exporting percentage-based workouts. A local coach can prescribe fixed watts.
+- **Ride settings** control rider mass, FTP, hill feel, scenery quality, chimes, spoken cues, the previous-ride gap and remote access. These settings and personal workout templates live in this browser. Turn off spoken cues if you prefer to avoid system speech services.
+
+### Saving and privacy
+
+Sessions stay in `~/Library/Application Support/SihlRide/rides.sqlite` on the host by default. Set `SIHL_HOME` to choose another private directory. The server uses Europe/Zurich for plan dates. Set `SIHL_TIMEZONE` to choose another IANA time zone. Protect this folder and use a personal browser profile. The HTTP server binds to loopback and trusts people using that computer. Do not expose its port publicly.
+
+The browser stores an interrupted ride in IndexedDB roughly every ten active seconds and on pause. Open **History** to save a partial activity or resume the same eligible ride after reconnecting. Resume requires the same day, course and prescription. A changed plan, skipped block or temporary GPX leaves the partial-save option. Clearing browser data removes unsent copies. If a finish happens offline, the browser retries when it reconnects or you next open the app. A fresh live start checks the server. The optional service worker stores only public app assets for offline preview.
+
+The ride log uses one sample per active second. Average power includes recorded zeros. Time on target means within 10 W or 10%, whichever is greater. Normalised power uses the fourth-power mean of 30-second rolling power, with a fresh window after interruptions. Speed, distance and ascent are virtual. The app never fabricates missing heart rate or cadence. FIT and TCX omit GPS coordinates and hardware serials. External uploads are manual. Garmin Connect acceptance and hardware-specific behavior require a real-device check.
+
+## Development
+
+Run these from the project root with Python and Node.js 22+.
+
+```sh
+python3 -m unittest discover -s tests
+node --test tests/*.test.mjs ios/Tests/Bridge.test.mjs
+python3 tools/build_swiss_routes.py --check
+python3 tools/stamp_cache.py --check
 ```
 
-Then open http://localhost:8791/.
+Run `python3 tools/stamp_cache.py` after editing the public assets. The optional browser tests use Playwright and temporary databases. They do not need Bluetooth equipment.
 
-## Layout
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install playwright
+.venv/bin/python -m playwright install chromium
+.venv/bin/python tests/browser_smoke.py
+.venv/bin/python tests/scenery_smoke.py
+```
 
-- `index.html` – the whole ride.
-- `assets/` – textures, course data, and the sounds in `assets/sound/`. `textures.js` is an embedded copy of the textures, used only when the page is opened straight from disk.
-- `tools/` – scripts that build the Leckhampton course data.
-- `remote/` – the phone gear shifter: the phone page, the laptop script and a small relay on Spacefast's Zero runtime. See `remote/README.md`.
-- `deploy.sh` – builds the published site from the ride plus `remote/`, and publishes it to Spacefast.
+Use `CHROMIUM_BIN` to override the test browser executable. See [the export verifier](tests/verify_fit.py) for Garmin SDK and XML schema validation. The [Apple guide](ios/README.md) covers native builds and tests. Course rebuild instructions are [with the data](studio/routes/SOURCES.md). [The poster generator](tools/illustrate.py) uses Pillow and NumPy.
 
-## Credits
+## Credits and licensing
 
-- Textures: Poly Haven (CC0).
-- Terrain: Environment Agency LiDAR Composite DTM, Open Government Licence v3.0.
-- Roads, woodland and field boundaries: © OpenStreetMap contributors, ODbL.
-- 3D engine: Three.js (MIT), loaded from jsDelivr.
+This project builds on Jamie Marsland’s [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride). Its original app and documentation remain available in the upstream repository and the full checkout. This source bundle needs only the Sihl files.
 
-## Licence
-
-The code is released under the MIT licence: see `LICENSE`. Use it, change it, build your own ride.
-
-The MIT licence covers the code only. The course data in `assets/leckhampton.js` and `assets/leckhampton_osm.js` is derived from the sources credited above and stays under their terms: the Open Government Licence v3.0 for the terrain and the ODbL for the OpenStreetMap data. If you share or adapt that data, keep those credits.
+The Sihl code and original artwork use the [MIT licence](LICENSE). Keep the [attributions](studio/credits.txt), included dependency licences and [separate course data terms](studio/routes/SOURCES.md) with copies. Third-party product names identify compatible equipment or file formats. This is an independent project.

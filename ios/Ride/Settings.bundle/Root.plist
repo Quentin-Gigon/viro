@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PreferenceSpecifiers</key>
+  <array>
+    <dict>
+      <key>Type</key><string>PSGroupSpecifier</string>
+      <key>Title</key><string>Ride server</string>
+      <key>FooterText</key><string>Return to the app to edit the trusted HTTPS address. This closes the current ride and disconnects all sensors. You can also double-tap the ride with two fingers.</string>
+    </dict>
+    <dict>
+      <key>Type</key><string>PSToggleSwitchSpecifier</string>
+      <key>Title</key><string>Edit address on next open</string>
+      <key>Key</key><string>editAddress</string>
+      <key>DefaultValue</key><false/>
+    </dict>
+  </array>
+</dict>
+</plist>

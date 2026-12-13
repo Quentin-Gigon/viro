@@ -1,0 +1,167 @@
+import { clamp } from './bluetooth.mjs';
+function nightLoop() {
+  const p = [];
+  for (let x = 0; x <= 10000; x += 25) {
+    const a = (x * Math.PI) / 5000;
+    p.push([
+      x,
+      1210 + 17 * Math.sin(a * 2) + 7 * Math.sin(a * 5) + 4 * Math.cos(a * 7),
+      0.008 * Math.sin(a * 2),
+      0.019 * Math.cos(a) + 0.005 * Math.cos(a * 3),
+    ]);
+  }
+  return {
+    id: 'aurora',
+    name: 'Aurora Valley',
+    subtitle: 'A loop under the northern lights',
+    description:
+      'Follow the glow through an imagined valley of ice and pines. A rolling figure eight with no summit to chase.',
+    source: 'Original fantasy course',
+    points: p,
+  };
+}
+export function course(raw) {
+  const points = raw.points;
+  let up = 0,
+    peak = -Infinity,
+    low = Infinity,
+    maxSlope = -Infinity,
+    maxLat = -Infinity,
+    maxLon = -Infinity,
+    minLat = Infinity,
+    minLon = Infinity;
+  const gain = [];
+  for (let i = 0; i < points.length; i++) {
+    const [x, y, lat, lon] = points[i];
+    if (i) {
+      up += Math.max(0, y - points[i - 1][1]);
+      maxSlope = Math.max(maxSlope, (100 * (y - points[i - 1][1])) / (x - points[i - 1][0]));
+    }
+    gain.push(up);
+    peak = Math.max(y, peak);
+    low = Math.min(y, low);
+    minLat = Math.min(minLat, lat);
+    maxLat = Math.max(maxLat, lat);
+    minLon = Math.min(minLon, lon);
+    maxLon = Math.max(maxLon, lon);
+  }
+  const cos = Math.cos(((minLat + maxLat) * Math.PI) / 360),
+    w = Math.max(1e-7, (maxLon - minLon) * cos),
+    h = Math.max(1e-7, maxLat - minLat);
+  const scale = Math.min(212 / w, 112 / h),
+    padX = (240 - w * scale) / 2,
+    padY = (140 - h * scale) / 2;
+  const map = points.map((p) => [padX + (p[3] - minLon) * cos * scale, padY + (maxLat - p[2]) * scale]);
+  const length = points[points.length - 1][0];
+  const path = map.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1)).join('');
+  const heights = points
+    .map(
+      ([x, y], i) =>
+        (i ? 'L' : 'M') +
+        ((x / length) * 500).toFixed(2) +
+        ',' +
+        (51 - ((y - low) * 44) / Math.max(1, peak - low)).toFixed(2),
+    )
+    .join('');
+  return { ...raw, length, up, low, peak, maxSlope, gain, map, path, heights };
+}
+export async function getCourses() {
+  const routes = await Promise.all(
+    ['zurich', 'buchenegg', 'alpine'].map(async (id) => {
+      const response = await fetch('./routes/' + id + '.json');
+      if (!response.ok) throw new Error('Route data unavailable. Reconnect and refresh.');
+      return course(await response.json());
+    }),
+  );
+  return [...routes, course(nightLoop())];
+}
+export function locate(route, distance) {
+  const lap = Math.floor(distance / route.length),
+    m = distance % route.length,
+    points = route.points;
+  let a = 0,
+    b = points.length - 1;
+  while (b > a + 1) {
+    const mid = (a + b) >> 1;
+    if (points[mid][0] <= m) a = mid;
+    else b = mid;
+  }
+  const t = (m - points[a][0]) / (points[b][0] - points[a][0]);
+  const lerp = (x, y) => x + (y - x) * t;
+  const grade = (i) => (100 * (points[i + 1][1] - points[i][1])) / (points[i + 1][0] - points[i][0]);
+  const slope = lerp(grade(a), grade(Math.min(b, points.length - 2)));
+  return {
+    grade: clamp(slope, -20, 20),
+    altitude: lerp(points[a][1], points[b][1]),
+    lap,
+    ascent: lap * route.up + lerp(route.gain[a], route.gain[b]),
+    progress: m / route.length,
+    meters: m,
+    mapX: lerp(route.map[a][0], route.map[b][0]),
+    mapY: lerp(route.map[a][1], route.map[b][1]),
+  };
+}
+export function advance(speed, watts, grade, kg, dt) {
+  // Power balance at the rear wheel. Limit launch force and brake gently above 54 km/h.
+  const mass = kg + 9,
+    gravity = 9.80665,
+    v = Math.max(0, speed);
+  const drive = Math.min(mass * 1.35, (Math.max(0, watts) * 0.967) / Math.max(v, 1.6));
+  const drag = 0.5 * 1.18 * 0.335 * v * v,
+    rolling = mass * gravity * 0.004,
+    slope = mass * gravity * grade * 0.01;
+  const brake = mass * Math.max(0, v - 15) * 1.4;
+  return clamp(v + (dt * (drive - drag - rolling - slope - brake)) / mass, 0, 18);
+}
+const radians = Math.PI / 180;
+function segment(a, b) {
+  const dlat = (a[0] - b[0]) * radians,
+    dlon = (a[1] - b[1]) * radians;
+  const hav =
+    Math.sin(dlat / 2) ** 2 +
+    Math.cos(a[0] * radians) * Math.cos(b[0] * radians) * Math.sin(dlon / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(Math.min(1, hav)));
+}
+export function parseGpx(text, name = 'My route') {
+  if (text.length > 5_000_000 || /<!DOCTYPE|<!ENTITY/i.test(text))
+    throw new Error('Choose a simple GPX under 5 MB.');
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('Could not read this GPX.');
+  let nodes = [...doc.getElementsByTagNameNS('*', 'trkpt')];
+  if (!nodes.length) nodes = [...doc.getElementsByTagNameNS('*', 'rtept')];
+  if (nodes.length > 55000) throw new Error('Simplify this route to under 55,000 points.');
+  const points = [];
+  let prev = null,
+    m = 0,
+    flat = false;
+  for (const n of nodes) {
+    if (!n.hasAttribute('lat') || !n.hasAttribute('lon')) continue;
+    const pt = [Number(n.getAttribute('lat')), Number(n.getAttribute('lon'))];
+    if (!pt.every(Number.isFinite) || Math.abs(pt[0]) > 90 || Math.abs(pt[1]) > 180)
+      throw new Error('Invalid map coordinates.');
+    const ele = n.getElementsByTagNameNS('*', 'ele')[0];
+    const altitude = ele ? Number(ele.textContent) : NaN;
+    if (!Number.isFinite(altitude) || altitude > 8800 || altitude < -450) flat = true;
+    const gap = prev ? segment(pt, prev) : 0;
+    if (gap > 3000) throw new Error('The track has a gap over 3 km. Import one continuous route.');
+    if (prev && gap < 5 && n !== nodes[nodes.length - 1]) continue;
+    if (prev && gap < 0.5) continue;
+    prev = pt;
+    m += gap;
+    points.push([m, altitude, ...pt]);
+  }
+  if (points.length < 2 || m < 100 || m > 600000)
+    throw new Error('Choose a continuous route between 100 m and 600 km.');
+  const filtered = points.map(([x, y, lat, lon], i) => {
+    const slice = points.slice(Math.max(0, i - 2), i + 3);
+    return [x, flat ? 0 : slice.reduce((sum, p) => sum + p[1], 0) / slice.length, lat, lon];
+  });
+  return course({
+    id: 'custom',
+    name: (doc.querySelector('trk > name, rte > name')?.textContent || name).trim().slice(0, 60),
+    subtitle: flat ? 'GPX · Flat, elevation unavailable' : 'GPX · Smoothed elevation',
+    description: 'Your own route with alpine scenery. The original coordinates stay on this screen.',
+    source: 'Imported GPX',
+    points: filtered,
+  });
+}

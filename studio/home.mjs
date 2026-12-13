@@ -1,0 +1,379 @@
+import {
+  $,
+  icon,
+  button,
+  tool,
+  esc,
+  sec,
+  km,
+  mark,
+  blocks,
+  miniMap,
+  profile,
+  dateText,
+  routeCredit,
+  timestamp,
+  modes,
+  themes,
+  modal,
+  watts,
+  num,
+  summaryStats,
+} from './ui.mjs';
+import { total, library, timeText } from './workouts.mjs';
+import { restriction, summarize } from './session.mjs';
+import { review, attachReview } from './review.mjs';
+export const picture = (r) => (r.id === 'custom' ? 'alpine' : r.id);
+const actions = (id) => 'data-id="' + esc(id) + '"';
+const btn = (act, text, iconName, style = 'soft', ex = '') =>
+  button(act, (iconName ? icon(iconName) : '') + text, style, ex);
+const tiny = (name, label) => '<span>' + icon(name, 16) + label + '</span>';
+const detail = (key, value) => '<div><small>' + key + '</small><strong>' + value + '</strong></div>';
+const range = (p) => {
+  const ds = p.steps?.filter((s) => !s.free).flatMap((s) => [s.from, s.to]) || [];
+  return ds.length ? Math.min(...ds) + '–' + Math.max(...ds) + ' W' : 'Open effort';
+};
+const flag = () => '<span class="swiss" aria-hidden="true"></span>';
+const recorded = (state) =>
+  state.agenda.today?.id && state.agenda.history.find((h) => h.workoutId === state.agenda.today.id);
+const partial = (r) => r?.planned && r.elapsed + 0.01 < r.planned;
+const keyPill = (text, dot = '') => '<span class="pill ' + dot + '">' + text + '</span>';
+export const workouts = (s) => [
+  ...(s.agenda.today?.steps ? [s.agenda.today] : []),
+  ...s.custom,
+  ...library(s.settings.ftp),
+];
+
+export function header(s) {
+  const { trainer } = s;
+  const pair = trainer.connected;
+  $('header').innerHTML = `<div class="wrap top">
+    ${button('home', mark(), 'brand', 'aria-label="Sihl Ride home"')}
+    <nav aria-label="Main">${[
+      ['home', 'Ride'],
+      ['workouts', 'Workouts'],
+      ['history', 'History'],
+    ]
+      .map(([value, label]) =>
+        button(value, label, 'tab', value === s.page ? 'aria-current="page"' : ''),
+      )
+      .join('')}</nav>
+    <div class="top-tools">${button('devices', icon('bluetooth', 18) + '<span>' + (pair ? 'Connected' : 'Devices') + '</span><i class="dot"></i>', 'device-pill' + (pair ? ' ready' : ''), 'aria-label="Devices"')}
+    ${tool('settings', 'settings', 'Ride settings')}</div>
+  </div>`;
+}
+export function home(s) {
+  const { agenda, trainer, plan: p, mode, route: r } = s;
+  const coach = p.source === 'coach',
+    limited = agenda.today?.limited;
+  const blocked = restriction(agenda),
+    duration = total(p),
+    complete = recorded(s);
+  const label = complete
+    ? partial(complete)
+      ? 'Partial ride saved'
+      : 'Ride recorded'
+    : blocked
+      ? agenda.today?.title || 'Coach check pending'
+      : p.title;
+  const note = complete
+    ? partial(complete)
+      ? 'You rode ' +
+        timeText(complete.elapsed) +
+        ' of ' +
+        timeText(complete.planned) +
+        '. Add a note for your coach about why you stopped.'
+      : 'Your ride is in the log. Take a moment to rate the effort and check how you feel.'
+    : blocked
+      ? agenda.today?.note || blocked
+      : p.note;
+  const status = complete
+    ? 'Done for today'
+    : blocked
+      ? blocked
+      : coach
+        ? 'Endurance Coach'
+        : p.source === 'library'
+          ? 'Workout library'
+          : 'Your workout';
+  const paired = trainer.connected;
+  const canPair = !!navigator.bluetooth?.requestDevice;
+  const start =
+    limited && !coach && !blocked
+      ? btn('coach', 'Load coach ride', 'back', 'primary')
+      : complete
+        ? btn('doneToday', 'View ride', 'check', 'primary')
+        : blocked
+          ? btn('refresh', 'Check for update', 'refresh', 'primary')
+          : paired
+            ? btn('start', 'Start ride', 'play', 'primary')
+            : canPair
+              ? btn('beginPair', 'Connect trainer', 'bluetooth', 'primary')
+              : btn('remote', 'Ride remote', 'phone', 'primary');
+  const preview = btn('demo', 'Preview', 'play', 'textbutton');
+  const extra =
+    agenda.today && !coach && !blocked && !limited
+      ? btn('coach', 'Load today’s workout', 'back', 'textbutton')
+      : '';
+  return `<div class="eyebrow-row">
+     <div class="date-row">${icon('calendar', 17)} <span>${dateText(agenda.date)}</span></div>
+     ${s.offline ? keyPill('Offline · preview only', 'warning') : agenda.linked ? (agenda.today ? '<div class="synced"><b></b>Coach linked</div>' : btn('refresh', 'Check for coach update', 'refresh', 'tabular')) : ''}
+    </div>
+    ${s.local.length ? '<div class="notice">' + icon('save') + '<span>A ride is saved on this device.</span>' + button('history', 'Open history', 'inline') + '</div>' : ''}
+    ${!s.offline && agenda.linked && !agenda.today ? '<div class="notice">' + icon('calendar') + '<span>No coach session has arrived for today. The workout below is a manual choice.</span></div>' : ''}
+    <section class="hero">
+      <div class="art"><img fetchpriority="high" alt="Illustrated cyclist on the ${esc(r.name)} course" src="./art/${picture(r)}.webp">
+      ${button('routeInfo', icon('map', 18) + '<span>' + esc(r.name) + '</span>' + icon('next', 14), 'map-label')}</div>
+      <div class="brief">
+       <div class="origin">${icon(coach || blocked ? 'bolt' : 'bike', 18)} <span>${esc(status)}</span></div>
+       <h1 class="display ${label.length > 18 ? 'long' : ''}">${esc(label)}</h1>
+       ${blocked ? '' : `<div class="specs">${tiny('clock', duration ? sec(duration) : 'Open time')}${tiny('bolt', range(p))}${tiny('heart', p.hrLimit ? '&lt; ' + p.hrLimit + ' bpm' : p.cadence ? p.cadence.join('–') + ' rpm' : modes[mode])}</div>`}
+       <p class="note">${esc(note)}</p>
+       ${
+         !blocked && duration
+           ? `<button type="button" class="step-preview" data-action="details" aria-label="View workout steps">${blocks(p)}
+          <span class="preview-labels">${p.steps.length <= 3 ? p.steps.map((b) => '<span>' + sec(b.seconds) + ' ' + esc(b.label.toLowerCase()) + '</span>').join('') : '<span>' + p.steps.length + ' steps</span><span>View workout ' + icon('next', 13) + '</span>'}</span>
+         </button>`
+           : ''
+       }
+       <div class="cta">${s.offline ? preview : start + preview}</div>
+       ${!canPair && !blocked ? '<small class="sub">Pair the KICKR in Chrome on your Mac. Use this screen as a remote.</small>' : ''}
+      </div>
+    </section>
+    <div class="under-hero">
+     <div class="row settings-bar">${btn('mode', modes[mode] + icon('down', 15), 'settings', 'tabular')}
+       ${!blocked && duration ? btn('details', 'Workout steps', 'chart', 'tabular') : ''}
+       ${extra || btn('workouts', 'Change workout', 'refresh', 'tabular')}
+     </div>
+     ${btn('remote', 'Phone remote', 'phone', 'tabular')}
+    </div>
+    <div class="section-head"><h2>Choose your route</h2><div class="row">${btn('gpx', 'Import GPX', 'upload', 'textbutton')}</div></div>
+    <div class="routes ${s.courses.length > 4 ? 'many' : ''}">${s.courses
+      .map(
+        (
+          c,
+        ) => `<button type="button" data-action="route" data-id="${c.id}" class="route-card" aria-pressed="${c === r}">
+      <div class="thumb"><img src="./art/${picture(c)}-small.webp" alt="">
+        ${c.id === 'custom' || c.id === 'aurora' ? keyPill(themes[c.id], 'tag') : flag()}
+        ${c === r ? '<i class="selected">' + icon('check', 16) + '</i>' : ''}
+      </div>
+      <div class="caption"><strong>${esc(c.name)}</strong><div class="facts">${tiny('route', km(c.length) + ' km')}${tiny('mountain', Math.round(c.up) + ' m')}</div></div>
+    </button>`,
+      )
+      .join('')}</div>
+    <div class="route-panel">
+      <div>${miniMap(r)}</div>
+      <div><h3>${esc(r.subtitle)}</h3><p>${esc(r.description)}</p><small>${limited ? 'Hills are off for this session. ' : ''}${routeCredit(r)}</small></div>
+      <div class="profile-cell">${profile(r)}<div class="facts"><span>${Math.round(r.low)} m low</span><span>${Math.round(r.peak)} m high</span></div></div>
+    </div>
+    ${agenda.upcoming?.length ? '<div class="section-head"><h2>From your coach</h2></div><div class="list">' + agenda.upcoming.map((u) => '<div class="line-item"><b>' + dateText(u.date, { weekday: 'short', day: 'numeric', month: 'short' }) + '</b><div>' + esc(u.title) + '<small>' + esc(u.note) + '</small></div><b>' + (u.steps ? sec(total(u)) : '') + '</b></div>').join('') + '</div>' : ''}
+    <footer>Sihl Ride <span>·</span> Zürich, Switzerland <span>·</span> ${button('about', 'About & credits', 'inline')}</footer>`;
+}
+export function routeDetails(s) {
+  const r = s.route;
+  modal(
+    r.name,
+    `<img class="wide-art" src="./art/${picture(r)}-small.webp" alt="">
+    <h3>${esc(r.subtitle)}</h3><p>${esc(r.description)}</p>
+    <div class="summary-metrics">${detail('Distance', km(r.length) + ' km')}${detail('Climbing', num(r.up) + ' m')}${detail('Max grade', r.maxSlope.toFixed(1) + '%')}</div>
+    <div class="map-pair">${miniMap(r)}${profile(r)}</div>
+    <p>${r.id === 'aurora' ? 'An imagined course.' : r.id === 'custom' ? 'The track and elevation come from your GPX.' : 'The map and elevation use road data. The moving landscape is an illustration.'} ${s.mode === 'terrain' ? 'Hill feel is set to ' + s.settings.hills + '%.' : 'The slope changes your virtual speed. It does not change your resistance.'} </p>
+    <small>${routeCredit(r)}</small>`,
+  );
+}
+export function steps(s, plan = s.plan) {
+  const p = plan,
+    coach = p.source === 'coach';
+  modal(
+    p.title,
+    `<div class="specs">${tiny('clock', sec(total(p)))}${tiny('bolt', range(p))}${p.cadence ? tiny('bike', p.cadence.join('–') + ' rpm') : ''}</div>
+    <p>${esc(p.note)}</p>${blocks(p)}
+    <ol class="steps">${p.steps.map((step) => `<li><div><b>${esc(step.label)}</b><small>${esc(step.cue)}${step.cadence ? ' · ' + step.cadence + ' rpm' : ''}</small></div><b>${timeText(step.seconds)}</b><strong>${watts(step)}</strong></li>`).join('')}</ol>
+    ${p.hrLimit ? '<p class="tip">Keep heart rate below ' + p.hrLimit + ' bpm. ' + (p.limited ? 'Flat road only. No ERG.' : '') + '</p>' : ''}
+    <div class="row">${btn('zwoExport', 'Download ZWO', 'download', 'soft', actions(p.id))}${!coach ? btn('editWorkout', 'Edit a copy', 'edit', 'soft', actions(p.id)) : ''}</div>
+    <p class="sub">ZWO targets use an FTP of ${s.settings.ftp} W. ${coach ? 'Your in-app targets are fixed in watts.' : ''}</p>`,
+  );
+}
+export function modePanel(s) {
+  const p = s.plan;
+  const modesList = [
+    ['guided', 'Flat road', 'Use the on-screen gears. Follow the targets at your own pace.'],
+    ['terrain', 'Terrain', 'Feel the road gradient and shift with the buttons or arrow keys.'],
+    ['erg', 'ERG', 'The trainer holds each power target. Ease the target with the minus button.'],
+    [
+      'observe',
+      'Sensors only',
+      'Record power without controlling resistance. Use this if another app controls the trainer.',
+    ],
+  ];
+  modal(
+    'Trainer mode',
+    modesList
+      .map(([id, title, note]) => {
+        const lock =
+          (p.limited && ['terrain', 'erg'].includes(id)) ||
+          (id === 'erg' && (!total(p) || p.steps.some((t) => t.free))) ||
+          (s.trainer.connected && !s.trainer.control && id !== 'observe');
+        return button(
+          'selectMode',
+          '<div><b>' +
+            title +
+            '</b><small>' +
+            note +
+            '</small></div>' +
+            (s.mode === id ? icon('check') : ''),
+          'option',
+          actions(id) + (lock ? ' disabled' : ''),
+        );
+      })
+      .join('') +
+      (p.limited ? '<p class="tip">Your coach turned off hills and ERG for this ride.</p>' : ''),
+  );
+}
+export function workoutList(s) {
+  const list = workouts(s);
+  return `<div class="section-head major"><h1>Workouts</h1><div class="row">${btn('zwo', 'Import ZWO', 'upload') + btn('build', 'Create workout', 'plus', 'primary')}</div></div>
+   <p class="explain">Library targets use ${s.settings.ftp} W FTP. Coach sessions use prescribed watts. ${button('settings', 'Edit settings', 'inline')}</p>
+   ${s.agenda.today?.limited || restriction(s.agenda) ? '<div class="notice">Today’s plan limits live rides. You can still design workouts and preview them.</div>' : ''}
+   <div class="workout-grid">${list
+     .map(
+       (p) => `<article class="workout-card">
+      <div class="row split"><span class="origin">${p.source === 'coach' ? 'Endurance Coach' : p.source === 'library' ? 'Library' : p.source === 'import' ? 'Imported' : 'Custom'}</span>
+      ${s.custom.some((c) => c.id === p.id) ? button('removeWorkout', icon('trash', 17), 'tool', actions(p.id) + ' aria-label="Delete workout"') : ''}</div>
+      <h3>${esc(p.title)}</h3><div class="specs">${tiny('clock', total(p) ? sec(total(p)) : 'Open time')}${tiny('bolt', range(p))}</div>
+      <p>${esc(p.note)}</p>${total(p) ? blocks(p) : profile(s.route)}
+      <div class="row split">${btn('selectWorkout', 'Load workout', 'arrow', 'soft', actions(p.id))}${total(p) ? button('viewSteps', 'Steps', 'textbutton', actions(p.id)) : ''}</div>
+     </article>`,
+     )
+     .join('')}</div>`;
+}
+export function history(s) {
+  const pending = s.local
+    .filter((r) => !s.agenda.history.some((h) => h.id === r.id))
+    .map((r) => ({ ...r, ...summarize(r) }));
+  const rides = [...pending, ...s.agenda.history];
+  const seven = s.agenda.history.filter((r) => r.startedAt > Date.now() - 7 * 86400000);
+  const sum = (k) => seven.reduce((n, r) => n + r[k], 0);
+  return `<div class="section-head major"><h1>Ride history</h1>${btn('refresh', 'Refresh', 'refresh')}</div>
+    ${
+      rides.length
+        ? `<div class="history-top"><div class="origin">Last 7 days · indoor</div><div class="summary-metrics">
+     ${detail('Rides', seven.length)}${detail('Ride time', timeText(sum('elapsed')))}${detail('Distance', km(sum('distance')) + ' km')}</div></div>
+     <div class="list">${rides
+       .map(
+         (
+           r,
+         ) => `<button type="button" data-action="showRide" data-id="${esc(r.id)}" class="line-item ride-row">
+       <img src="./art/${r.route === 'custom' ? 'alpine' : esc(r.route)}-small.webp" alt="">
+       <div><b>${esc(r.title)}</b><small>${timestamp(r.startedAt)} · ${esc(r.courseName)} ${r.state ? '· On this device' : ''}</small></div>
+       <div><b>${timeText(r.elapsed)}</b><small>${km(r.distance)} km · ${num(r.avgPower)} W</small></div>${icon('next')}</button>`,
+       )
+       .join('')}</div>`
+        : `<div class="empty"><img src="./art/zurich-small.webp" alt=""><h2>Ready for your first ride</h2><p>Finished trainer rides appear here. Previews stay out of your training log.</p>${btn('home', 'Choose a ride', 'arrow', 'primary')}</div>`
+    }`;
+}
+export function devicePanel(s) {
+  const supported = !!navigator.bluetooth?.requestDevice;
+  const device = (act, name, shape, connected, reason, btnText) => `<div class="device-row">
+    ${icon(shape, 24)}<div><b>${esc(name)}</b><small id="${act}Info">${esc(reason)}</small></div>
+    ${button(act, connected ? 'Disconnect' : btnText || 'Pair', 'soft', supported ? '' : 'disabled')}</div>`;
+  let remembered = false;
+  try {
+    remembered = !!(navigator.bluetooth?.getDevices && localStorage.getItem('sihl-trainer'));
+  } catch {}
+  modal(
+    'Devices',
+    `${!supported ? '<div class="notice">This browser has no Web Bluetooth. Pair on Mac Chrome, then open the remote here.</div>' : ''}
+   <p>Wake the KICKR by pedalling. Close Zwift, Wahoo and any other app connected to the trainer.</p>
+   ${device('trainer', s.trainer.connected ? s.trainer.name : 'Smart trainer', 'bike', s.trainer.connected, 'Power, cadence and resistance', remembered ? 'Reconnect' : 'Pair')}
+   ${remembered && !s.trainer.connected ? btn('newTrainer', 'Choose another trainer', 'bluetooth', 'textbutton') : ''}
+   ${device('strap', s.strap.dev?.name || 'Heart rate', 'heart', !!s.strap.dev, 'Optional Bluetooth strap')}
+   ${device('bars', s.bars.dev?.name || 'Ride handlebars', 'bars', !!s.bars.dev, 'Optional · Zwift Ride or OpenBikeControl')}
+   <p class="sub">When riding, left shifts easier and right shifts harder. Some handlebar firmware does not share button data. You can also use the screen, phone or arrow keys.</p>
+   <div class="row split">${btn('remote', 'Phone remote', 'phone', 'textbutton')}${btn('close', 'Done', 'check', 'primary')}</div>`,
+  );
+  deviceStatus(s);
+}
+export function deviceStatus(s) {
+  if ($('trainerInfo') && s.trainer.connected) {
+    const v = s.trainer.read();
+    $('trainerInfo').textContent =
+      (s.trainer.control ? 'FTMS' : 'Power only') + ' · ' + num(v.watts) + ' W · ' + num(v.rpm) + ' rpm';
+  }
+  if ($('strapInfo') && s.strap.dev) $('strapInfo').textContent = num(s.strap.read()) + ' bpm';
+  if ($('barsInfo') && s.bars.ready) $('barsInfo').textContent = s.bars.status;
+}
+export function settings(s) {
+  const v = s.settings;
+  modal(
+    'Ride settings',
+    `<form id="settingsForm">
+    <div class="inputs"><label>FTP (W)<input name="ftp" type="number" required min="50" max="600" value="${v.ftp}"></label>
+    <label>Rider mass (kg)<input name="kg" type="number" required min="30" max="200" step=".1" value="${v.kg}"></label></div>
+    <p class="sub">These local estimates set library targets and virtual speed. A coach workout uses fixed watts.</p>
+    <label>Hill feel <output id="hillValue">${v.hills}%</output><input type="range" name="hills" id="hillSlider" min="0" max="100" step="5" value="${v.hills}"></label>
+    <label>Scenery<select name="quality">${[
+      ['auto', 'Automatic'],
+      ['high', 'Detailed 3D'],
+      ['low', 'Light 3D'],
+      ['map', 'Map and workout only'],
+    ]
+      .map(
+        ([k, label]) =>
+          '<option value="' + k + '" ' + (k === v.quality ? 'selected' : '') + '>' + label + '</option>',
+      )
+      .join('')}</select></label>
+    ${[
+      ['sounds', 'Interval chimes'],
+      ['voice', 'Spoken cues'],
+      ['ghost', 'Show previous ride gap'],
+      ['mirror', 'Allow phone remote during rides'],
+    ]
+      .map(
+        ([k, label]) =>
+          '<label class="check"><input name="' +
+          k +
+          '" type="checkbox" ' +
+          (v[k] ? 'checked' : '') +
+          '>' +
+          label +
+          '</label>',
+      )
+      .join('')}
+    <button class="primary" type="submit">${icon('check')}Save settings</button></form>`,
+  );
+  $('hillSlider').oninput = (e) => ($('hillValue').textContent = e.target.value + '%');
+}
+export function summaryPanel(ride, linked = false, justFinished = false, resumable = false) {
+  const demo = ride.source === 'demo',
+    saved = !ride.state;
+  const hasSamples = ride.samples?.length;
+  const label = demo
+    ? 'Preview complete'
+    : justFinished
+      ? partial(ride)
+        ? 'Ride ended early'
+        : 'Ride complete'
+      : ride.title;
+  const p = ride.planned
+    ? Math.min(partial(ride) ? 99 : 100, Math.round((ride.elapsed / ride.planned) * 100))
+    : null;
+  const feedback = `<form id="feedbackForm"><div class="inputs">
+    <label>Effort · 1 to 10<input type="number" min="1" max="10" name="rpe" step="1" placeholder="Optional" value="${ride.rpe ?? ''}"></label>
+    <label>Back pain · 0 to 10<input type="number" min="0" max="10" name="pain" step="1" placeholder="Optional" value="${ride.pain ?? ''}"></label></div>
+    <label>How did it feel?<input maxlength="400" name="note" placeholder="Anything to remember for the next session?" value="${esc(ride.note)}"></label>
+    <button class="primary" type="submit">${icon('check')}${saved ? 'Save feedback' : 'Save ride'}</button></form>`;
+  modal(
+    label,
+    `<div class="origin">${esc(ride.courseName)} · ${esc(modes[ride.mode])}</div>
+    <p class="tip">${demo ? 'Preview only. No ride was logged or sent to the coach.' : saved ? (linked ? 'Saved to your coach’s ride log.' : 'Saved to your ride log.') : ride.state === 'unsaved' ? 'Save failed. Download the FIT file before leaving this screen.' : ride.state === 'queued' ? 'Saved on this device. Sync will retry when the server is reachable.' : 'Recovered from this device. Review the ride and save it when ready.'}</p>
+    ${resumable ? btn('recover', 'Resume interrupted ride', 'play', 'primary') : ''}
+    ${summaryStats(ride)}
+    ${review(ride)}
+    <p class="sub">${p != null ? p + '% of planned time · ' : ''}${ride.onTarget != null ? ride.onTarget + '% within target · ' : ''}${ride.workKj || 0} kJ · Virtual distance</p>
+    ${!demo && hasSamples ? '<div class="row">' + btn('fit', 'FIT', 'download') + btn('tcx', 'TCX', 'download') + '</div>' + feedback : btn('close', 'Back to rides', 'back', 'primary')}
+    ${!saved ? btn('discardLocal', 'Discard local copy', 'trash', 'textbutton') : ''}`,
+    'wide',
+  );
+  attachReview(ride);
+}

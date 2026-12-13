@@ -21,3 +21,24 @@ video/short-yt/assets/
 video/short-yt/renders/
 video/short-yt/.hyperframes/
 video/short-yt/node_modules/
+
+# Runtime data and local tools must stay private.
+.env
+.env.*
+*.sqlite*
+*.fit
+*.tcx
+*.zwo
+*.gpx
+*.log
+.venv/
+node_modules/
+.playwright/
+
+# Local builds and personal host settings.
+private.json
+*.app/
+*.mobileprovision
+*.p12
+*.xcarchive/
+.ruff_cache/

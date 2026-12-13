@@ -1,0 +1,334 @@
+"""No network services or personal files needed. All writes use a temporary home."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from contextlib import contextmanager
+from datetime import timedelta
+from http.client import HTTPConnection
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "bridge"))
+import coach_report
+import server
+import store
+
+
+def plan(status="pending", **extra):
+    p = dict(
+        title="Example",
+        date=str(store.today()),
+        status=status,
+        mode="guided",
+        limited=True,
+        cap=140,
+        cadence=[75, 95],
+        hrLimit=148,
+        steps=[
+            {"label": "Open", "seconds": 15, "from": 75, "to": 110},
+            {"label": "Settle", "seconds": 45, "from": 120},
+        ],
+    )
+    return {**p, **extra}
+
+
+def workout(seconds=60):
+    start = int(time.time() - seconds - 90) * 1000
+    samples = [
+        dict(t=i, at=start + i * 1000, distance=i * 6, watts=120, hr=124, rpm=88, target=120)
+        for i in range(1, seconds + 1)
+    ]
+    samples[0]["block"] = "Start"
+    return dict(
+        id="test-session-01",
+        title="Session",
+        courseName="Example",
+        workoutId="example",
+        route="zurich",
+        mode="guided",
+        source="trainer",
+        elapsed=seconds,
+        startedAt=start,
+        endedAt=start + seconds * 1000,
+        distance=seconds * 6,
+        ascent=12,
+        samples=samples,
+        planned=seconds,
+    )
+
+
+@contextmanager
+def isolated():
+    with tempfile.TemporaryDirectory() as name:
+        root = Path(name)
+        with patch.object(store, "ROOT", root), patch.object(store, "DB", root / "rides.sqlite"):
+            store.initialize()
+            yield root
+
+
+class BridgeTests(unittest.TestCase):
+    def setUp(self):
+        self.home = isolated()
+        self.root = self.home.__enter__()
+        self.addCleanup(self.home.__exit__, None, None, None)
+        self.assertEqual(store.DB.parent, self.root)
+
+    def cli(self, *args, success=True):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "bridge" / "coach.py"), *args],
+            text=True,
+            capture_output=True,
+            check=False,
+            env={**os.environ, "SIHL_HOME": str(self.root)},
+        )
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        return json.loads(result.stdout) if success else result.stderr
+
+    def test_inbox_and_date_rollover(self):
+        d = store.today()
+        self.assertIsNone(store.agenda()["today"])
+        p = self.cli(
+            "ride",
+            "tomorrow",
+            "Easy ride",
+            "300@90-110/Warm-up/Cue",
+            "600@115/Steady",
+            "--limited",
+            "--cap",
+            "130",
+            "--cadence",
+            "75-93",
+            "--pending",
+        )
+        self.assertEqual(p["steps"][0]["to"], 110)
+        self.assertEqual(p["date"], str(d + timedelta(days=1)))
+        self.assertEqual(store.agenda()["upcoming"], [p])
+        self.assertIsNone(store.agenda()["today"])
+        self.cli("approve", "tomorrow", success=False)
+        self.cli("ride", "today", "Today", "300@95/Spin", "--pending")
+        approved = self.cli("approve", "today")
+        self.assertEqual(approved["status"], "ready")
+        self.cli("approve", "today", success=False)
+        rest = self.cli("rest", "today", "Rest")
+        self.assertNotIn("steps", rest)
+        self.assertNotIn("mode", rest)
+        self.assertNotIn("id", rest)
+        other = self.cli("other", "today", "Pool")
+        self.assertEqual(other["status"], "other")
+        with patch.object(store, "today", return_value=d + timedelta(days=1)):
+            self.assertEqual(store.agenda()["today"], p)
+        with patch.object(store, "today", return_value=d + timedelta(days=2)):
+            self.assertIsNone(store.agenda()["today"])
+
+    def test_plan_change_requires_fresh_approval(self):
+        a = store.publish(plan())
+        b = store.publish(plan("rest"))
+        self.assertGreater(b["updated"], a["updated"])
+        with self.assertRaisesRegex(ValueError, "changed"):
+            store.publish(dict(a, status="ready"), expected=a)
+        self.assertEqual(store.get_plan(a["date"]), b)
+        revised = store.publish(plan("ready", title="Different note"))
+        self.assertEqual(revised["id"], a["id"])
+        self.assertNotEqual(store.publish(plan("ready", slot=2))["id"], a["id"])
+
+    def test_invalid_prescriptions_cannot_replace_valid(self):
+        original = store.publish(plan())
+        for case in (
+            {"mode": "erg"},
+            {"mode": "terrain"},
+            {"cap": 81},
+            {"slot": False},
+            {"slot": 0},
+            {"status": "old"},
+            {"cap": True},
+            {"steps": []},
+            {"cap": float("nan")},
+            {"steps": [{"label": "Spin", "seconds": 73000, "from": 90}]},
+            {"route": "custom"},
+            {"cadence": [99, 70]},
+            {"limited": "false"},
+        ):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                store.publish(plan(**case))
+        self.assertEqual(store.get_plan(original["date"]), original)
+
+    def test_simulated_and_empty_samples_never_count(self):
+        for change in ("demo", "missing", "zero", "cadence", "timestamp", "repeat"):
+            r = workout()
+            if change == "demo":
+                r["source"] = "demo"
+            if change == "missing":
+                r["samples"] = []
+            if change == "zero":
+                for x in r["samples"]:
+                    x["watts"] = 0
+            if change == "cadence":
+                r["samples"][8]["rpm"] = 300
+            if change == "timestamp":
+                r["samples"][10]["at"] = r["startedAt"]
+            if change == "repeat":
+                r["samples"][2]["t"] = 2
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                store.save_ride(r)
+        self.assertEqual(store.agenda()["history"], [])
+
+    def test_delivery_retries_preserve_feedback_and_strip_location(self):
+        r = workout()
+        r["private"] = "not saved"
+        r["samples"][2]["latitude"] = 43.99
+        original = store.save_ride(r)
+        self.assertEqual(original["workKj"], 7.2)
+        self.assertEqual(original["avgPower"], 120)
+        self.assertEqual(original["np"], 120)
+        self.assertEqual(original["onTarget"], 100)
+        self.assertNotIn("private", original)
+        saved = store.annotate(r["id"], dict(rpe=2, pain=0, note="  Enjoyed\nit!"))
+        self.assertEqual(store.save_ride(r), saved)
+        self.assertEqual(len(store.agenda()["history"]), 1)
+        self.assertEqual(store.get_ride(r["id"])["pain"], 0)
+        self.assertEqual(saved["note"], "Enjoyed it!")
+        self.assertNotIn("latitude", store.get_ride(r["id"])["samples"][2])
+        self.assertEqual(store.get_ride(r["id"])["samples"][0]["block"], "Start")
+        with self.assertRaises(ValueError):
+            store.annotate(r["id"], dict(pain=12))
+        with self.assertRaisesRegex(ValueError, "in use"):
+            store.save_ride(dict(r, startedAt=r["startedAt"] - 1000))
+        self.assertEqual(store.agenda()["history"], [saved])
+
+    def test_missing_sensors_and_pauses(self):
+        r = workout(40)
+        for i, x in enumerate(r["samples"]):
+            x["hr"] = x["rpm"] = None
+            if i >= 20:
+                x["at"] += 15000
+        r["endedAt"] += 15000
+        r["samples"][0]["watts"] = 0
+        s = store.save_ride(r)
+        self.assertIsNone(s["np"])
+        self.assertIsNone(s["avgHr"])
+        self.assertEqual(s["avgPower"], 117)
+        self.assertEqual(s["avgRpm"], None)
+        self.assertEqual(s["peakPower"], 120)
+
+    def test_apple_garmin_and_coach_count_one_session(self):
+        r = workout()
+        store.save_ride(dict(r, pain=0, rpe=3, note="Nice ride"))
+        start = r["startedAt"] / 1000
+        watch = dict(
+            start=start - 2,
+            end=start + 62,
+            src="Garmin",
+            sport="indoor_cycling",
+            hr=None,
+            np=None,
+            m=400,
+            secs=60,
+        )
+        apple = dict(watch, src="Apple", hr=128, m=None, sport="cycling")
+        merged = coach_report.merge_sihl(coach_report.merge_recorders([watch, apple]), store.DB)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["src"], "Garmin+Apple+Sihl")
+        self.assertEqual((merged[0]["hr"], merged[0]["np"], merged[0]["m"]), (128, 120, 400))
+        for detail in ("effort 3/10", "back 0/10", "100% on target", "Nice ride"):
+            self.assertIn(detail, merged[0]["sihl"])
+        separate = coach_report.merge_sihl([dict(watch, sport="running")], store.DB)
+        self.assertEqual(len(separate), 2)
+        self.assertEqual(separate[1]["hr"], 124)
+        self.assertEqual(separate[1]["src"], "Sihl")
+        self.assertEqual(watch["hr"], None)
+
+    def test_live_commands_expire_and_are_owned(self):
+        live = server.Live()
+        value = dict(id="session-000", demo=True, phase="active")
+        with patch.object(server.time, "monotonic", return_value=100) as clock:
+            preview = live.pulse(dict(value=value))
+            real = dict(value, id="session-001", demo=False)
+            key = live.pulse(dict(value=real))["key"]
+            self.assertNotEqual(key, preview["key"])
+            self.assertTrue(live.pulse(dict(value=value))["busy"])
+            live.pulse(dict(close=True, key=preview["key"]))
+            self.assertEqual(live.read(), real)
+            with self.assertRaises(ValueError):
+                live.press(dict(id=real["id"], action="resume"))
+            for action in ("up", "down"):
+                live.press(dict(id=real["id"], action=action))
+            packet = lambda ack=0: live.pulse(dict(value=real, key=key, ack=ack))["commands"]
+            self.assertEqual([x["n"] for x in packet()], [1, 2])
+            self.assertEqual([x["n"] for x in packet(1)], [2])
+            live.press(dict(id=real["id"], action="pause"))
+            self.assertEqual([x["action"] for x in packet()], ["pause"])
+            clock.return_value = 106
+            self.assertEqual(packet(), [])
+            clock.return_value = 116
+            self.assertIsNone(live.read())
+            with self.assertRaises(ValueError):
+                live.press(dict(id=real["id"], action="up"))
+            live.pulse(dict(value=real))
+            live.recorded(value["id"])
+            self.assertEqual(live.read(), real)
+            live.recorded(real["id"])
+            self.assertIsNone(live.read())
+
+    def test_owner_only_http(self):
+        domain = "unit.example:9443"
+        app = server.make_server(
+            0,
+            domain=domain,
+            owner="owner@example.test",
+            linked=True,
+            defaults={"kg": 75, "ftp": 208, "secret": "hidden"},
+        )
+        self.addCleanup(app.server_close)
+        threading.Thread(target=app.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(app.shutdown)
+
+        def route(path, headers=None, post=False):
+            conn = HTTPConnection("127.0.0.1", app.server_port, timeout=2)
+            try:
+                conn.request(
+                    "POST" if post else "GET", path, b"{}" if post else None, headers=headers or {}
+                )
+                response = conn.getresponse()
+                return response.status, response.read(), dict(response.getheaders())
+            finally:
+                conn.close()
+
+        status, body, headers = route("/api/agenda")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["defaults"], {"kg": 75, "ftp": 208})
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertNotIn(b"owner@", body)
+        self.assertEqual(route("/api/agenda", {"Host": "other.example"})[0], 403)
+        self.assertEqual(route("/api/live", {"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(route("/api/agenda", {"X-Forwarded-For": "127.0.0.1"})[0], 403)
+        self.assertEqual(route("/api/agenda", {"Host": domain})[0], 403)
+        remote = {"Host": domain, "Tailscale-User-Login": "owner@example.test"}
+        self.assertEqual(route("/", remote)[0], 200)
+        self.assertEqual(route("/api/agenda", remote)[0], 200)
+        self.assertEqual(route("/api/ride", remote, True)[0], 403)
+        headers = {**remote, "Origin": "https://" + domain, "Content-Type": "application/json"}
+        self.assertEqual(route("/api/ride", headers, True)[0], 400)
+        self.assertEqual(
+            route("/api/ride", {**headers, "Origin": "https://other.example"}, True)[0], 403
+        )
+        for path in (
+            "/private.json",
+            "/bridge/coach.py",
+            "/rides.sqlite",
+            "/../.git/config",
+            "/.env",
+            "/%2e%2e/README.md",
+            "/tests/fake-bluetooth.js",
+        ):
+            self.assertEqual(route(path)[0], 404, path)
+
+
+if __name__ == "__main__":
+    unittest.main()

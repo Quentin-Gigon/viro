@@ -1,0 +1,969 @@
+body.riding {
+  overflow: hidden;
+  background: #0e2029;
+}
+#ride,
+.scene,
+.scene-shade,
+.hud,
+.pause-screen {
+  position: fixed;
+  inset: 0;
+}
+#ride {
+  color: #fff;
+  isolation: isolate;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.scene {
+  background: #32637b center 62% / cover no-repeat;
+  z-index: -1;
+}
+.scene canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.scene-shade {
+  background: linear-gradient(#06162455, transparent 26%, transparent 65%, #04141b60);
+}
+.hud {
+  display: flex;
+  flex-direction: column;
+  --gap: clamp(14px, 2vw, 32px);
+  padding: max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
+    max(9px, env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
+  pointer-events: none;
+}
+.hud button,
+.pause-screen {
+  pointer-events: auto;
+}
+.glass {
+  background: #0d2430e8;
+  backdrop-filter: blur(15px);
+  border-radius: 17px;
+  box-shadow:
+    0 6px 26px #03101d23,
+    0 0 0 1px #e5f4f713 inset;
+}
+.hud-top,
+.readouts,
+.ride-tools,
+.live-side,
+.map-stats,
+.deck,
+.ride-actions,
+.gear-controls,
+.timeline {
+  display: flex;
+  align-items: center;
+}
+.hud-top,
+.live-side,
+.map-stats,
+.deck,
+.timeline {
+  justify-content: space-between;
+  gap: 12px;
+}
+.hud-top {
+  align-items: flex-start;
+}
+.readouts {
+  padding: 16px 0;
+  flex: 1;
+  max-width: 1020px;
+}
+.readout {
+  padding: 0 clamp(9px, 1.75vw, 28px);
+  flex: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.readout + .readout {
+  border-left: 1px solid #e9f2ec29;
+}
+.readout span,
+.gear-controls small,
+.step-number {
+  display: block;
+  font-size: 12px;
+  line-height: 1.05;
+  text-transform: uppercase;
+  letter-spacing: 0.095em;
+  font-weight: 600;
+  color: #c6dbde;
+}
+.readout span {
+  margin-bottom: 4px;
+}
+.readout b {
+  font:
+    italic 800 clamp(32px, 3.5vw, 60px)/1 BarlowC,
+    sans-serif;
+  letter-spacing: -0.01em;
+}
+.readout small,
+.gear-controls small {
+  color: #cee2e3;
+}
+.readout small {
+  font-size: clamp(12px, 1.1vw, 16px);
+}
+.readout:first-child b {
+  color: #ffe08b;
+}
+.readout:nth-child(3) b {
+  color: #ff9a82;
+}
+.ride-tools {
+  padding: 5px;
+  gap: 1px;
+}
+.ride-tools .tool:hover,
+.round:hover {
+  background: #ffffff26;
+}
+.live-side {
+  align-items: start;
+  margin-top: 15px;
+}
+.power-box,
+.map-box {
+  width: clamp(190px, 18vw, 268px);
+  padding: 18px 20px;
+}
+.eyeline {
+  letter-spacing: 0.07em;
+  font-size: 12px;
+  color: #f2fcff;
+}
+.eyeline strong {
+  margin-left: auto;
+  font-size: 16px;
+  color: #ffdb8c;
+}
+.status-dot {
+  background: #7be6c0;
+}
+.demo-badge {
+  border: 1px solid #fbd8a7a8;
+  border-radius: 5px;
+  font-size: 10px;
+  color: #ffe290;
+  padding: 3px 6px;
+  margin-left: auto;
+}
+.ride-clock {
+  font-variant-numeric: tabular-nums;
+  margin: 5px 0 17px;
+  color: #c6d7dd;
+  font-size: 18px;
+  white-space: nowrap;
+}
+.ride-clock b {
+  font: 700 clamp(31px, 3vw, 50px)/1.2 BarlowC;
+  color: white;
+}
+.step-number {
+  color: #8ce5d3;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#targetRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1;
+  margin: 3px 0 6px;
+}
+#targetRow b {
+  font:
+    italic 800 clamp(47px, 5vw, 80px)/1 BarlowC,
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+#targetRow strong {
+  font-size: 24px;
+}
+#targetRow small,
+#limitText,
+#ghost,
+.map-stats,
+.timeline,
+.pause-card small {
+  color: #c5dbde;
+  font-size: 14px;
+}
+#limitText {
+  font-size: 15px;
+}
+#ghost {
+  margin-top: 12px;
+}
+.effort {
+  position: relative;
+  height: 6px;
+  background: #ffffff26;
+  border-radius: 3px;
+  margin-top: 15px;
+}
+.effort i {
+  background: #87e3d1;
+  border-radius: 3px;
+  display: block;
+  height: 100%;
+  transition: width 0.4s;
+}
+.effort span {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  background: #fff;
+}
+.map-box .course-map {
+  height: clamp(94px, 9vw, 138px);
+  color: #c7f8ef;
+}
+.map-box .profile {
+  height: 35px;
+  color: #92dccf;
+  border-bottom: 1px solid #d2ede830;
+}
+.map-stats {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.hud-bottom {
+  margin-top: auto;
+  align-self: center;
+  width: min(100%, 1060px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.cue,
+.ride-alert {
+  text-align: center;
+  padding: 11px 21px;
+  line-height: 1.25;
+  font-size: clamp(16px, 1.5vw, 22px);
+  font-weight: 600;
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+.cue {
+  border-radius: 13px;
+  background: #0d242edb;
+}
+.ride-alert {
+  background: #bb311c;
+  color: #fff;
+  border-radius: 12px;
+}
+.deck {
+  width: 100%;
+  padding: 15px 22px;
+  gap: clamp(15px, 2vw, 32px);
+}
+.interval {
+  min-width: 0;
+  flex: 1;
+}
+.interval .blocks {
+  height: 53px;
+  border-bottom: 1px solid #9daeb4;
+}
+.timeline {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.1;
+}
+.timeline span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.timeline span:first-child {
+  color: white;
+  font-weight: 600;
+}
+.open-title {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 24px;
+  font-weight: 700;
+}
+.ride-actions {
+  gap: 13px;
+}
+.gear-controls {
+  gap: 12px;
+}
+.gear-controls div {
+  text-align: center;
+  min-width: 48px;
+  white-space: nowrap;
+}
+.gear-controls b {
+  display: block;
+  font: 700 30px/1.12 BarlowC;
+}
+.round {
+  width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  background: #29434e;
+  color: white;
+  border: 1px solid #fbfefc21;
+}
+.round.finish {
+  background: var(--orange);
+}
+.round.finish:hover {
+  background: #bc371c;
+}
+.round svg {
+  stroke-width: 2.25;
+}
+.live-credit {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #faffff;
+  text-shadow:
+    0 1px 4px #142e3a,
+    0 0 7px #142e3a;
+  line-height: 1.1;
+}
+.pause-screen {
+  display: grid;
+  place-items: center;
+  background: #04141d94;
+  backdrop-filter: blur(5px);
+  padding: 18px;
+  overflow: auto;
+  z-index: 2;
+}
+.pause-card {
+  padding: 32px;
+  max-width: 440px;
+  overflow-wrap: anywhere;
+}
+.pause-card h2 {
+  font-size: 36px;
+  line-height: 1.07;
+}
+.pause-card .origin {
+  color: #a4e6d6;
+  margin-bottom: 14px;
+}
+.pause-card p {
+  color: #d9e9ec;
+  margin: 13px 0 0;
+  font-size: 17px;
+}
+.pause-card .row {
+  margin-top: 23px;
+}
+.pause-card .soft {
+  background: #eff6f3;
+}
+.pause-card p.sub {
+  font-size: 14px;
+}
+.pause-card .short-test {
+  margin-top: 12px;
+  color: #f7d6c8;
+}
+.pause-card #releaseMessage:not(:empty) {
+  display: block;
+  margin-top: 12px;
+  color: #ffcead;
+}
+#unfocus {
+  display: none;
+  position: absolute;
+  top: 22px;
+  right: 22px;
+  padding: 12px;
+}
+.clean .hud-top,
+.clean .live-side,
+.clean .hud-bottom .deck,
+.clean .cue,
+.clean .scene-shade {
+  visibility: hidden;
+}
+.clean #unfocus {
+  display: flex;
+  opacity: 0.65;
+}
+.clean .ride-alert {
+  position: absolute;
+  bottom: 6vh;
+  max-width: 85vw;
+}
+.flat-view .scene-shade {
+  background: #06182666;
+}
+.flat-view canvas {
+  visibility: hidden;
+}
+.flat-view .map-box {
+  width: clamp(230px, 32vw, 450px);
+}
+.flat-view .course-map {
+  height: 150px;
+}
+.flat-view .profile {
+  height: 58px;
+}
+@media (max-width: 1020px) {
+  .readout {
+    padding: 0 12px;
+  }
+  .readout span {
+    font-size: 11px;
+  }
+  .readouts {
+    padding: 13px 0;
+  }
+  .ride-tools {
+    padding: 4px;
+  }
+  .ride-tools .tool {
+    width: 34px;
+    height: 36px;
+  }
+  .map-box,
+  .power-box {
+    padding: 16px;
+    width: 196px;
+  }
+  .ride-clock {
+    margin-bottom: 14px;
+  }
+  .round {
+    width: 48px;
+    height: 48px;
+  }
+  .gear-controls,
+  .ride-actions {
+    gap: 9px;
+  }
+  .gear-controls div {
+    min-width: 38px;
+  }
+  .deck {
+    padding: 12px 15px;
+  }
+  .interval .blocks {
+    height: 44px;
+  }
+  .timeline {
+    font-size: 13px;
+  }
+}
+@media (max-width: 860px) {
+  .readout {
+    padding: 0 10px;
+  }
+  .readout b {
+    font-size: 32px;
+  }
+  .readout small {
+    font-size: 12px;
+  }
+  .readout:nth-child(6) {
+    display: none;
+  }
+  .readout span {
+    font-size: 10px;
+  }
+  .deck {
+    gap: 14px;
+  }
+  .ride-actions {
+    gap: 8px;
+  }
+  .gear-controls {
+    gap: 6px;
+  }
+  .gear-controls b {
+    font-size: 26px;
+  }
+}
+@media (max-width: 720px) {
+  .hud {
+    --gap: 10px;
+  }
+  .hud-top {
+    gap: 7px;
+  }
+  .readout:nth-child(5),
+  .ride-tools .tool:nth-child(3) {
+    display: none;
+  }
+  .readout b {
+    font-size: 30px;
+  }
+  .readout {
+    padding: 0 8px;
+  }
+  .readout span {
+    font-size: 9px;
+  }
+  .readouts {
+    padding: 11px 0;
+  }
+  .glass {
+    border-radius: 13px;
+  }
+  .live-side {
+    margin-top: 9px;
+    gap: 8px;
+  }
+  .power-box,
+  .map-box {
+    padding: 14px;
+    width: 178px;
+  }
+  .eyeline {
+    font-size: 11px;
+  }
+  .cue,
+  .ride-alert {
+    max-width: 100%;
+    font-size: 16px;
+  }
+  .timeline {
+    font-size: 14px;
+  }
+  .deck {
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+  }
+  .interval {
+    width: 100%;
+  }
+  .interval .blocks {
+    height: 38px;
+  }
+  .ride-actions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+  .gear-controls {
+    margin-right: auto;
+    gap: 10px;
+  }
+  .round {
+    width: 49px;
+    height: 49px;
+  }
+  .hud-bottom {
+    gap: 7px;
+  }
+  .map-box .profile {
+    height: 30px;
+  }
+  .map-stats {
+    font-size: 12px;
+  }
+}
+@media (max-width: 530px) and (orientation: portrait) {
+  .readouts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 11px 0;
+    padding: 12px 0;
+  }
+  .readout,
+  .readout:nth-child(5),
+  .readout:nth-child(6) {
+    display: block;
+    padding-inline: 11px;
+  }
+  .readout:nth-child(4) {
+    border-left: 0;
+  }
+  .readout span {
+    font-size: 10px;
+    letter-spacing: 0.035em;
+  }
+  .readout b {
+    font-size: 32px;
+  }
+  .readout:nth-child(n + 4) b {
+    font-size: 23px;
+  }
+  .readout small {
+    font-size: 11px;
+  }
+  .ride-tools {
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .ride-tools .tool {
+    width: 32px;
+    height: 36px;
+  }
+  .ride-tools .tool:nth-child(3) {
+    display: flex;
+  }
+  .ride-tools svg {
+    width: 18px;
+  }
+  .power-box,
+  .map-box,
+  .flat-view .map-box {
+    padding: 12px;
+    width: 50%;
+  }
+  .map-box .course-map {
+    height: 75px;
+  }
+  .map-box .eyeline {
+    font-size: 10px;
+    gap: 3px;
+    line-height: 1.2;
+  }
+  .map-box .eyeline strong {
+    font-size: 13px;
+  }
+  .map-stats {
+    font-size: 11px;
+  }
+  .map-box .profile,
+  .flat-view .profile {
+    height: 25px;
+  }
+  .ride-clock {
+    font-size: 14px;
+    margin: 3px 0 9px;
+  }
+  .ride-clock b {
+    font-size: 29px;
+  }
+  .step-number {
+    font-size: 12px;
+  }
+  #targetRow {
+    gap: 5px;
+    margin: 0 0 5px;
+  }
+  #targetRow b {
+    font-size: 43px;
+  }
+  #targetRow strong {
+    font-size: 18px;
+  }
+  #targetRow small {
+    font-size: 12px;
+  }
+  #limitText,
+  #ghost {
+    font-size: 12px;
+  }
+  .effort {
+    margin-top: 9px;
+    height: 4px;
+  }
+  .effort span {
+    height: 10px;
+  }
+  .cue,
+  .ride-alert {
+    font-size: 15px;
+    padding: 9px 12px;
+  }
+  .timeline {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .deck {
+    padding: 10px;
+  }
+  .interval .blocks {
+    height: 32px;
+  }
+  .round {
+    width: 46px;
+    height: 46px;
+  }
+  .round svg {
+    width: 21px;
+  }
+  .ride-actions {
+    gap: 9px;
+  }
+  .gear-controls {
+    gap: 6px;
+  }
+  .gear-controls small {
+    font-size: 10px;
+  }
+  .gear-controls b {
+    font-size: 24px;
+  }
+  .live-credit {
+    font-size: 10px;
+  }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  .readout,
+  .readout:nth-child(n + 4) {
+    padding-inline: 7px;
+  }
+  .readout b {
+    font-size: 28px;
+  }
+  .readout span {
+    font-size: 9px;
+  }
+  .readout:nth-child(n + 4) b {
+    font-size: 21px;
+  }
+  .power-box,
+  .map-box {
+    padding: 10px;
+  }
+  .round {
+    width: 40px;
+    height: 40px;
+  }
+  .ride-actions {
+    gap: 6px;
+  }
+  .live-side {
+    gap: 6px;
+  }
+  .status-dot {
+    display: none;
+  }
+  .cue,
+  .ride-alert {
+    font-size: 14px;
+  }
+  .demo-badge {
+    font-size: 9px;
+  }
+  .eyeline {
+    font-size: 10px;
+  }
+}
+@media (max-height: 620px) and (orientation: landscape) {
+  .hud {
+    --gap: 9px;
+    padding-bottom: max(5px, env(safe-area-inset-bottom));
+  }
+  .hud-top {
+    gap: 10px;
+  }
+  .readouts {
+    padding: 8px 0;
+  }
+  .readout {
+    padding: 0 10px;
+  }
+  .readout b {
+    font-size: 26px;
+  }
+  .readout span {
+    font-size: 10px;
+  }
+  .readout small {
+    font-size: 11px;
+  }
+  .readout:nth-child(5) {
+    display: block;
+  }
+  .live-side {
+    margin-top: 8px;
+  }
+  .power-box,
+  .map-box,
+  .flat-view .map-box {
+    width: 174px;
+    padding: 11px 13px;
+  }
+  .map-box .course-map,
+  .flat-view .course-map {
+    height: 64px;
+  }
+  .map-box .profile,
+  .flat-view .profile {
+    height: 23px;
+  }
+  .map-stats {
+    font-size: 11px;
+  }
+  .ride-clock {
+    margin: 0 0 6px;
+    font-size: 14px;
+  }
+  .ride-clock b {
+    font-size: 24px;
+  }
+  .step-number {
+    font-size: 11px;
+  }
+  #targetRow {
+    margin: 0;
+  }
+  #targetRow b {
+    font-size: 35px;
+  }
+  #targetRow strong {
+    font-size: 19px;
+  }
+  #limitText,
+  #targetRow small,
+  #ghost {
+    font-size: 12px;
+  }
+  .effort {
+    display: none;
+  }
+  .eyeline {
+    font-size: 10px;
+  }
+  .eyeline strong {
+    font-size: 13px;
+  }
+  .deck {
+    padding: 8px 13px;
+    flex-direction: row;
+  }
+  .ride-actions {
+    width: auto;
+    gap: 7px;
+  }
+  .round {
+    width: 41px;
+    height: 41px;
+  }
+  .round svg {
+    width: 18px;
+  }
+  .cue,
+  .ride-alert {
+    font-size: 14px;
+    padding: 6px 12px;
+  }
+  .hud-bottom {
+    gap: 5px;
+  }
+  .interval .blocks {
+    height: 28px;
+  }
+  .timeline {
+    font-size: 12px;
+  }
+  .live-credit {
+    font-size: 9px;
+  }
+  .gear-controls b {
+    font-size: 23px;
+  }
+  .gear-controls small {
+    font-size: 10px;
+  }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  .map-box,
+  .power-box,
+  .flat-view .map-box {
+    width: 152px;
+    padding: 9px 10px;
+  }
+  .map-box .course-map {
+    height: 49px;
+  }
+  .map-box .profile {
+    display: none;
+  }
+  .ride-clock b {
+    font-size: 22px;
+  }
+  .hud-bottom {
+    position: absolute;
+    bottom: max(4px, env(safe-area-inset-bottom));
+    left: max(9px, env(safe-area-inset-left));
+    right: max(9px, env(safe-area-inset-right));
+    width: auto;
+  }
+  .cue,
+  .ride-alert {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    font-size: 13px;
+    text-align: center;
+    width: max-content;
+    max-width: calc(100vw - 355px);
+  }
+  .ride-alert {
+    z-index: 1;
+  }
+  .ride-alert:not([hidden]) + .cue {
+    display: none;
+  }
+  .interval .blocks {
+    height: 20px;
+  }
+  .readout span {
+    font-size: 9px;
+  }
+  .gear-controls {
+    gap: 6px;
+  }
+  .readout:nth-child(6) {
+    display: none;
+  }
+  .deck {
+    padding: 8px 12px;
+  }
+  .live-credit {
+    font-size: 8px;
+  }
+  .readout b {
+    font-size: 22px;
+  }
+  .ride-clock {
+    margin-bottom: 4px;
+  }
+  #targetRow b {
+    font-size: 31px;
+  }
+  .pause-card {
+    padding: 20px 26px;
+  }
+  .pause-card h2 {
+    font-size: 26px;
+  }
+}
+@media (max-width: 680px) and (orientation: landscape) {
+  .readout:nth-child(5) {
+    display: none;
+  }
+  .readout {
+    padding: 0 8px;
+  }
+  .ride-tools .tool {
+    width: 30px;
+  }
+}

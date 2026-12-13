@@ -1,0 +1,333 @@
+import { clamp } from './bluetooth.mjs';
+import { stepAt, total } from './workouts.mjs';
+import { advance, locate } from './routes.mjs';
+
+export const MAX_RIDE = 43200;
+const r2 = (n) => Math.round(n * 100) / 100;
+// The checkpoint contains recorded samples and a revision, never an executable exercise plan.
+export function canRecover(saved, plan, day, settings, now = Date.now()) {
+  const cp = saved?.checkpoint,
+    last = saved?.samples?.at(-1);
+  if (saved?.state !== 'interrupted' || saved.source !== 'trainer' || !cp || !last || !plan)
+    return false;
+  if (
+    cp.day !== day ||
+    cp.version !== 1 ||
+    cp.updated !== (plan.updated ?? 0) ||
+    saved.workoutId !== plan.id
+  )
+    return false;
+  if (saved.route === 'custom' || cp.skipped || (plan.source === 'library' && cp.ftp !== settings.ftp))
+    return false;
+  if (plan.source === 'coach' && (plan.status !== 'ready' || plan.date !== day)) return false;
+  if (plan.limited && !['guided', 'observe'].includes(saved.mode)) return false;
+  if ((saved.planned ?? 0) !== total(plan) || saved.elapsed >= (total(plan) || MAX_RIDE)) return false;
+  return (
+    Number.isFinite(saved.distance) &&
+    saved.distance >= 0 &&
+    last.t === saved.samples.length &&
+    last.t <= saved.elapsed &&
+    saved.elapsed < last.t + 1 &&
+    now >= saved.endedAt - 1000 &&
+    saved.startedAt <= saved.endedAt &&
+    now - saved.startedAt < 86400000 &&
+    saved.samples.every((v, i) => v.t === i + 1 && Number.isFinite(v.watts))
+  );
+}
+export function restriction(agenda) {
+  const p = agenda.today;
+  if (!p) return null;
+  if (p.status === 'pending') return 'Waiting for the morning check.';
+  if (p.status === 'rest') return 'Rest day. No trainer session today.';
+  if (p.status === 'other') return 'Your coach selected a different sport today.';
+  if (p.status === 'ready' && agenda.history.some((h) => h.workoutId === p.id && h.elapsed > 0))
+    return 'Today’s trainer session has been logged.';
+  return null;
+}
+export function pressure(mode, gear, grade, hills, limited) {
+  const road = mode === 'terrain' && !limited ? ((grade * hills) / 100) * (grade < 0 ? 0.5 : 1) : 0;
+  const shift = (gear - 6) * (limited ? 0.27 : 0.5);
+  return clamp(road + shift, limited ? -1.35 : -5, limited ? 0.81 : 8);
+}
+export function summarize(r) {
+  const average = (k) => {
+    const measured = r.samples.filter((s) => Number.isFinite(s[k]));
+    return measured.length ? measured.reduce((sum, s) => sum + s[k], 0) / measured.length : null;
+  };
+  const npWindows = [];
+  let sum = 0;
+  const segment = [];
+  let last = null;
+  for (const s of r.samples) {
+    if (last && (s.t - last.t > 1.6 || s.at - last.at > 1800)) {
+      segment.length = 0;
+      sum = 0;
+    }
+    last = s;
+    if (s.watts == null) {
+      segment.length = 0;
+      sum = 0;
+      continue;
+    }
+    segment.push(s.watts);
+    sum += s.watts;
+    if (segment.length > 30) sum -= segment.shift();
+    if (segment.length === 30) npWindows.push((sum / 30) ** 4);
+  }
+  const targets = r.samples.filter((s) => s.target && s.watts != null);
+  return {
+    avgPower: average('watts'),
+    avgHr: average('hr'),
+    avgRpm: average('rpm'),
+    np: npWindows.length
+      ? Math.pow(npWindows.reduce((a, b) => a + b, 0) / npWindows.length, 0.25)
+      : null,
+    onTarget: targets.length
+      ? Math.round(
+          (100 *
+            targets.filter((s) => Math.abs(s.target - s.watts) <= Math.max(10, s.target * 0.1)).length) /
+            targets.length,
+        )
+      : null,
+    workKj: Math.round(r.samples.reduce((sum, s) => sum + (s.watts || 0), 0) / 100) / 10,
+  };
+}
+
+export class Session {
+  constructor(plan, route, mode, source, settings) {
+    if (plan.limited && !['guided', 'observe'].includes(mode))
+      throw new Error('This ride is limited to a flat road.');
+    if (mode === 'erg' && (!total(plan) || plan.steps.some((s) => s.free)))
+      throw new Error('ERG needs a power target for every step.');
+    this.plan = plan;
+    this.route = route;
+    this.mode = mode;
+    this.source = source;
+    this.demo = source === 'demo';
+    this.settings = { ...settings };
+    this.id = crypto.randomUUID();
+    this.startedAt = null;
+    this.elapsed = 0;
+    this.speed = 0;
+    this.distance = 0;
+    this.bias = 0;
+    this.samples = [];
+    this.phase = 'waiting';
+    this.gear = 6;
+    this.still = 0;
+    this.lowCadence = 0;
+    this.planned = total(plan);
+    this.position = locate(route, 0);
+    this.nextSample = 1;
+    this.manualPower = null;
+    this.lastTarget = null;
+    this.current = { watts: null, rpm: null, hr: null };
+    this.endMessage = '';
+  }
+  checkpoint(day, now = Date.now()) {
+    return {
+      ...this.record(now),
+      checkpoint: {
+        day,
+        version: 1,
+        updated: this.plan.updated ?? 0,
+        ftp: this.settings.ftp,
+        skipped: this.planned !== total(this.plan),
+      },
+    };
+  }
+  recover(saved, day, now = Date.now()) {
+    if (
+      this.demo ||
+      this.startedAt ||
+      this.route.id !== saved.route ||
+      !canRecover(saved, this.plan, day, this.settings, now)
+    )
+      throw new Error('Review today’s session before riding.');
+    this.id = saved.id;
+    this.startedAt = saved.startedAt;
+    this.samples = saved.samples.slice();
+    this.elapsed = saved.elapsed;
+    this.distance = saved.distance;
+    this.nextSample = this.samples.length + 1;
+    this.position = locate(this.route, this.distance);
+    this.lastSampleStep = stepAt(this.plan, this.samples.at(-1).t - 0.5)?.index;
+    this.arm();
+  }
+  get step() {
+    return stepAt(this.plan, this.elapsed, this.bias);
+  }
+  get active() {
+    return this.phase === 'active';
+  }
+  get done() {
+    return this.phase === 'done';
+  }
+  get duration() {
+    return this.planned || MAX_RIDE;
+  }
+  get isErg() {
+    return this.mode === 'erg';
+  }
+  get limited() {
+    return !!this.plan.limited;
+  }
+  get progress() {
+    return this.planned ? this.elapsed / this.planned : this.position.progress;
+  }
+  get grade() {
+    return this.position.grade;
+  }
+  get target() {
+    return this.step?.watts ?? null;
+  }
+  get canShift() {
+    return this.mode !== 'observe';
+  }
+  get pct() {
+    return pressure(this.mode, this.gear, this.grade, this.settings.hills, this.limited);
+  }
+  get emulated() {
+    const target = this.target ?? this.settings.ftp * 0.56 + (this.gear - 6) * 9;
+    const watts =
+      this.manualPower ??
+      Math.round(
+        Math.min(
+          this.plan.cap || 800,
+          target + 3 * Math.sin(this.elapsed / 2.4) + 4 * Math.sin(this.elapsed * 1.13),
+        ),
+      );
+    return { watts, rpm: watts > 0 ? Math.round(87 + 3 * Math.cos(this.elapsed * 0.7)) : 0, hr: null };
+  }
+  get warning() {
+    const s = this.current;
+    if (this.plan.hrLimit && s.hr >= this.plan.hrLimit) return 'Ease off · heart rate limit';
+    if (this.plan.cap && s.watts > this.plan.cap) return 'Ease off · above ' + this.plan.cap + ' W';
+    if (this.isErg && s.rpm != null && s.rpm < 55) return 'Spin lightly · ERG will pause';
+    return '';
+  }
+  shift(amount) {
+    if (!this.canShift || this.done) return;
+    if (this.isErg) {
+      this.bias = clamp(
+        this.bias + amount * 5,
+        -100,
+        Math.min(50, (this.plan.cap || 800) - (this.step?.from || 0)),
+      );
+    } else this.gear = clamp(this.gear + amount, 1, this.limited ? 9 : 18);
+  }
+  pause(message) {
+    if (this.done) return;
+    this.phase = 'paused';
+    this.speed = 0;
+    this.still = 0;
+    this.lowCadence = 0;
+    this.endMessage = message || 'Paused';
+  }
+  arm() {
+    if (this.done) return;
+    this.phase = 'waiting';
+    this.still = 0;
+    this.lowCadence = 0;
+    this.endMessage = '';
+    this.speed = 0;
+    this.gear = Math.min(this.gear, 6);
+  }
+  stepNext() {
+    if (this.limited || !this.active || !this.step?.next) return;
+    // Shorten the current block without adding unperformed time to the recording.
+    const block = this.step;
+    this.plan = {
+      ...this.plan,
+      steps: this.plan.steps.map((s, i) =>
+        i === block.index ? { ...s, seconds: block.elapsed, to: block.watts || 0 } : s,
+      ),
+    };
+  }
+  get timeLeft() {
+    return Math.max(0, total(this.plan) - this.elapsed);
+  }
+  tick(dt, now, values) {
+    if (this.done || this.phase === 'paused') return;
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    if (dt > 3) {
+      this.pause('Screen was inactive. Check the pedals, then resume.');
+      return;
+    }
+    const input = this.demo ? this.emulated : values;
+    this.current = input;
+    if (!this.active) {
+      if (!(input.watts > 2)) return;
+      this.phase = 'active';
+      this.startedAt ??= now;
+      dt = Math.min(dt, 0.1);
+    }
+    if (input.watts == null) {
+      this.pause('Power signal lost. Check the connection and resume.');
+      return;
+    }
+    this.still = input.watts <= 2 ? this.still + dt : 0;
+    this.lowCadence = this.isErg && input.rpm != null && input.rpm < 50 ? this.lowCadence + dt : 0;
+    if (this.lowCadence > 2 || this.still >= (this.isErg ? 2 : 6)) {
+      this.pause(
+        this.lowCadence > 2
+          ? 'Cadence dropped. Spin freely before you restart.'
+          : 'Auto-paused. Start pedalling and resume when ready.',
+      );
+      return;
+    }
+    const end = this.planned ? total(this.plan) : MAX_RIDE;
+    const remaining = Math.min(dt, Math.max(0, end - this.elapsed));
+    // Physics runs independently of the display refresh rate, including on slower tablets.
+    for (let left = remaining; left > 1e-8;) {
+      const h = Math.min(left, 0.1, this.nextSample - this.elapsed);
+      const old = this.speed;
+      this.speed = advance(old, input.watts, this.grade, this.settings.kg, h);
+      this.distance += (old + this.speed) * 0.5 * h;
+      this.position = locate(this.route, this.distance);
+      this.elapsed += h;
+      left -= h;
+      if (this.elapsed >= this.nextSample - 0.00001) {
+        this.elapsed = this.nextSample;
+        const step = stepAt(this.plan, Math.max(0, this.elapsed - 0.5), this.bias);
+        const block = step && this.lastSampleStep !== step.index ? { block: step.label } : {};
+        this.lastSampleStep = step?.index;
+        this.samples.push({
+          ...block,
+          t: this.nextSample,
+          at: Math.max(this.startedAt, Math.round(now - left * 1000)),
+          distance: r2(this.distance),
+          speed: r2(this.speed),
+          altitude: r2(this.position.altitude),
+          watts: Math.round(input.watts),
+          rpm: input.rpm == null ? null : Math.round(input.rpm),
+          hr: input.hr ?? null,
+          target: step?.watts ?? null,
+        });
+        this.nextSample++;
+      }
+    }
+    if (this.elapsed >= end - 0.00001) {
+      this.phase = 'done';
+      this.endMessage = this.planned ? 'Workout complete' : 'Ride limit reached';
+    }
+  }
+  record(now = Date.now()) {
+    return {
+      id: this.id,
+      title: this.plan.title,
+      courseName: this.route.name,
+      route: this.route.id,
+      mode: this.mode,
+      source: this.source,
+      startedAt: this.startedAt,
+      endedAt: now,
+      elapsed: r2(this.elapsed),
+      distance: r2(this.distance),
+      ascent: r2(this.position.ascent),
+      planned: this.planned || null,
+      workoutId: this.plan.id,
+      samples: this.samples,
+    };
+  }
+}
