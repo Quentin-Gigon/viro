@@ -225,6 +225,7 @@ def test_all(playwright, folder):
     expect(p.locator(".coach-advice")).to_contain_text("Ride again if you like")
     assert action(p, "start").count() + action(p, "beginPair").count() == 1
     print("PASS disconnect, reconnect, save, FIT/TCX downloads, ride feedback & history", flush=True)
+    test_strava(p, context, app, url)
     press(p, "demo")
     p.wait_for_timeout(1350)
     press(p, "finish")
@@ -497,6 +498,105 @@ def test_virtual_shifting(p, remote, coach):
     assert not any(b[0] == 4 for b in p.evaluate("testBike.zwrites"))
     discard(p)
     print("PASS unanswered Zwift greeting keeps simulated gears over FTMS", flush=True)
+
+
+def test_strava(p, context, app, url):
+    """Send to Strava against a faked Strava: a refusal, a retry from History, a duplicate, and
+    disconnecting and reconnecting from settings. Nothing leaves this machine."""
+    from urllib.parse import parse_qs, urlsplit
+
+    fake = {"upload": (403, {"message": "Forbidden", "errors": [{"resource": "Application", "field": "athletes", "code": "limit exceeded"}]}),
+            "authorize": [], "scope": "read", "uploads": 0}
+
+    def start(route):
+        # Playwright sees only the first address of a redirect chain: ask the real Viro server where
+        # it sends the rider, then answer for Strava as if the rider pressed Authorize.
+        location = route.fetch(max_redirects=0).headers["location"]
+        assert location.startswith("https://www.strava.com/oauth/authorize?"), location
+        q = parse_qs(urlsplit(location).query)
+        fake["authorize"].append(q)
+        back = f"{url}strava.html?state={q['state'][0]}&code=abcdef0123456789&scope={fake['scope']}"
+        route.fulfill(status=302, headers={"Location": back})
+
+    def strava(route):
+        req = route.request
+        path = urlsplit(req.url).path
+        if path == "/oauth/deauthorize":
+            return route.fulfill(status=200, json={})
+        if path == "/api/v3/uploads" and req.method == "POST":
+            fake["uploads"] += 1
+            assert req.headers["authorization"] == "Bearer acc"
+            status, body = fake["upload"]
+            return route.fulfill(status=status, json=body)
+        if path.startswith("/api/v3/uploads/"):
+            return route.fulfill(status=200, json={"id_str": "7", "activity_id": 321, "error": None})
+        if path == "/api/v3/activities/321" and req.method == "PUT":
+            return route.fulfill(status=200, json={"id": 321})
+        raise AssertionError("unexpected Strava call " + req.method + " " + req.url)
+
+    context.route("https://www.strava.com/**", strava)
+    context.route("**/api/strava/start?*", start)
+    app.strava.exchange = lambda form: (200, {"access_token": "acc", "refresh_token": "ref", "expires_at": int(time.time()) + 21600,
+                                              "athlete": {"firstname": "Test"}})
+    # Today's ride was signed in before Viro recorded scopes; Strava refused it with a 403.
+    p.evaluate("localStorage.setItem('viro-strava',JSON.stringify({access:'acc',refresh:'ref',until:Date.now()/1000+3600}))")
+    press(p, "history")
+    press(p, "showRide")
+    with p.expect_request("**/api/strava/report") as reported:
+        press(p, "strava")
+    assert json.loads(reported.value.post_data)["status"] == 403
+    status = p.locator("#stravaStatus")
+    expect(status).to_contain_text("Strava refused the upload (403). Strava said: “Forbidden · Application athletes limit exceeded”.")
+    expect(action(p, "stravaAgain")).to_have_text("Connect Strava again")
+    expect(status.locator("a[href='https://www.strava.com/upload/select']")).to_be_visible()
+    expect(action(p, "strava")).to_be_enabled()
+    with p.expect_download() as download:
+        press(p, "fit")  # the FIT file is never held back
+    assert download.value.suggested_filename.endswith(".fit")
+    # Strava busy: the same button becomes Try again.
+    fake["upload"] = (503, {"message": "Service Unavailable"})
+    press(p, "strava")
+    expect(status).to_contain_text("Strava is having trouble just now (503)")
+    expect(action(p, "strava")).to_have_text("Try again")
+    # Retry from History later: the ride goes up and is marked as sent.
+    press(p, "close")
+    fake["upload"] = (201, {"id_str": "7", "activity_id": None, "error": None})
+    press(p, "showRide")
+    press(p, "strava")
+    expect(status).to_contain_text("Your ride is on Strava as a Virtual Ride.")
+    expect(status.locator("a[href='https://www.strava.com/activities/321']")).to_be_visible()
+    expect(p.locator('button[data-action="strava"]')).to_be_disabled()
+    expect(p.locator('button[data-action="strava"]')).to_have_text("On Strava")
+    # This browser forgot it was sent; Strava says duplicate: that is a success, not an error.
+    p.evaluate("localStorage.removeItem('viro-strava-sent')")
+    press(p, "close")
+    press(p, "showRide")
+    fake["upload"] = (400, {"id_str": "8", "error": "viro.fit duplicate of <a href='/activities/321'>Viro: Zürich</a>", "activity_id": None})
+    press(p, "strava")
+    expect(status).to_contain_text("This ride is already on Strava.")
+    expect(status.locator("a[href='https://www.strava.com/activities/321']")).to_be_visible()
+    press(p, "close")
+    # Settings: disconnect, then reconnect. Unticking the upload box is caught on the way back.
+    press(p, "settings")
+    account = p.locator("#stravaAccount")
+    expect(account).to_contain_text("Strava: connected.")
+    press(p, "stravaDisconnect")
+    expect(account).to_contain_text("Disconnected. Strava no longer lets Viro upload for you.")
+    expect(account).to_contain_text("not connected on this device")
+    press(p, "stravaConnect")
+    expect(account).to_contain_text("Strava did not give Viro permission to upload.")
+    q = fake["authorize"][-1]
+    assert q["approval_prompt"] == ["force"] and q["scope"] == ["read,activity:write,activity:read_all"], q
+    assert q["redirect_uri"] == [url + "strava.html"], q
+    fake["scope"] = "read,activity:write"
+    press(p, "stravaConnect")
+    expect(account).to_contain_text("Strava: connected as Test.")
+    assert p.evaluate("JSON.parse(localStorage.getItem('viro-strava')).scope") == "read,activity:write"
+    p.locator("#settingsForm [type=submit]").click()
+    press(p, "home")
+    context.unroute("https://www.strava.com/**")
+    context.unroute("**/api/strava/start?*")
+    print("PASS Strava: a 403 in Strava's words, retry from History, duplicate, disconnect and reconnect", flush=True)
 
 
 def writes_since(p, n, key="writes"):

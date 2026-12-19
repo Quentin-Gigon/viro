@@ -17,7 +17,7 @@ import { summarize, canRecover } from './session.mjs';
 import { RideView, openRemote } from './ride.mjs';
 import { viewForKey } from './camera.mjs';
 import { buildFit, buildTcx } from './export.mjs';
-import { stravaReady, sendToStrava } from './strava.mjs';
+import { stravaReady, sendToStrava, connectStrava, disconnectStrava } from './strava.mjs';
 import * as ui from './home.mjs';
 
 let active = null,
@@ -573,21 +573,47 @@ async function act(a, id, el) {
           'Viro ' + new Date(reading.startedAt).toISOString().slice(0, 10) + ' ' + reading.title + '.' + a,
         );
       break;
-    case 'strava': {
+    case 'strava':
+    case 'stravaAgain': {
       // No await before sendToStrava: its sign-in window must open within this click.
       const ride = reading;
       if (!ride || ride.source !== 'trainer' || !ride.samples?.length) break;
-      el.disabled = true;
+      const send = document.querySelector('[data-action="strava"]');
+      if (send) send.disabled = true;
       try {
-        const id = await sendToStrava(ride, exportCourse(ride), (text, activity) => {
-          if (reading === ride) ui.stravaStatus(text, activity);
-        });
-        if (id && reading === ride) el.lastChild.textContent = 'On Strava';
-        else el.disabled = false;
+        const id = await sendToStrava(
+          ride,
+          exportCourse(ride),
+          (text, activity) => {
+            if (reading === ride) ui.stravaStatus(text, activity);
+          },
+          { again: a === 'stravaAgain' },
+        );
+        if (send && id && reading === ride) send.lastChild.textContent = 'On Strava';
+        else if (send) send.disabled = false;
       } catch (e) {
-        el.disabled = false;
-        if (reading === ride) ui.stravaStatus(e.message || 'That did not work. You can still download the FIT file.');
+        if (send) send.disabled = false;
+        if (reading === ride)
+          ui.stravaStatus(e.message || 'That did not work. You can still download the FIT file.', null, e.next || 'file');
       }
+      break;
+    }
+    case 'stravaConnect':
+      // Settings. No await before connectStrava: its window must open within this click.
+      try {
+        const who = await connectStrava();
+        ui.stravaAccountLine(who ? 'Connected.' : '');
+      } catch (e) {
+        ui.stravaAccountLine(e.message);
+      }
+      break;
+    case 'stravaDisconnect': {
+      const revoked = await disconnectStrava();
+      ui.stravaAccountLine(
+        revoked
+          ? 'Disconnected. Strava no longer lets Viro upload for you.'
+          : 'Disconnected on this device. If Strava still lists Viro under My Apps, you can revoke it there.',
+      );
       break;
     }
     case 'deleteRide':

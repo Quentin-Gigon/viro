@@ -142,7 +142,7 @@ More detail on modes, gears, scenery and recording: [How Viro rides, saves and r
 - **Download the ride file.** The summary has **Download FIT**. You can also open any ride later from the **History** tab. FIT is the file Strava, Garmin Connect and most training apps accept. TCX is there for older tools.
 - **Delete a ride** you don’t want to keep, such as a false start: **Delete ride** is on the ride summary and on each ride in **History**. It removes the ride from your log and, if you use a coach, from the coach’s history. A copy already on Strava stays there.
 - **Upload to Strava by hand.** Go to [strava.com/upload/select](https://www.strava.com/upload/select) and choose the FIT file. Strava files it as a Virtual Ride. Rides on the Swiss courses include the course map, so Strava draws the route. You can turn that off in **Ride settings**.
-- **Optional: Send to Strava.** With a one-time setup, a **Send to Strava** button uploads the ride for you. It needs your own free Strava API app and a small settings file. See [Send to Strava](docs/strava.md).
+- **Optional: Send to Strava.** With a one-time setup, a **Send to Strava** button uploads the ride for you, from the summary or later from **History**. It needs your own free Strava API app and a small settings file, and it works only with the Strava account that created that app. When Strava asks, leave **Upload your activities** ticked. If Strava refuses a ride, Viro shows Strava’s reason and the next step (connect again, try again, or upload the FIT by hand). A ride Strava already has counts as sent. **Ride settings** shows the connected account and can disconnect it or connect again. See [Send to Strava](docs/strava.md).
 
 ## Troubleshooting
 

@@ -23,7 +23,7 @@ import {
 import { total, library, timeText } from './workouts.mjs';
 import { coachAdvice, summarize } from './session.mjs';
 import { review, attachReview } from './review.mjs';
-import { strava, sentActivity, activityUrl } from './strava.mjs';
+import { strava, sentActivity, activityUrl, stravaAccount, UPLOAD_PAGE, APPS_PAGE } from './strava.mjs';
 export const picture = (r) => (r.id === 'custom' ? 'alpine' : r.id);
 const actions = (id) => 'data-id="' + esc(id) + '"';
 const btn = (act, text, iconName, style = 'soft', ex = '') =>
@@ -328,8 +328,10 @@ export function settings(s) {
           '</label>',
       )
       .join('')}
+    ${strava.ready ? '<div id="stravaAccount"></div>' : ''}
     <button class="primary" type="submit">${icon('check')}Save settings</button></form>`,
   );
+  stravaAccountLine();
   $('hillSlider').oninput = (e) => ($('hillValue').textContent = e.target.value + '%');
 }
 // Send to Strava shows only when the server has a Strava app configured (see README).
@@ -341,20 +343,55 @@ const stravaLine = (ride) => {
   const id = strava.ready && sentActivity(ride.id);
   return `<p class="tip" id="stravaStatus" aria-live="polite"${id ? '' : ' hidden'}>${id ? 'This ride is on Strava. <a href="' + activityUrl(id) + '" target="_blank" rel="noopener">See it on Strava</a>' : ''}</p>`;
 };
-/** Show a Strava progress or result line on the open summary; activity adds a link. */
-export function stravaStatus(text, activity) {
+const link = (href, text) => {
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = text;
+  return a;
+};
+const holder = (html) => {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  return t.content;
+};
+/**
+ * Show a Strava progress or result line on the open summary; activity adds a link. next, after a
+ * refusal, offers the way on: 'connect' (sign in again), 'retry' (press Send again) or 'file'
+ * (Download FIT, then Strava's upload page). Download FIT stays next to it in every case.
+ */
+export function stravaStatus(text, activity, next) {
   const el = $('stravaStatus');
   if (!el) return;
   el.hidden = !text;
   el.textContent = text || '';
-  if (activity) {
-    const a = document.createElement('a');
-    a.href = activityUrl(activity);
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.textContent = 'See it on Strava';
-    el.append(' ', a);
+  if (activity) el.append(' ', link(activityUrl(activity), 'See it on Strava'));
+  if (next === 'connect') el.append(' ', holder(btn('stravaAgain', 'Connect Strava again', '', 'textbutton')));
+  if (next === 'retry') {
+    const send = document.querySelector('[data-action="strava"]');
+    if (send && !send.disabled) send.lastChild.textContent = 'Try again';
   }
+  if (next) el.append(' ', link(UPLOAD_PAGE, 'Strava upload page'));
+}
+/** Settings: who this browser is signed in to Strava as, with connect and disconnect. note is a result line. */
+export function stravaAccountLine(note = '') {
+  const el = $('stravaAccount');
+  if (!el) return;
+  const who = stravaAccount();
+  el.innerHTML =
+    '<p class="sub">' +
+    (who
+      ? 'Strava: connected' + (who.name ? ' as ' + esc(who.name) : '') + (who.canUpload ? '.' : ', but without permission to upload. Connect again and leave “Upload your activities” ticked.')
+      : 'Strava: not connected on this device. Viro asks you to sign in the first time you send a ride.') +
+    '</p>' +
+    (note ? '<p class="tip" aria-live="polite">' + esc(note) + '</p>' : '') +
+    '<div class="row">' +
+    (who
+      ? btn('stravaConnect', 'Connect again', '', 'soft') + btn('stravaDisconnect', 'Disconnect Strava', '', 'textbutton')
+      : btn('stravaConnect', 'Connect Strava', '', 'soft')) +
+    '</div>';
+  if (who) el.lastChild.append(link(APPS_PAGE, 'Strava app permissions'));
 }
 export function summaryPanel(ride, linked = false, justFinished = false, resumable = false) {
   const demo = ride.source === 'demo',

@@ -4,6 +4,13 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+### After the ride
+
+- **Send to Strava** shows why Strava refused a ride, in Strava’s own words, and offers the next step: connect again, try again, or upload the FIT by hand. Refusals are also written to the server log, without keys or ride data.
+- A ride Strava already has counts as sent. Saved rides can be sent or retried from **History**.
+- **Ride settings** shows the connected Strava account, with **Connect again** and **Disconnect Strava** (which revokes Viro’s access at Strava).
+- Viro now also asks Strava for the optional “View data about your private activities” permission, so uploads can be marked as a Virtual Ride when activities are private by default. Only “Upload your activities” is required.
+
 ## 2026-12-19: first public build
 
 The first build published as its own project, based on the Zürich integration build.

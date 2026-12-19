@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from contextlib import contextmanager
 from datetime import timedelta
 from http.client import HTTPConnection
@@ -351,7 +352,8 @@ class BridgeTests(unittest.TestCase):
                 raise OSError("down")
             if form.get("refresh_token") == "refused-token":
                 return 400, {"message": "Bad Request"}
-            return 200, {"access_token": "acc", "refresh_token": "ref", "expires_at": 99, "athlete": {"firstname": "Q"}}
+            return 200, {"access_token": "acc", "refresh_token": "ref", "expires_at": 99, "athlete": {"firstname": "Q"},
+                         "scope": "read,activity:write"}
 
         self.assertIsNone(server.strava_keys(None))
         self.assertIsNone(server.strava_keys({"client_id": "12345"}))
@@ -393,7 +395,10 @@ class BridgeTests(unittest.TestCase):
                 continue
             location = headers["Location"]
             self.assertTrue(location.startswith("https://www.strava.com/oauth/authorize?client_id=12345&"))
-            self.assertIn("scope=activity%3Awrite", location)
+            self.assertIn("scope=read%2Cactivity%3Awrite%2Cactivity%3Aread_all&", location)
+            self.assertIn("approval_prompt=auto", location)
+            again = route("/api/strava/start?state=abcdefgh12&again=1")[2]["Location"]
+            self.assertIn("approval_prompt=force", again)
             self.assertIn("redirect_uri=http%3A%2F%2F" + local.replace(":", "%3A") + "%2Fstrava.html", location)
             self.assertIn("state=abcdefgh12", location)
             self.assertNotIn(secret, location)
@@ -402,7 +407,8 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(route("/api/strava/start?state=BAD!")[2]["Location"], "/strava.html?error=not_set_up")
             self.assertEqual(route("/api/strava/start?state=abcdefgh12", {"Host": "evil.example"})[0], 403)
             self.assertEqual(route("/api/strava/start?state=abcdefgh12", {"Sec-Fetch-Site": "cross-site"})[0], 403)
-            self.assertEqual(json.loads(token[1]), {"ok": True, "access": "acc", "refresh": "ref", "until": 99, "name": "Q"})
+            self.assertEqual(json.loads(token[1]), {"ok": True, "access": "acc", "refresh": "ref", "until": 99, "name": "Q",
+                                                   "scope": "read,activity:write"})
             self.assertEqual(calls[-1], {"client_id": "12345", "client_secret": secret,
                                          "grant_type": "authorization_code", "code": "abcdef0123456789"})
             self.assertEqual(json.loads(route("/api/strava/token", body={"refresh": "abcdef0123456789"})[1])["ok"], True)
@@ -414,6 +420,20 @@ class BridgeTests(unittest.TestCase):
                 self.assertEqual(json.loads(body), {"ok": False, "error": error}, payload)
                 self.assertNotIn(secret.encode(), body)
             self.assertEqual(route("/api/strava/token", {"Origin": "http://evil.example"}, {"code": "abcdef0123456789"})[0], 403)
+
+            # A refusal from Strava lands in the server log in Strava's words, and nothing else does.
+            report = {"stage": "upload", "status": 403, "message": "Forbidden\n<script>",
+                      "errors": [{"resource": "Application", "field": "athletes", "code": "limit exceeded"}, "junk"],
+                      "token": "acc-should-not-appear"}
+            with mock.patch("builtins.print") as printed:
+                status, body, _ = route("/api/strava/report", body=report)
+            self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+            line = printed.call_args[0][0]
+            self.assertEqual(line, "Strava refused upload: status 403 message 'Forbiddenscript' "
+                                   "errors [Application/athletes/limit exceeded]")
+            self.assertNotIn("acc", line)
+            self.assertEqual(route("/api/strava/report", body={"message": "x" * 9000})[0], 413)
+            self.assertEqual(route("/api/strava/report", body={"status": 1}, headers={"Origin": "http://evil.example"})[0], 403)
 
 
 if __name__ == "__main__":

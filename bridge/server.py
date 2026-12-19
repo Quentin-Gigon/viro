@@ -38,6 +38,8 @@ MAX_BODY = 12_000_000
 STRAVA_TOKEN_URL = "https://www.strava.com/api/v3/oauth/token"
 STRAVA_STATE = re.compile(r"[a-z0-9]{8,40}")
 STRAVA_CODE = re.compile(r"[A-Za-z0-9_-]{10,200}")
+STRAVA_SCOPE = "read,activity:write,activity:read_all"
+STRAVA_WORD = re.compile(r"[^A-Za-z0-9 _:.,'()/-]+")
 
 
 def strava_keys(section):
@@ -74,13 +76,15 @@ class Strava:
     def __init__(self, keys, exchange=strava_exchange):
         self.keys, self.exchange = keys, exchange
 
-    def authorize_url(self, state, back):
+    def authorize_url(self, state, back, again=False):
+        # activity:write is the one Viro needs. activity:read_all lets it mark a private ("Only You")
+        # upload as a Virtual Ride; read is the public profile Strava always shows as required.
         return "https://www.strava.com/oauth/authorize?" + urlencode(
             dict(
                 client_id=self.keys["client_id"],
                 response_type="code",
-                approval_prompt="auto",
-                scope="activity:write",
+                approval_prompt="force" if again else "auto",
+                scope=STRAVA_SCOPE,
                 redirect_uri=back,
                 state=state,
             ),
@@ -111,7 +115,28 @@ class Strava:
             "refresh": j.get("refresh_token"),
             "until": j.get("expires_at"),
             "name": str(athlete.get("firstname") or "")[:60],
+            "scope": STRAVA_WORD.sub("", str(j.get("scope") or ""))[:120],
         }
+
+    @staticmethod
+    def report(data):
+        """One log line when Strava refuses something, in Strava's words. No keys or ride data come here."""
+        word = lambda x, n=80: STRAVA_WORD.sub("", str(x or ""))[:n]
+        status = data.get("status")
+        errors = data.get("errors") if isinstance(data.get("errors"), list) else []
+        parts = [
+            "/".join(word(e.get(k), 40) for k in ("resource", "field", "code"))
+            for e in errors[:3]
+            if isinstance(e, dict)
+        ]
+        line = "Strava refused {}: status {} message '{}' errors [{}]".format(
+            word(data.get("stage"), 20),
+            status if type(status) is int and 0 <= status < 1000 else "?",
+            word(data.get("message"), 160),
+            "; ".join(parts),
+        )
+        print(line, flush=True)
+        return {"ok": True}
 
 
 class Live:
@@ -285,14 +310,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/strava/config":
             return self.send_data(200, {"ready": bool(self.server.strava.keys)})
         if path == "/api/strava/start":
-            state = parse_qs(urlsplit(self.path).query).get("state", [""])[0]
+            query = parse_qs(urlsplit(self.path).query)
+            state = query.get("state", [""])[0]
             if not self.server.strava.keys or not STRAVA_STATE.fullmatch(state):
                 return self.redirect("/strava.html?error=not_set_up")
             # Strava sends the rider back to this same address. allowed() has checked the Host.
             host = self.headers["Host"].lower()
             scheme = "https" if self.server.domain and host == self.server.domain else "http"
             return self.redirect(
-                self.server.strava.authorize_url(state, f"{scheme}://{host}/strava.html")
+                self.server.strava.authorize_url(
+                    state, f"{scheme}://{host}/strava.html", again=query.get("again") == ["1"]
+                )
             )
         if path in ("/", "/remote", "/ride"):
             path = "/index.html"
@@ -330,6 +358,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.live.press(data)
             elif self.path == "/api/strava/token":
                 result = self.server.strava.token(data)
+            elif self.path == "/api/strava/report":
+                result = self.server.strava.report(data)
             else:
                 return self.send_data(404, {"error": "Not found"})
         except (TypeError, KeyError, AttributeError, OverflowError, RecursionError, UnicodeError):
