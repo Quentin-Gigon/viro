@@ -9,7 +9,14 @@
     decline: null,
     mode: 'normal',
     frames: 0,
+    // Zwift service on the trainer: 'ok' answers the greeting, 'silent' never does, 'absent' has no service,
+    // 'reject' answers but rejects gear commands. Its writes are kept apart from the FTMS ones.
+    zwift: 'ok',
+    zwrites: [],
+    requests: [],
   };
+  const Z = (n) => '0000000' + n + '-19ca-4651-86e5-fa29dcdd09d1';
+  const RIDE_ON = [82, 105, 100, 101, 79, 110];
   function view(bytes) {
     return new DataView(Uint8Array.from(bytes).buffer);
   }
@@ -41,7 +48,14 @@
       sim.writes.push([...bytes]);
       setTimeout(() => this.send([128, bytes[0], sim.decline === bytes[0] ? 5 : 1]), 4);
     }
-    async writeValueWithoutResponse() {}
+    async writeValueWithoutResponse(bytes) {
+      if (this.id !== Z(3)) return;
+      const b = [...bytes];
+      sim.zwrites.push(b);
+      const reply = (out) => setTimeout(() => trainer.send(0xfc82, Z(4), out), 4);
+      if (RIDE_ON.every((c, i) => b[i] === c) && sim.zwift !== 'silent') reply([...RIDE_ON, 2, 0]);
+      if (sim.zwift === 'reject' && b[0] === 4 && b[1] === 0x2a) reply([0x3e, 8, 4, 16, 5]);
+    }
   }
   class Device extends EventTarget {
     constructor(id, name, ids) {
@@ -70,7 +84,11 @@
           this.dispatchEvent(new Event('gattserverdisconnected'));
         },
         getPrimaryService: async (id) => {
-          if (!this.list.has(id) || (sim.mode === 'passive' && id === 0x1826))
+          if (
+            !this.list.has(id) ||
+            (sim.mode === 'passive' && id === 0x1826) ||
+            (id === 0xfc82 && sim.zwift === 'absent')
+          )
             throw new Error('No service');
           return this.list.get(id);
         },
@@ -83,6 +101,7 @@
   const trainer = new Device('trainer-01', 'KICKR CORE test', [
     [0x1826, [0x2ad9, 0x2acc, 0x2ad8, 0x2ad2]],
     [0x1818, [0x2a63]],
+    [0xfc82, [Z(2), Z(3), Z(4)]],
   ]);
   const strap = new Device('strap-01', 'Heart test', [[0x180d, [0x2a37]]]);
   sim.disconnect = () => trainer.gatt.disconnect();
@@ -97,7 +116,10 @@
   }, 100);
   Object.defineProperty(navigator, 'bluetooth', {
     value: {
-      requestDevice: async (params) => (params.filters[0].services[0] === 0x180d ? strap : trainer),
+      requestDevice: async (params) => {
+        sim.requests.push(params);
+        return params.filters[0].services[0] === 0x180d ? strap : trainer;
+      },
       getDevices: async () => [trainer, strap],
     },
     configurable: true,

@@ -1,6 +1,7 @@
 import { clamp } from './bluetooth.mjs';
 import { stepAt, total } from './workouts.mjs';
 import { advance, locate } from './routes.mjs';
+import { RATIOS, START_GEAR } from './zwift.mjs';
 
 export const MAX_RIDE = 43200;
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -114,6 +115,8 @@ export class Session {
     this.samples = [];
     this.phase = 'waiting';
     this.gear = 6;
+    // Simulated gears nudge the slope sent over FTMS. Virtual gears send a ratio over the trainer's Zwift service.
+    this.virtual = false;
     this.still = 0;
     this.lowCadence = 0;
     this.planned = total(plan);
@@ -184,11 +187,29 @@ export class Session {
   get canShift() {
     return this.mode !== 'observe';
   }
+  get topGear() {
+    return this.virtual ? RATIOS.length : this.limited ? 9 : 18;
+  }
+  // Switch between simulated and virtual gears, keeping roughly the same feel. A coach-limited ride and ERG stay simulated.
+  setVirtual(on) {
+    on = !!on && !this.limited && !this.isErg;
+    if (on === this.virtual) return false;
+    this.virtual = on;
+    this.gear = on
+      ? clamp(START_GEAR + (this.gear - 6) * 2, 1, RATIOS.length)
+      : clamp(6 + Math.round((this.gear - START_GEAR) / 2), 1, this.topGear);
+    return true;
+  }
+  // With virtual gears the trainer gets the road alone; the ratio carries the gear.
   get pct() {
-    return pressure(this.mode, this.gear, this.grade, this.settings.hills, this.limited);
+    return pressure(this.mode, this.virtual ? 6 : this.gear, this.grade, this.settings.hills, this.limited);
+  }
+  get ratio() {
+    return this.virtual ? RATIOS[this.gear - 1] : null;
   }
   get emulated() {
-    const target = this.target ?? this.settings.ftp * 0.56 + (this.gear - 6) * 9;
+    const target =
+      this.target ?? this.settings.ftp * 0.56 + (this.virtual ? (this.gear - START_GEAR) * 4.5 : (this.gear - 6) * 9);
     const watts =
       this.manualPower ??
       Math.round(
@@ -214,7 +235,7 @@ export class Session {
         -100,
         Math.min(50, (this.plan.cap || 800) - (this.step?.from || 0)),
       );
-    } else this.gear = clamp(this.gear + amount, 1, this.limited ? 9 : 18);
+    } else this.gear = clamp(this.gear + amount, 1, this.topGear);
   }
   pause(message) {
     if (this.done) return;
@@ -231,7 +252,7 @@ export class Session {
     this.lowCadence = 0;
     this.endMessage = '';
     this.speed = 0;
-    this.gear = Math.min(this.gear, 6);
+    this.gear = Math.min(this.gear, this.virtual ? START_GEAR : 6);
   }
   stepNext() {
     if (this.limited || !this.active || !this.step?.next) return;

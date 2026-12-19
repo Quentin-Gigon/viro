@@ -298,7 +298,13 @@ export function deviceStatus(s) {
   if ($('trainerInfo') && s.trainer.connected) {
     const v = s.trainer.read();
     $('trainerInfo').textContent =
-      (s.trainer.control ? 'FTMS' : 'Power only') + ' · ' + num(v.watts) + ' W · ' + num(v.rpm) + ' rpm';
+      (s.trainer.control ? 'FTMS' : 'Power only') +
+      (s.trainer.control ? ' · ' + s.trainer.gearing : '') +
+      ' · ' +
+      num(v.watts) +
+      ' W · ' +
+      num(v.rpm) +
+      ' rpm';
   }
   if ($('strapInfo') && s.strap.dev) $('strapInfo').textContent = num(s.strap.read()) + ' bpm';
   if ($('barsInfo') && s.bars.ready) $('barsInfo').textContent = s.bars.status;
@@ -328,6 +334,7 @@ export function settings(s) {
       ['voice', 'Spoken cues'],
       ['ghost', 'Show previous ride gap'],
       ['mirror', 'Allow phone remote during rides'],
+      ['simulatedGears', 'Simulated gears only. Ignore Zwift virtual shifting on the trainer.'],
     ]
       .map(
         ([k, label]) =>

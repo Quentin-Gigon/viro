@@ -138,7 +138,8 @@ test('a cancelled connection cannot be revived by a late successful reply', asyn
   assert.equal(dev.gatt.connected, false);
 });
 
-function simulatedWebKit(t, { powerOnly = false, openBike = false } = {}) {
+// zwift: 'absent' (no Zwift service on the trainer), 'silent' (never answers the greeting) or 'answer'.
+function simulatedWebKit(t, { powerOnly = false, openBike = false, zwift = 'absent' } = {}) {
   const simulation = page({ respond(request, context) {
     const { command, service, characteristic, optionalServices, id, epoch, session } = request;
     if (command === 'requestDevice') {
@@ -146,6 +147,13 @@ function simulatedWebKit(t, { powerOnly = false, openBike = false } = {}) {
       return { id: role, name: 'Synthetic ' + role };
     }
     if (command === 'connect') return id + '-epoch';
+    if (command === 'service' && id === 'trainer' && zwift === 'absent' && (service === uuid(0xfc82) || service.startsWith('00000001-19ca'))) {
+      throw new Error('NotFoundError|Service unavailable.');
+    }
+    if (command === 'writeNoResponse' && zwift === 'answer' && bytes(request)[0] === 82) {
+      setTimeout(() => context.__rideBluetoothEvent(session, { type: 'value', id, epoch, service,
+        characteristic: '00000004-19ca-4651-86e5-fa29dcdd09d1', data: b64([82, 105, 100, 101, 79, 110, 2, 0]) }), 2);
+    }
     if (command === 'service' && ((powerOnly && service !== uuid(UUID.cp)) || (!openBike && service.startsWith('d273f680')))) {
       throw new Error('NotFoundError|Service unavailable.');
     }
@@ -175,6 +183,7 @@ test('Viro trainer and strap can pair independently, receive values and release 
   assert.ok(trainer.connected && trainer.control);
   assert.deepEqual(trainer.range, [30, 400, 5]);
   assert.equal(calls.filter(x => x.command.startsWith('write')).length, 0, 'pairing must not send a write');
+  assert.equal(trainer.virtualGears, false);
   event('trainer', '1826', '2AD2', [0x44, 0, 0, 0, 150, 0, 100, 0]);
   event('strap', '180D', '2A37', [0, 101]);
   assert.equal(trainer.read().watts, 100);
@@ -193,6 +202,34 @@ test('Viro trainer and strap can pair independently, receive values and release 
   assert.equal(strap.read(), 101);
   strap.disconnect();
   assert.equal(strap.read(), null);
+});
+
+test('Viro virtual shifting through the native bridge: greeting at pairing, gears only once riding', async t => {
+  const { calls } = simulatedWebKit(t, { zwift: 'answer' });
+  const trainer = new Trainer();
+  await trainer.pair();
+  assert.ok(trainer.virtualGears, trainer.gearIssue);
+  assert.ok(calls.find(x => x.command === 'requestDevice').optionalServices.includes(uuid(0xfc82)));
+  const writes = () => calls.filter(x => x.command.startsWith('write'));
+  // Pairing greets the Zwift service only: no FTMS write and nothing that sets resistance.
+  assert.deepEqual(writes().map(w => [w.command, w.characteristic, bytes(w)[0]]), [
+    ['writeNoResponse', '00000003-19ca-4651-86e5-fa29dcdd09d1', 82],
+    ['writeNoResponse', '00000003-19ca-4651-86e5-fa29dcdd09d1', 0x41]]);
+  await trainer.begin('terrain');
+  await trainer.adjust({ pct: 2, ratio: 2.4, kg: 70 });
+  const z = writes().filter(w => w.command === 'writeNoResponse').map(bytes);
+  assert.ok(z.some(b => b[0] === 4 && b[1] === 0x22) && z.some(b => b[0] === 4 && b[1] === 0x2a));
+  assert.deepEqual(writes().filter(w => w.command === 'write').map(w => bytes(w)[0]), [0, 7]);
+  await trainer.disconnect();
+});
+
+test('Viro keeps simulated gears when the trainer ignores the Zwift greeting', async t => {
+  simulatedWebKit(t, { zwift: 'silent' });
+  const trainer = new Trainer();
+  await trainer.pair();
+  assert.ok(trainer.connected && trainer.control && !trainer.virtualGears);
+  assert.match(trainer.gearIssue, /did not answer/);
+  await trainer.disconnect();
 });
 
 test('Viro cycling-power fallback works without the FTMS service', async t => {

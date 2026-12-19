@@ -1,5 +1,7 @@
 // Viro. FTMS, Cycling Power, CSC and Heart Rate from the Bluetooth SIG profiles.
 // Every write goes through one serialized control point. Pairing itself never changes resistance.
+// Trainers with Zwift's own service also get virtual gears through it (zwift.mjs); FTMS stays the fallback.
+import { ZwiftHub, ZWIFT_SERVICES, RATIOS } from './zwift.mjs';
 export const UUID = {
   ftms: 0x1826,
   bike: 0x2ad2,
@@ -211,6 +213,16 @@ export class Trainer {
     this.times = {};
     this.generation = 0;
     this.controlEpoch = 0;
+    this.simulatedGears = false; // the rider's setting: never use virtual shifting
+  }
+  // Virtual gears need the Zwift greeting answered and FTMS control as well, so release and fallback stay possible.
+  get virtualGears() {
+    return !!this.hub?.ready && !this.simulatedGears && this.control;
+  }
+  get gearing() {
+    if (this.virtualGears) return 'Zwift virtual gears';
+    if (this.hub?.ready) return 'simulated gears (setting)';
+    return 'simulated gears';
   }
   get connected() {
     return !!this.dev?.gatt.connected && !!this.ready;
@@ -273,6 +285,10 @@ export class Trainer {
     this.releaseTask = null;
     this.engaged = false;
     this.releaseFailed = false;
+    this.hub = null;
+    this.gearIssue = '';
+    this.sentRatio = null;
+    this.sentIncline = null;
   }
   async pair(reconnect = false) {
     if (this.joining) return;
@@ -292,7 +308,7 @@ export class Trainer {
           { namePrefix: 'KICKR' },
           { namePrefix: 'Wahoo' },
         ],
-        optionalServices: [UUID.ftms, UUID.cp, UUID.csc],
+        optionalServices: [UUID.ftms, UUID.cp, UUID.csc, ...ZWIFT_SERVICES],
       });
       if (this.dev) await this.disconnect();
       this.reset();
@@ -358,6 +374,23 @@ export class Trainer {
           ),
         );
       }
+      // Virtual shifting, where the trainer offers it. Any failure leaves simulated gears over FTMS.
+      if (this.point && gen === this.generation) {
+        try {
+          const hub = await ZwiftHub.open(server, this.cleanup);
+          if (hub && gen === this.generation) {
+            hub.onFail = (why) => {
+              if (gen !== this.generation) return;
+              this.gearIssue = why;
+              this.lastCmd = '';
+              this.onChange();
+            };
+            this.hub = hub;
+          }
+        } catch (e) {
+          if (gen === this.generation) this.gearIssue = e?.message || 'Zwift greeting failed.';
+        }
+      }
       if (gen !== this.generation || !device.gatt.connected)
         throw new Error('The trainer disconnected. Try again.');
       this.ready = true;
@@ -408,7 +441,10 @@ export class Trainer {
       this.active = true;
       this.lastCmd = '';
       this.lastSent = -Infinity;
-      if (mode !== 'erg') await this.adjust({ pct: 0, watts: 60, cap: 100 }, true);
+      this.sentRatio = this.sentIncline = null;
+      // Start level and light: the easiest virtual gear, or a flat FTMS slope.
+      if (mode !== 'erg')
+        await this.adjust({ pct: 0, watts: 60, cap: 100, ratio: this.virtualGears ? RATIOS[0] : null }, true);
     } catch (e) {
       if (current()) {
         await this.easy();
@@ -416,18 +452,43 @@ export class Trainer {
       }
     }
   }
-  async adjust({ pct = 0, watts = 60, cap = 400 }, force = false) {
+  async adjust({ pct = 0, watts = 60, cap = 400, ratio = null, kg = 75 }, force = false) {
     if (!this.active || this.mode === 'observe' || !this.point || this.busy) return;
     const command = this.mode === 'erg' ? powerBytes(watts, cap, this.range) : gradeBytes(pct);
-    const key = command.join('.'),
+    const hub = this.mode !== 'erg' && ratio && this.virtualGears ? this.hub : null;
+    const key = (hub ? 'zwift:' + ratio + ':' : '') + command.join('.'),
       now = performance.now();
-    if (!force && (key === this.lastCmd || now - this.lastSent < 650)) return;
+    // A new gear goes at once; the slope is sent at most every 650 ms, as before.
+    const shifted = hub && ratio !== this.sentRatio;
+    if (!force && (key === this.lastCmd || (!shifted && now - this.lastSent < 650))) return;
     this.busy = true;
     const gen = this.generation;
     try {
-      if ((await this.point.send(command)) && this.generation === gen) {
+      if (hub) {
+        // Slope first: the trainer ignores a gear until it has one. Then the gear. FTMS slope is not sent alongside.
+        const incline = Math.round(Math.min(8, Math.max(-5, pct)) * 100);
+        try {
+          if (force || this.sentIncline === null || incline !== this.sentIncline) {
+            await hub.incline(incline / 100);
+            this.sentIncline = incline;
+          }
+          if (force || shifted) {
+            await hub.gear(ratio, kg);
+            this.sentRatio = ratio;
+          }
+        } catch (e) {
+          if (this.generation === gen && this.hub === hub && !hub.failed)
+            hub.fail(e?.message || 'Virtual shifting failed.');
+          return; // simulated gears take over on the next tick
+        }
+        if (this.generation === gen) {
+          this.lastCmd = key;
+          this.lastSent = now;
+        }
+      } else if ((await this.point.send(command)) && this.generation === gen) {
         this.lastCmd = key;
         this.lastSent = now;
+        this.sentRatio = this.sentIncline = null;
       }
     } finally {
       if (this.generation === gen) this.busy = false;
@@ -467,6 +528,16 @@ export class Trainer {
           released = await point.send(powerBytes(50, 80, this.range));
         } catch {}
       }
+    }
+    // After virtual gears, also level the road and drop to the easiest gear on the Zwift service.
+    // Those writes are unconfirmed, so only the FTMS replies count as a release.
+    const hub = this.hub;
+    if (hub?.ready && this.sentRatio !== null) {
+      this.sentRatio = this.sentIncline = null;
+      try {
+        await hub.incline(0);
+        await hub.gear(RATIOS[0]);
+      } catch {}
     }
     try {
       released = (await point.send([8, stop ? 1 : 2])) || released;

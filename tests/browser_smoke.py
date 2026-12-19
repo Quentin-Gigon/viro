@@ -128,6 +128,8 @@ def test_all(playwright, folder):
     press(p, "beginPair")
     expect(p.locator("#cue")).to_contain_text("waiting for power")
     assert p.evaluate("testBike.writes") == []
+    requested = p.evaluate("testBike.requests.flatMap(r=>r.optionalServices||[])")
+    assert 0xFC82 in requested and "00000001-19ca-4651-86e5-fa29dcdd09d1" in requested, requested
     pedal(p)
     expect(p.locator("#heart")).to_have_text("117")
     expect(p.locator("#cadence")).to_have_text("90")
@@ -345,10 +347,106 @@ def test_all(playwright, folder):
         "PASS tab interruption, pairing again, no premature command and one continuous saved ride",
         flush=True,
     )
+    test_virtual_shifting(p, remote, coach)
+    assert len(store.agenda()["history"]) == 4
     assert not errors, errors
     browser.close()
     app.shutdown()
     app.server_close()
+
+
+def discard(p):
+    p.wait_for_timeout(1300)
+    press(p, "finish")
+    press(p, "discardTest")
+    press(p, "discardTest")
+    expect(p.locator("#site")).to_be_visible()
+
+
+GEAR_MSG = "b=>b[0]===4&&b[1]===0x2a"
+SLOPE_MSG = "b=>b[0]===4&&b[1]===0x22"
+
+
+def test_virtual_shifting(p, remote, coach):
+    """Zwift virtual gears on the fake KICKR, the setting that turns them off, and both fallbacks."""
+    coach("ride", "today", "Virtual gears", "300@120/Spin", "--slot", "5")
+    p.reload()
+    expect(p.locator("h1")).to_have_text("Virtual gears")
+    p.evaluate("testBike.zwrites=[];testBike.writes=[];testBike.zwift='ok'")
+    press(p, "beginPair")
+    pedal(p, 120)
+    wait_packet(p, f"testBike.zwrites.some({GEAR_MSG})")
+    expect(p.locator("#gearLabel")).to_have_text("Gear · 24")
+    expect(p.locator("#gear")).to_have_text("12")
+    z = p.evaluate("testBike.zwrites")
+    assert z[0][:8] == [82, 105, 100, 101, 79, 110, 2, 1], z[0]
+    slope = next(i for i, b in enumerate(z) if b[:2] == [4, 0x22])
+    gear = next(i for i, b in enumerate(z) if b[:2] == [4, 0x2A])
+    assert slope < gear, z
+    press(p, "up")
+    expect(p.locator("#gear")).to_have_text("13")
+    # gear 13 is 2.61: 26100 as a varint is F4 CB 01
+    wait_packet(p, f"testBike.zwrites.some(b=>({GEAR_MSG})(b)&&b[4]===0xf4&&b[5]===0xcb)")
+    expect(remote.locator("#remoteGear")).to_have_text("Gear 13")
+    remote.locator("#remUp").click()
+    expect(p.locator("#gear")).to_have_text("14")
+    expect(remote.locator("#remoteGear")).to_have_text("Gear 14")
+    wait_packet(p, f"testBike.zwrites.some(b=>({GEAR_MSG})(b)&&b[4]===0xa8&&b[5]===0xdc)")
+    assert not any(b[0] == 17 for b in p.evaluate("testBike.writes")), "no FTMS slope with virtual gears"
+    discard(p)
+    print("PASS Zwift greeting, slope before gear, 24 virtual gears from screen and phone, no FTMS slope", flush=True)
+
+    press(p, "settings")
+    p.locator("[name=simulatedGears]").check()
+    p.locator("#settingsForm [type=submit]").click()
+    p.evaluate("testBike.zwrites=[];testBike.writes=[]")
+    press(p, "start")
+    pedal(p, 118)
+    expect(p.locator("#power")).to_have_text("118")
+    expect(p.locator("#gearLabel")).to_have_text("Gear")
+    expect(p.locator("#gear")).to_have_text("6")
+    press(p, "up")
+    wait_packet(p, "testBike.writes.some(b=>b[0]===17&&b[3]===50&&b[4]===0)")
+    assert not any(b[0] == 4 for b in p.evaluate("testBike.zwrites"))
+    discard(p)
+    press(p, "settings")
+    p.locator("[name=simulatedGears]").uncheck()
+    p.locator("#settingsForm [type=submit]").click()
+    print("PASS setting forces simulated gears on a Zwift-capable trainer", flush=True)
+
+    p.evaluate("testBike.zwrites=[];testBike.writes=[]")
+    press(p, "start")
+    pedal(p, 121)
+    wait_packet(p, f"testBike.zwrites.some({GEAR_MSG})")
+    expect(p.locator("#gearLabel")).to_have_text("Gear · 24")
+    p.evaluate("testBike.zwift='reject'")
+    press(p, "up")
+    press(p, "up")
+    expect(p.locator("#gearLabel")).to_have_text("Gear")
+    expect(p.locator("#toast")).to_contain_text("Virtual shifting stopped")
+    expect(p.locator("#hold")).to_be_hidden()
+    gear = int(p.locator("#gear").inner_text())
+    assert 1 <= gear <= 18, gear
+    pct = round((gear - 6) * 0.5 * 100)
+    wait_packet(p, f"testBike.writes.some(b=>b[0]===17&&b[3]==={pct & 255}&&b[4]==={(pct >> 8) & 255})")
+    press(p, "down")
+    expect(p.locator("#gear")).to_have_text(str(gear - 1))
+    discard(p)
+    print("PASS rejected virtual gear falls back to FTMS slope mid-ride without a pause", flush=True)
+
+    p.evaluate("testBike.zwift='silent'")
+    p.reload()
+    p.evaluate("testBike.zwift='silent';testBike.zwrites=[];testBike.writes=[]")
+    press(p, "beginPair")
+    pedal(p, 117)
+    expect(p.locator("#power")).to_have_text("117")
+    expect(p.locator("#gearLabel")).to_have_text("Gear")
+    expect(p.locator("#gear")).to_have_text("6")
+    press(p, "up")
+    wait_packet(p, "testBike.writes.some(b=>b[0]===17&&b[3]===50&&b[4]===0)")
+    assert not any(b[0] == 4 for b in p.evaluate("testBike.zwrites"))
+    discard(p)
+    print("PASS unanswered Zwift greeting keeps simulated gears over FTMS", flush=True)
 
 
 if __name__ == "__main__":

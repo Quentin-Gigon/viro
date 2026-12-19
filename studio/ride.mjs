@@ -78,7 +78,7 @@ function markup(run) {
           </div>
           <div class="ride-actions">
             <div id="shiftPanel" class="gear-controls" ${!run.canShift ? 'hidden' : ''}>
-            ${control('down', 'minus', 'Easier')}<div><small>${run.isErg ? 'Adjust' : 'Gear'}</small><b id="gear">6</b></div>${control('up', 'plus', 'Harder')}
+            ${control('down', 'minus', 'Easier')}<div><small id="gearLabel">${run.isErg ? 'Adjust' : 'Gear'}</small><b id="gear">6</b></div>${control('up', 'plus', 'Harder')}
             </div>
             ${run.planned && !run.limited ? control('skip', 'skip', 'Skip to next step') : ''}
             ${control('pause', 'pause', 'Pause ride') + control('finish', 'stop', 'Finish ride', 'finish')}
@@ -170,6 +170,7 @@ export class RideView {
     document.body.classList.add('riding');
     $('ride').className = '';
     $('ride').innerHTML = markup(run);
+    if (!run.demo) run.setVirtual(this.trainer.virtualGears);
     this.draw();
     this.soundIcon();
     this.createView();
@@ -296,6 +297,7 @@ export class RideView {
   async command() {
     const r = this.run;
     if (!r.active || r.demo || this.beginning || this.stopped || r.mode === 'observe') return;
+    this.gearing();
     try {
       if (!this.trainer.active) {
         this.beginning = true;
@@ -309,7 +311,7 @@ export class RideView {
       const top = Math.min(r.plan.cap || 800, Math.round(65 + since * 12));
       const watts = r.isErg ? Math.min(r.target || 60, top) : 60;
       if (r.isErg && ((r.current.rpm != null && r.current.rpm < 50) || r.current.watts <= 2)) return;
-      await this.trainer.adjust({ pct: r.pct, watts, cap: r.plan.cap || 800 });
+      await this.trainer.adjust({ pct: r.pct, watts, cap: r.plan.cap || 800, ratio: r.ratio, kg: r.settings.kg });
     } catch (e) {
       if (!this.stopped && r.active) {
         this.controlIssue = true;
@@ -318,6 +320,14 @@ export class RideView {
     } finally {
       this.beginning = false;
     }
+  }
+  // Follow the trainer: virtual gears while its Zwift service answers, simulated gears otherwise.
+  gearing() {
+    const r = this.run;
+    if (r.demo || !r.setVirtual(this.trainer.virtualGears)) return;
+    if (!r.virtual && this.trainer.gearIssue)
+      toast('Virtual shifting stopped. Simulated gears keep resistance under your control.');
+    this.draw();
   }
   tick() {
     if (this.stopped) return;
@@ -390,6 +400,7 @@ export class RideView {
     text('target', num(r.target));
     text('grade', (r.grade > 0 ? '+' : '') + r.grade.toFixed(1) + '%');
     text('gear', r.isErg ? (r.bias > 0 ? '+' : '') + r.bias + ' W' : r.gear);
+    text('gearLabel', r.isErg ? 'Adjust' : r.virtual ? 'Gear · ' + r.topGear : 'Gear');
     // The question riders ask on a climb: how far, and how much higher.
     const top = crest(r.route, pos.meters);
     text('climbLabel', top ? 'To the top' : 'Road ahead');
