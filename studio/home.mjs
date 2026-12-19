@@ -23,6 +23,7 @@ import {
 import { total, library, timeText } from './workouts.mjs';
 import { restriction, summarize } from './session.mjs';
 import { review, attachReview } from './review.mjs';
+import { strava, sentActivity, activityUrl } from './strava.mjs';
 export const picture = (r) => (r.id === 'custom' ? 'alpine' : r.id);
 const actions = (id) => 'data-id="' + esc(id) + '"';
 const btn = (act, text, iconName, style = 'soft', ex = '') =>
@@ -334,6 +335,7 @@ export function settings(s) {
       ['voice', 'Spoken cues'],
       ['ghost', 'Show previous ride gap'],
       ['mirror', 'Allow phone remote during rides'],
+      ['positions', 'Add the Swiss course map to ride files and Strava'],
       ['simulatedGears', 'Simulated gears only. Ignore Zwift virtual shifting on the trainer.'],
     ]
       .map(
@@ -350,6 +352,30 @@ export function settings(s) {
     <button class="primary" type="submit">${icon('check')}Save settings</button></form>`,
   );
   $('hillSlider').oninput = (e) => ($('hillValue').textContent = e.target.value + '%');
+}
+// Send to Strava shows only when the server has a Strava app configured (see README).
+const stravaButton = (ride) =>
+  strava.ready && ride.source === 'trainer'
+    ? btn('strava', sentActivity(ride.id) ? 'On Strava' : 'Send to Strava', 'upload', 'primary', sentActivity(ride.id) ? 'disabled' : '')
+    : '';
+const stravaLine = (ride) => {
+  const id = strava.ready && sentActivity(ride.id);
+  return `<p class="tip" id="stravaStatus" aria-live="polite"${id ? '' : ' hidden'}>${id ? 'This ride is on Strava. <a href="' + activityUrl(id) + '" target="_blank" rel="noopener">See it on Strava</a>' : ''}</p>`;
+};
+/** Show a Strava progress or result line on the open summary; activity adds a link. */
+export function stravaStatus(text, activity) {
+  const el = $('stravaStatus');
+  if (!el) return;
+  el.hidden = !text;
+  el.textContent = text || '';
+  if (activity) {
+    const a = document.createElement('a');
+    a.href = activityUrl(activity);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'See it on Strava';
+    el.append(' ', a);
+  }
 }
 export function summaryPanel(ride, linked = false, justFinished = false, resumable = false) {
   const demo = ride.source === 'demo',
@@ -378,7 +404,7 @@ export function summaryPanel(ride, linked = false, justFinished = false, resumab
     ${summaryStats(ride)}
     ${review(ride)}
     <p class="sub">${p != null ? p + '% of planned time · ' : ''}${ride.onTarget != null ? ride.onTarget + '% within target · ' : ''}${ride.workKj || 0} kJ · Virtual distance</p>
-    ${!demo && hasSamples ? '<div class="row">' + btn('fit', 'FIT', 'download') + btn('tcx', 'TCX', 'download') + '</div>' + feedback : btn('close', 'Back to rides', 'back', 'primary')}
+    ${!demo && hasSamples ? '<div class="row">' + stravaButton(ride) + btn('fit', 'Download FIT', 'download') + btn('tcx', 'TCX', 'download', 'textbutton') + '</div>' + stravaLine(ride) + feedback : btn('close', 'Back to rides', 'back', 'primary')}
     ${!saved ? btn('discardLocal', 'Discard local copy', 'trash', 'textbutton') : ''}`,
     'wide',
   );

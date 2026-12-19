@@ -70,7 +70,8 @@ export async function getCourses() {
     ['zurich', 'buchenegg', 'alpine'].map(async (id) => {
       const response = await fetch('./routes/' + id + '.json');
       if (!response.ok) throw new Error('Route data unavailable. Reconnect and refresh.');
-      return course(await response.json());
+      // Surveyed WGS84 roads (routes/SOURCES.md): rides on these may carry positions in exports.
+      return course({ ...(await response.json()), surveyed: true });
     }),
   );
   return [...routes, course(nightLoop())];

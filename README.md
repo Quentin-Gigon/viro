@@ -51,7 +51,24 @@ Sessions stay in `~/Library/Application Support/SihlRide/rides.sqlite` on the ho
 
 The browser stores an interrupted ride in IndexedDB roughly every ten active seconds and on pause. Open **History** to save a partial activity or resume the same eligible ride after reconnecting. Resume requires the same day, course and prescription. A changed plan, skipped block or temporary GPX leaves the partial-save option. Clearing browser data removes unsent copies. If a finish happens offline, the browser retries when it reconnects or you next open the app. A fresh live start checks the server. The optional service worker stores only public app assets for offline preview.
 
-The ride log uses one sample per active second. Average power includes recorded zeros. Time on target means within 10 W or 10%, whichever is greater. Normalised power uses the fourth-power mean of 30-second rolling power, with a fresh window after interruptions. Speed, distance and ascent are virtual. The app never fabricates missing heart rate or cadence. FIT and TCX omit GPS coordinates and hardware serials. External uploads are manual. Garmin Connect acceptance and hardware-specific behavior require a real-device check.
+The ride log uses one sample per active second. Average power includes recorded zeros. Time on target means within 10 W or 10%, whichever is greater. Normalised power uses the fourth-power mean of 30-second rolling power, with a fresh window after interruptions. Speed, distance and ascent are virtual. The app never fabricates missing heart rate or cadence. FIT is the main ride file: Strava files it as a Virtual Ride (cycling, virtual activity) and Garmin Connect as virtual cycling. TCX remains for other tools. Files carry no positions by default. Turn on **Ride settings → Add the Swiss course map to ride files and Strava** to add the course's map positions to rides on the three Swiss courses, so Strava and Garmin draw the route. They are public course coordinates, never your location. A course repeated past its end jumps back to the start. Aurora Valley and imported GPX rides have no positions. Both formats omit hardware serials. Uploads happen only when you press **Send to Strava** or download a file yourself. Garmin Connect acceptance and hardware-specific behavior require a real-device check.
+
+### Strava
+
+**Send to Strava** appears on the ride summary once the server has a Strava API app. It uploads the FIT file named "Viro: {course}" and marks it as a Virtual Ride. If Strava refuses that update, the summary tells you. The first time, a small window opens for Strava's sign-in. The sign-in key stays in that browser. The server only holds the app's client secret and swaps sign-in codes for keys at `/api/strava/config`, `/api/strava/start` and `/api/strava/token`. It keeps no rider data. With no keys the routes report "not configured" and the button stays hidden.
+
+1. At [strava.com/settings/api](https://www.strava.com/settings/api), create an API application. Set **Authorization Callback Domain** to your Mac's Tailscale name without the port, for example `your-mac.your-tailnet.ts.net`. Strava always allows `localhost`. Viro sends riders back to `https://<tailscale name>:<port>/strava.html` or `http://localhost:8791/strava.html`, depending on the address you opened it at.
+2. Add a `strava` section to the private config, `~/Library/Application Support/SihlRide/private.json` (or `$SIHL_HOME/private.json`). Keep the other keys and the file's 600 mode:
+
+   ```json
+   {
+     "domain": "…", "owner": "…", "linked": false, "defaults": {},
+     "strava": { "client_id": "12345", "client_secret": "<40-character secret from the Strava API page>" }
+   }
+   ```
+
+   `bridge/private_config.py` keeps this section when it rewrites the file.
+3. Restart the Viro server. The menu bar app and **Start Viro.command** pass this file with `--config`. The server then prints "Strava uploads are set up."
 
 ## Development
 

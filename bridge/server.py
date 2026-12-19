@@ -4,12 +4,15 @@
 import argparse
 import hmac
 import json
+import re
 import secrets
 import threading
 import time
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 import store
 
@@ -32,6 +35,83 @@ TYPES = {
     ".LICENSE": "text/plain",
 }
 MAX_BODY = 12_000_000
+STRAVA_TOKEN_URL = "https://www.strava.com/api/v3/oauth/token"
+STRAVA_STATE = re.compile(r"[a-z0-9]{8,40}")
+STRAVA_CODE = re.compile(r"[A-Za-z0-9_-]{10,200}")
+
+
+def strava_keys(section):
+    """The Strava API app from the private config's "strava" section, or None."""
+    if not isinstance(section, dict):
+        return None
+    client_id, secret = str(section.get("client_id", "")).strip(), section.get("client_secret")
+    if not re.fullmatch(r"[0-9]{1,12}", client_id) or not isinstance(secret, str):
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9]{20,100}", secret.strip()):
+        return None
+    return {"client_id": client_id, "client_secret": secret.strip()}
+
+
+def strava_exchange(form):
+    """POST the token form to Strava. Returns (status, JSON object); raises OSError when unreachable."""
+    request = urllib.request.Request(
+        STRAVA_TOKEN_URL,
+        data=urlencode(form).encode(),
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            return response.status, json.loads(response.read(65536))
+    except urllib.error.HTTPError as error:
+        return error.code, {}
+
+
+class Strava:
+    """Only what needs the app's secret: say whether Strava is set up, send the rider to Strava's
+    sign-in, and swap a sign-in code or refresh token for a fresh key. The rider's keys go back to
+    their browser and are never kept here; the browser uploads the ride to Strava itself."""
+
+    def __init__(self, keys, exchange=strava_exchange):
+        self.keys, self.exchange = keys, exchange
+
+    def authorize_url(self, state, back):
+        return "https://www.strava.com/oauth/authorize?" + urlencode(
+            dict(
+                client_id=self.keys["client_id"],
+                response_type="code",
+                approval_prompt="auto",
+                scope="activity:write",
+                redirect_uri=back,
+                state=state,
+            ),
+            quote_via=quote,
+        )
+
+    def token(self, data):
+        if not self.keys:
+            return {"ok": False, "error": "not_set_up"}
+        code, refresh = str(data.get("code") or ""), str(data.get("refresh") or "")
+        if not STRAVA_CODE.fullmatch(code or refresh):
+            return {"ok": False, "error": "bad_request"}
+        form = dict(client_id=self.keys["client_id"], client_secret=self.keys["client_secret"])
+        if code:
+            form.update(grant_type="authorization_code", code=code)
+        else:
+            form.update(grant_type="refresh_token", refresh_token=refresh)
+        try:
+            status, j = self.exchange(form)
+        except (OSError, ValueError):
+            return {"ok": False, "error": "unreachable"}
+        if status != 200 or not isinstance(j, dict) or not j.get("access_token"):
+            return {"ok": False, "error": "refused"}
+        athlete = j.get("athlete") if isinstance(j.get("athlete"), dict) else {}
+        return {
+            "ok": True,
+            "access": j["access_token"],
+            "refresh": j.get("refresh_token"),
+            "until": j.get("expires_at"),
+            "name": str(athlete.get("firstname") or "")[:60],
+        }
 
 
 class Live:
@@ -158,11 +238,19 @@ class Handler(BaseHTTPRequestHandler):
         )
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            "default-src 'self'; connect-src 'self' https://www.strava.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         )
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(content)
+
+    def redirect(self, location):
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
 
     def decoded(self):
         return unquote(urlsplit(self.path).path)
@@ -194,6 +282,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_data(200, ride)
         if path == "/api/health":
             return self.send_data(200, {"app": "Viro", "ok": True})
+        if path == "/api/strava/config":
+            return self.send_data(200, {"ready": bool(self.server.strava.keys)})
+        if path == "/api/strava/start":
+            state = parse_qs(urlsplit(self.path).query).get("state", [""])[0]
+            if not self.server.strava.keys or not STRAVA_STATE.fullmatch(state):
+                return self.redirect("/strava.html?error=not_set_up")
+            # Strava sends the rider back to this same address. allowed() has checked the Host.
+            host = self.headers["Host"].lower()
+            scheme = "https" if self.server.domain and host == self.server.domain else "http"
+            return self.redirect(
+                self.server.strava.authorize_url(state, f"{scheme}://{host}/strava.html")
+            )
         if path in ("/", "/remote", "/ride"):
             path = "/index.html"
         if (
@@ -226,6 +326,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.live.pulse(data)
             elif self.path == "/api/press":
                 result = self.server.live.press(data)
+            elif self.path == "/api/strava/token":
+                result = self.server.strava.token(data)
             else:
                 return self.send_data(404, {"error": "Not found"})
         except (TypeError, KeyError, AttributeError, OverflowError, RecursionError, UnicodeError):
@@ -235,7 +337,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_data(200, result)
 
 
-def make_server(port, domain="", owner="", linked=False, defaults=None):
+def make_server(port, domain="", owner="", linked=False, defaults=None, strava=None):
     if bool(domain) != bool(owner):
         raise ValueError("Both tailnet hostname with port and owner login are required.")
     store.initialize()
@@ -245,17 +347,22 @@ def make_server(port, domain="", owner="", linked=False, defaults=None):
         k: v for k, v in (defaults or {}).items() if k in ("ftp", "kg") and type(v) in (int, float)
     }
     server.live = Live()
+    server.strava = Strava(strava_keys(strava))
     return server
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8791)
-    parser.add_argument("--config", type=Path, help="Private JSON containing domain, owner, linked")
+    parser.add_argument(
+        "--config", type=Path, help="Private JSON containing domain, owner, linked, defaults, strava"
+    )
     args = parser.parse_args()
     config = json.loads(args.config.expanduser().read_text()) if args.config else {}
     with make_server(args.port, **config) as server:
         print(f"Viro at http://localhost:{server.server_port}", flush=True)
+        if server.strava.keys:
+            print("Strava uploads are set up.", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

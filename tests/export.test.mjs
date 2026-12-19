@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFit, buildTcx } from '../studio/export.mjs';
+import { buildFit, buildTcx, coursePositions, rideName, rideDescription } from '../studio/export.mjs';
 
 const startedAt = Date.parse('2025-04-05T06:07:08.125Z');
 const fitStart = Math.floor(startedAt / 1000) - 631065600;
@@ -38,7 +38,8 @@ function* messages(bytes) {
     } else {
       const { id, fields } = defs.get(local), values = {};
       for (const [num, width, type] of fields) {
-        values[num] = type === 7 ? data.toString('utf8', p, p + width - 1) : data.readUIntLE(p, width);
+        values[num] = type === 7 ? data.toString('utf8', p, p + width - 1)
+          : type === 0x85 ? data.readInt32LE(p) : data.readUIntLE(p, width);
         p += width;
       }
       yield { id, values };
@@ -67,9 +68,10 @@ test('FIT checksums, activity metadata, chronology, sensor units and privacy', (
   assert.equal(crc(bytes.subarray(0, 14)), 0);
   assert.equal(crc(bytes), 0);
   const list = [...messages(bytes)];
-  assert.deepEqual(list.map(m => m.id), [0, 23, 21, 20, 20, 21, 21, 20, 20, 21, 19, 18, 34]);
-  assert.deepEqual(list[0].values, { 0: 4, 1: 255, 4: fitStart, 8: 'Viro' });
-  assert.deepEqual(list[1].values, { 0: 0, 2: 255, 27: 'Viro', 253: fitStart });
+  assert.deepEqual(list.map(m => m.id), [0, 49, 23, 12, 21, 20, 20, 21, 21, 20, 20, 21, 19, 18, 34]);
+  assert.deepEqual(list[0].values, { 0: 4, 1: 255, 2: 0, 4: fitStart, 8: 'Viro' });
+  assert.deepEqual(list[2].values, { 0: 0, 2: 255, 4: 0, 27: 'Viro', 253: fitStart });
+  assert.deepEqual(list[3].values, { 0: 2, 1: 58 }); // cycling, virtual activity
   assert.deepEqual(select(list, 21).map(e => [e[253] - fitStart, e[0], e[1]]),
     [[0, 0, 0], [5, 0, 4], [35, 0, 0], [45, 0, 4]]);
   const records = select(list, 20);
@@ -87,8 +89,9 @@ test('FIT lap and session distinguish wall time from active time and include mea
     assert.deepEqual(Array.from({ length: 9 }, (_, i) => m[first + i]),
       [9885, 11444, 140, 145, 50, 80, 110, 200, 4]);
   }
-  assert.deepEqual([lap[24], lap[25], lap[39]], [7, 2, 6]);
-  assert.deepEqual([session[5], session[6], session[25], session[26]], [2, 6, 0, 1]);
+  assert.deepEqual([lap[24], lap[25], lap[39]], [7, 2, 58]);
+  assert.deepEqual([session[5], session[6], session[25], session[26]], [2, 58, 0, 1]);
+  assert.equal(session[3], undefined); // no course, no position
   assert.deepEqual([activity[0], activity[1], activity[253]], [15250, 1, fitStart + 45]);
 });
 
@@ -98,7 +101,8 @@ test('TCX uses real timestamps, separate tracks, biking cadence, Garmin extensio
   assert.ok(xml.includes('<TotalTimeSeconds>15.25</TotalTimeSeconds><DistanceMeters>150.75</DistanceMeters>'));
   assert.ok(xml.includes('<AverageHeartRateBpm><Value>140</Value></AverageHeartRateBpm>'));
   assert.ok(xml.includes('<Cadence>50</Cadence><TriggerMethod>Manual</TriggerMethod>'));
-  assert.ok(xml.includes('<Notes>R&amp;D &lt;Zürich&gt; 🚲</Notes>'));
+  assert.ok(xml.includes('<Notes>Viro: R&amp;D &lt;Zürich&gt; 🚲</Notes>'));
+  assert.ok(buildTcx({ ...ride, courseName: 'Zürich Lakefront', title: 'Endurance' }).includes('<Notes>Viro: Zürich Lakefront · Endurance</Notes>'));
   assert.ok(xml.includes('<ns3:AvgSpeed>9.885</ns3:AvgSpeed><ns3:MaxBikeCadence>80</ns3:MaxBikeCadence>'));
   assert.ok(xml.includes('<ns3:AvgWatts>110</ns3:AvgWatts><ns3:MaxWatts>200</ns3:MaxWatts>'));
   assert.equal(xml.match(/<Track>/g).length, 2);
@@ -179,4 +183,33 @@ test('malformed rides and unrepresentable FIT ranges fail instead of wrapping fi
   }
   assert.throws(() => buildFit({ ...ride, distance: 42949673 }), RangeError);
   assert.throws(() => buildFit({ ...ride, endedAt: startedAt + 4294967295 }), RangeError);
+});
+
+test('a surveyed course places each sample by virtual distance, lap after lap', () => {
+  // 50 m east along 47.3667 N near Bürkliplatz and back; the ride covers one and a half laps.
+  const course = { points: [[0, 408, 47.3667, 8.54], [50, 409, 47.3667, 8.5406], [100, 408, 47.3667, 8.54]] };
+  const at = coursePositions(ride, course);
+  assert.equal(at.length, 4);
+  assert.deepEqual(at.map(([lat, lon]) => [lat, +lon.toFixed(6)]),
+    [[47.3667, 8.54], [47.3667, 8.540474], [47.3667, 8.540009], [47.3667, 8.540591]]);
+  const list = [...messages(buildFit(ride, { course }))];
+  const records = select(list, 20), [lap] = select(list, 19), [session] = select(list, 18);
+  const deg = v => +(v * 180 / 2 ** 31).toFixed(6);
+  assert.deepEqual(records.map(r => [deg(r[0]), deg(r[1])]),
+    at.map(([lat, lon]) => [+lat.toFixed(6), +lon.toFixed(6)]));
+  assert.deepEqual([deg(session[3]), deg(session[4])], [47.3667, 8.54]);
+  assert.deepEqual([deg(lap[5]), deg(lap[6])], [47.3667, 8.540591]);
+  const xml = buildTcx(ride, { course });
+  assert.ok(xml.includes('<Time>2025-04-05T06:07:08.125Z</Time><Position><LatitudeDegrees>47.3667000</LatitudeDegrees><LongitudeDegrees>8.5400000</LongitudeDegrees></Position><AltitudeMeters>'));
+  assert.equal(xml.match(/<Position>/g).length, 4);
+  assert.equal(coursePositions(ride, { points: [[0, 0, 0, 0]] }), null);
+  assert.equal(coursePositions(ride, null), null);
+});
+
+test('ride names and descriptions say Viro and the course', () => {
+  const r = { ...ride, courseName: 'Zürich Lakefront', title: 'Endurance 45' };
+  assert.equal(rideName(r), 'Viro: Zürich Lakefront');
+  assert.equal(rideDescription(r), 'Ridden indoors on Viro · Endurance 45.');
+  assert.equal(rideName({ samples: [] }), 'Viro: Indoor ride');
+  assert.doesNotMatch(rideName(r) + rideDescription(r), /Golden Hour/);
 });

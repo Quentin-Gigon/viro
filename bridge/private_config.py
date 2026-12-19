@@ -20,7 +20,8 @@ if __name__ == "__main__":
         raise SystemExit("Missing personal tailnet identity or hostname")
     store.initialize()
     path = store.ROOT / "private.json"
-    defaults = json.loads(path.read_text()).get("defaults", {}) if path.exists() else {}
+    old = json.loads(path.read_text()) if path.exists() else {}
+    keep = {k: old[k] for k in ("defaults", "strava") if k in old}  # never drop the Strava keys
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        json.dump(dict(domain=domain, owner=owner, linked=args.linked, defaults=defaults), f)
+        json.dump({"domain": domain, "owner": owner, "linked": args.linked, "defaults": {}, **keep}, f)
     print("https://" + domain + "/")
