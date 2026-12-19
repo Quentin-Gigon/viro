@@ -2,7 +2,7 @@
 
 ## Single-rider setup
 
-Start with the local server and the workout library. A coach integration is optional. It uses the same local SQLite database as the server. Keep its folder private. Never serve the checkout, personal home directory or coach files over HTTP.
+Start with the local server and the workout library. A coach integration is optional. **The coach suggests, the rider decides:** nothing a coach publishes can block, lock or limit a ride. Start is always available, and the rider can choose any mode, gear system, ERG setting or workout. It uses the same local SQLite database as the server. Keep its folder private. Never serve the checkout, personal home directory or coach files over HTTP.
 
 To run a local setup on a Mac with a bicycle icon in the menu bar, build the host with `macos/build.sh`, then open `~/Applications/Viro.app`. Keep this checkout at its current path. Quit the terminal server first if it already occupies port 8791. The menu app starts a Python child, provides links and stops it when you quit. Open it again after restarting the computer. No login item is created.
 
@@ -21,7 +21,7 @@ python3 bridge/coach.py ride tomorrow "Easy spin" \
 python3 bridge/coach.py show tomorrow
 ```
 
-Each quoted step uses seconds, watts, a name and an optional spoken cue. Use a hyphen between the starting and ending watts for a ramp. Pick `zurich`, `buchenegg`, `alpine` or `aurora`. Modes are `guided`, `erg`, `terrain` and `observe`. A limited session requires an explicit watt ceiling and permits only guided or observe mode. It disables skipping, hills, ERG and the previous-ride comparison.
+Each quoted step uses seconds, watts, a name and an optional spoken cue. Use a hyphen between the starting and ending watts for a ramp. Pick `zurich`, `buchenegg`, `alpine` or `aurora`. Modes are `guided`, `erg`, `terrain` and `observe`. A limited session requires an explicit watt ceiling and guided or observe mode. In the app it is advice, never a lock: home says “Coach suggests an easy, shorter ride…”, the ceiling and heart-rate limit show as alerts, and the rider can still pick any mode, ERG, virtual gears, hills, skipping and any other workout. Rest, other-sport, pending and already-logged days also show as suggestions; Start stays available and every ride still reaches the coach’s history.
 
 For a weekly plan, publish each date separately as `YYYY-MM-DD`. Bike sessions can be marked pending until the morning review. To clear an unchanged pending ride on its actual date, run the first command below. For a changed workout send the entire new prescription. Omit `--pending` after clearance. Use one of the other commands to replace the ride with a rest or non-bike decision.
 

@@ -106,8 +106,9 @@ def test_all(playwright, folder):
     remote.goto(url + "remote")
     p = new_page()
     p.goto(url)
-    expect(p.locator(".origin").first).to_contain_text("Waiting for")
-    assert action(p, "beginPair").count() == 0
+    # Pending morning check: the coach only suggests; the rider can still connect and ride.
+    expect(p.locator(".coach-advice")).to_contain_text("waiting for the morning check")
+    expect(action(p, "beginPair")).to_be_visible()
     press(p, "about")
     expect(p.locator("#sheet")).to_contain_text("Viro")
     press(p, "close")
@@ -118,17 +119,31 @@ def test_all(playwright, folder):
     coach("approve", "today")
     press(p, "refresh")
     expect(action(p, "beginPair")).to_be_visible()
+    expect(p.locator(".coach-advice")).to_contain_text("Coach suggests an easy, shorter ride")
     press(p, "mode")
-    expect(p.locator("[data-id=erg]")).to_be_disabled()
-    expect(p.locator("[data-id=terrain]")).to_be_disabled()
+    expect(p.locator("[data-id=erg]")).to_be_enabled()
+    expect(p.locator("[data-id=terrain]")).to_be_enabled()
+    expect(p.locator("#sheet")).to_contain_text("Coach suggests a flat road")
     press(p, "close")
-    print("PASS Dated pending and morning approval, restrictions", flush=True)
+    # A library workout on a coach-limited day loads with Start, the coach ride one tap away.
+    press(p, "workouts")
+    action(p, "selectWorkout").nth(1).click()
+    expect(p.locator(".origin").first).to_contain_text("Workout library")
+    expect(action(p, "beginPair")).to_be_visible()
+    expect(p.locator(".coach-advice button[data-action=coach]")).to_be_visible()
+    p.locator(".coach-advice button[data-action=coach]").click()
+    expect(p.locator(".origin").first).to_contain_text("Endurance Coach")
+    print("PASS Dated pending and morning approval, coach advice never locks", flush=True)
     press(p, "devices")
     press(p, "strap")
     expect(p.locator("#strapInfo")).to_contain_text("117 bpm")
     press(p, "close")
+    # This trainer has no Zwift service, so the FTMS slope path below is exercised.
+    p.evaluate("testBike.zwift='absent'")
     press(p, "beginPair")
     expect(p.locator("#cue")).to_contain_text("waiting for power")
+    # The coach-limited ride still offers the ERG switch.
+    expect(p.locator("#ergButton")).to_be_visible()
     assert p.evaluate("testBike.writes") == []
     requested = p.evaluate("testBike.requests.flatMap(r=>r.optionalServices||[])")
     assert 0xFC82 in requested and "00000001-19ca-4651-86e5-fa29dcdd09d1" in requested, requested
@@ -203,8 +218,12 @@ def test_all(playwright, folder):
     assert "<Position>" not in (folder / "Mapped.tcx").read_text()
     press(p, "close")
     press(p, "home")
+    # A logged coach session leaves Start in place: ride again as often as you like.
     expect(action(p, "doneToday")).to_be_visible()
-    expect(p.locator("h1")).to_have_text("Partial ride saved")
+    expect(p.locator("h1")).to_have_text("Synthetic test")
+    expect(p.locator(".note").first).to_contain_text("You rode")
+    expect(p.locator(".coach-advice")).to_contain_text("Ride again if you like")
+    assert action(p, "start").count() + action(p, "beginPair").count() == 1
     print("PASS disconnect, reconnect, save, FIT/TCX downloads, ride feedback & history", flush=True)
     press(p, "demo")
     p.wait_for_timeout(1350)
@@ -215,8 +234,8 @@ def test_all(playwright, folder):
     assert len(store.agenda()["history"]) == 1
     coach("rest", "today", "Easy day", "--note", "Take the day off.")
     p.reload()
-    expect(p.locator("h1")).to_have_text("Easy day")
-    assert action(p, "start").count() == 0
+    expect(p.locator(".coach-advice")).to_contain_text("Coach suggests a rest day today. Take the day off.")
+    assert action(p, "start").count() + action(p, "beginPair").count() == 1
     coach("ride", "today", "Updated", "12@110/Test", "--mode", "erg", "--slot", "2")
     p.reload()
     expect(p.locator("h1")).to_have_text("Updated")

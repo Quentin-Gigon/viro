@@ -13,7 +13,7 @@ import {
   dropLocal,
   backup,
 } from './data.mjs';
-import { restriction, summarize, canRecover } from './session.mjs';
+import { summarize, canRecover } from './session.mjs';
 import { RideView, openRemote } from './ride.mjs';
 import { viewForKey } from './camera.mjs';
 import { buildFit, buildTcx } from './export.mjs';
@@ -101,20 +101,11 @@ function loadDefault() {
 const getPlan = (id) => ui.workouts(s).find((p) => p.id === id);
 function select(plan) {
   if (!plan) return;
-  if ((s.agenda.today?.limited || restriction(s.agenda)) && plan.source !== 'coach') {
-    setPlan(plan, true);
-    navigate();
-    toast('Preview selected. Coach restrictions still apply to trainer rides.');
-    return;
-  }
   setPlan(plan, true);
   navigate();
 }
 function hasConflict() {
   if (s.offline) return 'Reconnect to check today’s plan before starting.';
-  if (restriction(s.agenda)) return restriction(s.agenda);
-  if (s.agenda.today?.limited && (s.plan.id !== s.agenda.today.id || !s.plan.limited))
-    return 'Load the coach session for live riding today.';
   if (
     s.plan.source === 'coach' &&
     (s.plan.date !== s.agenda.date || s.plan.updated !== s.agenda.today?.updated)
@@ -166,10 +157,9 @@ async function refresh(force = false, quiet = false) {
   }
 }
 function recoveryPlan(ride) {
-  if (!ride || s.offline || restriction(s.agenda) || s.agenda.history.some((h) => h.id === ride.id))
+  if (!ride || s.offline || s.agenda.history.some((h) => h.id === ride.id))
     return;
   const p = getPlan(ride.workoutId);
-  if (s.agenda.today?.limited && p?.id !== s.agenda.today.id) return;
   return canRecover(ride, p, s.agenda.date, s.settings) ? p : null;
 }
 async function recover(ride) {
@@ -234,7 +224,7 @@ async function start(demo, recovery = null) {
         }
       } else if (s.plan.source === 'coach') {
         const match = local.find(
-          (saved) => saved.workoutId === s.plan.id && (recoveryPlan(saved) || saved.state === 'queued'),
+          (saved) => saved.workoutId === s.plan.id && recoveryPlan(saved),
         );
         if (match) {
           await openSaved(match.id);
@@ -428,7 +418,7 @@ function about() {
     `<div class="brand">${mark()}</div><p>A private cycling studio for your trainer. Pair in Viro Rider on Mac, the native iOS app, or Chrome or Edge on Mac. Your phone can also serve as a remote.</p>
    <h3>On the bike</h3><p>Use ← and → to shift, Space to pause, H to hide panels and F for full screen. C cycles the camera, and 1 to 5 pick behind, rider’s eyes, side, front or drone. E switches ERG on or off for the ride; in ERG, shifting changes the target by 5 W. Stop if anything hurts.</p>
    <h3>Data & accuracy</h3><p>Power comes from the trainer. Heart rate and cadence need sensor data. Speed, distance and ascent are virtual. Average power includes coasting. Target time counts readings within 10% or 10 W, whichever is larger.</p>
-   <p>Flat-road limits are alerts. Ease off if you go over. Gear changes use Zwift virtual gears on trainers that support them, otherwise simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this tab. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
+   <p>Your coach only suggests. Coach power and heart-rate limits are alerts, never locks: you always have the last say. Gear changes use Zwift virtual gears on trainers that support them, otherwise simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this tab. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
    <h3>Credits</h3><p>Built on Jamie Marsland’s Golden Hour Ride. Three.js, Barlow by Jeremy Tribby, Poly Haven surface textures. <a href="./credits.txt" target="_blank" rel="noopener">Licences and credits</a>.</p>
    <p>Roads © OpenStreetMap contributors via BRouter. Elevation ©swisstopo. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
   );

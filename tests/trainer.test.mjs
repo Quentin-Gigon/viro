@@ -12,7 +12,7 @@ import {
   Trainer,
 } from '../studio/bluetooth.mjs';
 import { buttonBits, Bars } from '../studio/controls.mjs';
-import { Session, restriction, pressure, summarize } from '../studio/session.mjs';
+import { Session, coachAdvice, pressure, summarize, canRecover } from '../studio/session.mjs';
 import { course, locate, advance } from '../studio/routes.mjs';
 import { total, library, stepAt, buildZwo } from '../studio/workouts.mjs';
 const data = (...b) => new DataView(Uint8Array.from(b).buffer);
@@ -81,8 +81,8 @@ test('grade and power encoded little endian with ceilings, hardware steps', () =
   assert.deepEqual([...gradeBytes(-2.5)], [17, 0, 0, 6, 255, 32, 11]);
   assert.throws(() => gradeBytes(NaN));
   assert.equal(new DataView(gradeBytes(100).buffer).getInt16(3, true), 800);
-  assert.equal(pressure('guided', 6, 10, 100, true), 0);
-  assert.equal(pressure('terrain', 6, 16, 100, true), 0);
+  assert.equal(pressure('guided', 6, 10, 100), 0);
+  assert.equal(pressure('terrain', 6, 16, 100), 8);
   assert.equal(pressure('terrain', 6, 6, 50, false), 3);
 });
 class Point extends EventTarget {
@@ -210,24 +210,39 @@ test('pause, clocks, lost signal, low cadence and coasting', () => {
   erg.tick(4, time + 9000, pedal);
   assert.equal(erg.phase, 'paused');
 });
-test('gate, recovery cap, rest and recorded state', () => {
-  assert.throws(() => new Session(p, city, 'erg', 'trainer', settings));
-  assert.throws(() => new Session(p, city, 'terrain', 'trainer', settings));
+test('coach limits are advice: every mode, full gears, skipping, no power clamp', () => {
+  // A coach-limited plan rides in any mode the rider picks.
+  for (const mode of ['guided', 'terrain', 'erg', 'observe'])
+    assert.doesNotThrow(() => new Session(p, city, mode, 'trainer', settings));
   const r = fresh();
   r.tick(0.1, time, { ...pedal, hr: 136 });
-  assert.match(r.warning, /heart rate/);
+  assert.match(r.warning, /Coach suggests/);
   for (let i = 0; i < 30; i++) r.shift(1);
-  assert.equal(r.gear, 9);
+  assert.equal(r.gear, 18, 'all 18 simulated gears, even while the coach alert shows');
   r.stepNext();
-  assert.equal(r.elapsed, 0.1);
-  assert.equal(total(r.plan), 1500);
-  assert.match(restriction({ today: { status: 'rest' } }), /Rest/);
-  assert.match(restriction({ today: { status: 'pending' } }), /Waiting/);
+  assert.equal(total(r.plan), 1200 + 0.1, 'skip works in a coach-limited ride');
+  const erg = new Session(p, city, 'erg', 'trainer', settings);
+  erg.tick(0.1, time, pedal);
+  for (let i = 0; i < 20; i++) erg.shift(1);
+  assert.equal(erg.bias, 50, 'ERG bias goes past the coach cap of 130 W');
+  assert.ok(erg.canErg);
+  const terrain = new Session(p, city, 'terrain', 'trainer', settings);
+  assert.equal(terrain.pct, pressure('terrain', 6, terrain.grade, 50), 'hills are felt');
+});
+test('coach advice never blocks: rest, pending, logged and limited days only suggest', () => {
+  assert.match(coachAdvice({ today: { status: 'rest' } }), /Coach suggests a rest day/);
+  assert.match(coachAdvice({ today: { status: 'pending' } }), /Ride whatever you like/);
+  assert.match(coachAdvice({ today: { status: 'other' } }), /Coach suggests a different sport/);
   assert.match(
-    restriction({ today: { status: 'ready', id: 'a' }, history: [{ workoutId: 'a', elapsed: 1300 }] }),
-    /logged/,
+    coachAdvice({ today: { status: 'ready', id: 'a' }, history: [{ workoutId: 'a', elapsed: 1300 }] }),
+    /logged. Ride again/,
   );
-  assert.equal(restriction({ today: { status: 'ready', id: 'b' }, history: [] }), null);
+  assert.equal(
+    coachAdvice({ today: { status: 'ready', id: 'c', limited: true, note: 'Resting HR up.' }, history: [] }),
+    'Coach suggests an easy, shorter ride on a flat road today: Resting HR up.',
+  );
+  assert.equal(coachAdvice({ today: { status: 'ready', id: 'b' }, history: [] }), null);
+  assert.equal(coachAdvice({ today: null, history: [] }), null);
 });
 test('route interpolation, repeated laps, and physics held against expected direction', () => {
   for (const id of ['zurich', 'buchenegg', 'alpine']) {

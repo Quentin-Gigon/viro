@@ -167,7 +167,7 @@ test('the setting forces simulated gears, and power-only trainers never use the 
   assert.equal(powerOnly.trainer.virtualGears, false);
 });
 
-test('session: 24 virtual gears, road-only slope, limited rides and ERG keep simulated gears', () => {
+test('session: 24 virtual gears, road-only slope, ERG keeps simulated gears, coach-limited rides get virtual gears', () => {
   const r = new Session(open, city, 'terrain', 'trainer', settings);
   assert.equal(r.topGear, 18);
   r.shift(2);
@@ -177,15 +177,16 @@ test('session: 24 virtual gears, road-only slope, limited rides and ERG keep sim
   assert.equal(r.ratio, RATIOS[START_GEAR + 3]);
   for (let i = 0; i < 30; i++) r.shift(1);
   assert.equal(r.gear, 24);
-  assert.equal(r.pct, pressure('terrain', 6, r.grade, 50, false)); // gears no longer move the slope
+  assert.equal(r.pct, pressure('terrain', 6, r.grade, 50)); // gears no longer move the slope
   r.arm();
   assert.equal(r.gear, START_GEAR);
   assert.ok(r.setVirtual(false));
   assert.equal(r.gear, 6);
   assert.equal(r.ratio, null);
   const limited = new Session({ ...open, limited: true }, city, 'guided', 'trainer', settings);
-  assert.equal(limited.setVirtual(true), false);
-  assert.equal(limited.topGear, 9);
+  assert.equal(limited.topGear, 18);
+  assert.equal(limited.setVirtual(true), true);
+  assert.equal(limited.topGear, 24);
   const erg = new Session(open, city, 'erg', 'trainer', settings);
   assert.equal(erg.setVirtual(true), false);
 });
@@ -233,7 +234,7 @@ test('ERG switch in a free ride: starts from recent power, shifts by 5 W, back t
   assert.equal(slow.target, ERG_FLOOR);
 });
 
-test('ERG switch in a workout: step targets with bias when on, guidance when off; limited and sensor rides cannot switch', () => {
+test('ERG switch in a workout: step targets with bias when on, guidance when off; coach-limited rides can switch, sensor rides cannot', () => {
   const w = new Session(open, city, 'guided', 'trainer', settings);
   ride(w, 120);
   w.setErg(true);
@@ -250,12 +251,14 @@ test('ERG switch in a workout: step targets with bias when on, guidance when off
   const e = new Session(open, city, 'erg', 'trainer', settings);
   assert.ok(e.setErg(false));
   assert.equal(e.control, 'guided');
-  assert.equal(e.pct, pressure('erg', e.gear, e.grade, 50, false));
+  assert.equal(e.pct, pressure('erg', e.gear, e.grade, 50));
   e.shift(2);
   assert.equal(e.pct, 1);
   const limited = new Session({ ...open, limited: true }, city, 'guided', 'trainer', settings);
-  assert.equal(limited.canErg, false);
-  assert.equal(limited.setErg(true), false);
+  assert.equal(limited.canErg, true);
+  ride(limited, 120);
+  assert.equal(limited.setErg(true), true);
+  assert.equal(limited.control, 'erg');
   const sensors = new Session(open, city, 'observe', 'trainer', settings);
   assert.equal(sensors.setErg(true), false);
   const back = new Session(open, city, 'erg', 'trainer', settings);

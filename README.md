@@ -84,7 +84,7 @@ Choose a mode with the mode button on the home screen (it shows **Terrain** or *
 - **Terrain:** you feel the hills. **Ride settings → Hill feel** sets how much of the real gradient you feel.
 - **ERG:** for workouts with power targets. The trainer holds the target power for you, whatever gear or cadence. Start pedalling before the first block.
 
-**Switch ERG on or off during a ride** with the **ERG** button next to the gears, the **E** key or the phone remote. Switched on in a ride without targets, ERG holds about the power you were just riding (at least 100 W), and the − and + buttons change it by 5 W. Switched off, you ride with gears again and the workout targets stay on screen as a guide. The switch lasts for that ride. It is not available in **Sensors only** mode or in rides where a coach turned ERG off.
+**Switch ERG on or off during a ride** with the **ERG** button next to the gears, the **E** key or the phone remote. Switched on in a ride without targets, ERG holds about the power you were just riding (at least 100 W), and the − and + buttons change it by 5 W. Switched off, you ride with gears again and the workout targets stay on screen as a guide. The switch lasts for that ride. It is not available in **Sensors only** mode, where Viro never controls the trainer.
 - **Sensors only:** Viro records but never changes the resistance. Use this if another app controls the trainer.
 
 ### Gears
@@ -119,6 +119,10 @@ The **Workouts** tab has a library of rides, from a 20-minute easy spin to longe
 
 The phone remote shows your power, heart rate, cadence and time, and lets you shift, pause, switch ERG on or off, or change the view. Click **Phone remote** on the home screen. A second window on the same computer works straight away. A real phone needs a free private link with Tailscale, which takes some setup in Terminal: see [Phone remote](docs/phone-remote.md).
 
+### If you have a coach
+
+Viro can show a dated session that a coach (or you, wearing your coach hat) publishes to your computer. See [Coach delivery and private hosting](docs/coach.md). **The coach suggests, you decide.** On a rest day or an easy day, the home screen says what the coach suggests, but **Start** is always there. Every mode, both gear systems and the ERG switch work on every day, and you can pick any other workout. A coach’s power ceiling or heart-rate limit shows as an alert, never as a lock. Every trainer ride still goes to the coach’s history.
+
 ### Courses and your own routes
 
 - **Zürich Lakefront** (12.9 km, mostly flat): from Bürkliplatz along the lake to Küsnacht and back.
@@ -136,7 +140,7 @@ More detail on modes, gears, scenery and recording: [How Viro rides, saves and r
 ![The ride summary with time, distance, power, a power graph and the Download FIT button](docs/images/summary.webp)
 
 - **Download the ride file.** The summary has **Download FIT**. You can also open any ride later from the **History** tab. FIT is the file Strava, Garmin Connect and most training apps accept. TCX is there for older tools.
-- **Delete a ride** you don’t want to keep, such as a false start: **Delete ride** is on the ride summary and on each ride in **History**. It removes the ride from your log (and frees today’s coach session, if you use a coach). A copy already on Strava stays there.
+- **Delete a ride** you don’t want to keep, such as a false start: **Delete ride** is on the ride summary and on each ride in **History**. It removes the ride from your log and, if you use a coach, from the coach’s history. A copy already on Strava stays there.
 - **Upload to Strava by hand.** Go to [strava.com/upload/select](https://www.strava.com/upload/select) and choose the FIT file. Strava files it as a Virtual Ride. Rides on the Swiss courses include the course map, so Strava draws the route. You can turn that off in **Ride settings**.
 - **Optional: Send to Strava.** With a one-time setup, a **Send to Strava** button uploads the ride for you. It needs your own free Strava API app and a small settings file. See [Send to Strava](docs/strava.md).
 

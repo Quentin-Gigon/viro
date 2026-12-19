@@ -10,9 +10,9 @@ The [README](../README.md) covers a first ride. This page holds the finer points
 
 ### Switching ERG during a ride
 
-The **ERG** button beside the gears, the **E** key and the phone remote switch ERG on or off at any time in a ride, except in **Sensors only** mode and in coach-limited rides.
+The **ERG** button beside the gears, the **E** key and the phone remote switch ERG on or off at any time in a ride, except in **Sensors only** mode, where Viro never controls the trainer. Coach-suggested easy days are no exception: the switch works there too.
 
-- **ERG on** holds the current workout step’s target. In a ride or step without a target, it holds the average of your last few seconds of power, rounded to 5 W, at least 100 W (and never above a coach’s ceiling). The − and + buttons then change that target by 5 W.
+- **ERG on** holds the current workout step’s target. In a ride or step without a target, it holds the average of your last few seconds of power, rounded to 5 W, at least 100 W (and at most 800 W; a coach’s ceiling is only an alert). The − and + buttons then change that target by 5 W.
 - **ERG off** rides with gears on the ride’s road, starting from a light gear. A ride that started in ERG continues as Flat road. Workout targets stay on screen as guidance.
 - Each switch first releases the trainer (level road, easiest Zwift gear), then takes it again in the new mode, the same way as pause and resume. ERG eases in from a light load.
 - The choice lasts for that ride. A saved ride keeps the mode it started in.
@@ -24,7 +24,7 @@ Preview has no trainer output. Power and heart-rate ceilings in flat mode are al
 
 A trainer that answers on Zwift’s own Bluetooth service (Zwift Hub, KICKR CORE with Zwift Cog) gets 24 virtual gears: Viro sends a gear ratio and the road slope, like Zwift’s virtual shifting. This is **experimental** and so far tested only against a simulated trainer. The Zwift protocol is unofficial and reverse engineered from public descriptions.
 
-Other trainers, coach-limited rides, or a trainer that does not answer get 18 simulated gears, sent as FTMS slope offsets. If the Zwift service stops answering mid-ride, Viro switches to simulated gears without pausing. **Ride settings → Simulated gears only** forces simulated gears. ERG always uses FTMS.
+Other trainers, or a trainer that does not answer, get 18 simulated gears, sent as FTMS slope offsets. If the Zwift service stops answering mid-ride, Viro switches to simulated gears without pausing. **Ride settings → Simulated gears only** forces simulated gears. ERG always uses FTMS.
 
 ## Devices
 
@@ -42,7 +42,7 @@ Other trainers, coach-limited rides, or a trainer that does not answer get 18 si
 
 ## Workouts
 
-**Workouts** contains a library, a block editor and a ZWO importer and exporter. Supported blocks include warm-ups, constant power, ramps, repeated intervals, free riding and cool-downs. Opening cues are carried across. Unsupported block types are reported. Confirm your FTP before importing or exporting percentage-based workouts. A [local coach](coach.md) can prescribe fixed watts.
+**Workouts** contains a library, a block editor and a ZWO importer and exporter. Supported blocks include warm-ups, constant power, ramps, repeated intervals, free riding and cool-downs. Opening cues are carried across. Unsupported block types are reported. Confirm your FTP before importing or exporting percentage-based workouts. A [local coach](coach.md) can suggest sessions in fixed watts. Library workouts can be ridden on any day, whatever the coach suggests.
 
 **Ride settings** control rider mass, FTP, hill feel, scenery quality, chimes, spoken cues, the previous-ride gap and phone remote access. These settings and personal workout templates live in this browser. Turn off spoken cues if you prefer to avoid system speech services.
 
@@ -52,7 +52,7 @@ Rides are saved on the computer that runs the Viro server, in `~/Library/Applica
 
 The browser stores an interrupted ride in IndexedDB roughly every ten active seconds and on pause. Open **History** to save a partial activity, or resume the same eligible ride after reconnecting. Resume requires the same day, course and prescription. A changed plan, a skipped block or a temporary GPX route leaves only the partial-save option. Clearing browser data removes unsent copies.
 
-**Delete ride**, on the ride summary and on a ride opened from **History**, removes a saved ride from the server’s log and the coach’s history, and drops any local copy. A logged ride for today’s coach session blocks more trainer rides that day, so deleting a false start frees the session again. Rides already on Strava stay there. If a finish happens while the server is unreachable, the browser retries when it reconnects or when you next open the app. A fresh live start checks the server. The optional service worker stores only public app assets for offline preview.
+**Delete ride**, on the ride summary and on a ride opened from **History**, removes a saved ride from the server’s log and the coach’s history, and drops any local copy. Rides already on Strava stay there. If a finish happens while the server is unreachable, the browser retries when it reconnects or when you next open the app. A fresh live start checks the server. The optional service worker stores only public app assets for offline preview.
 
 Hiding the page (switching tabs, minimising, closing the laptop lid) pauses a live ride. Leaving the page asks for confirmation and releases the trainer.
 

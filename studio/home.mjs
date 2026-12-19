@@ -21,7 +21,7 @@ import {
   summaryStats,
 } from './ui.mjs';
 import { total, library, timeText } from './workouts.mjs';
-import { restriction, summarize } from './session.mjs';
+import { coachAdvice, summarize } from './session.mjs';
 import { review, attachReview } from './review.mjs';
 import { strava, sentActivity, activityUrl } from './strava.mjs';
 export const picture = (r) => (r.id === 'custom' ? 'alpine' : r.id);
@@ -66,84 +66,64 @@ export function header(s) {
 export function home(s) {
   const { agenda, trainer, plan: p, mode, route: r } = s;
   const coach = p.source === 'coach',
-    limited = agenda.today?.limited;
-  const blocked = restriction(agenda),
+    today = agenda.today;
+  // The coach suggests; the rider decides. Nothing here ever replaces the Start button.
+  const advice = coachAdvice(agenda),
     duration = total(p),
     complete = recorded(s);
-  const label = complete
-    ? partial(complete)
-      ? 'Partial ride saved'
-      : 'Ride recorded'
-    : blocked
-      ? agenda.today?.title || 'Coach check pending'
-      : p.title;
-  const note = complete
-    ? partial(complete)
+  const label = p.title;
+  const note =
+    coach && complete && partial(complete)
       ? 'You rode ' +
         timeText(complete.elapsed) +
         ' of ' +
         timeText(complete.planned) +
         '. Add a note for your coach about why you stopped.'
-      : 'Your ride is in the log. Take a moment to rate the effort and check how you feel.'
-    : blocked
-      ? agenda.today?.note || blocked
       : p.note;
-  const status = complete
-    ? 'Done for today'
-    : blocked
-      ? blocked
-      : coach
-        ? 'Endurance Coach'
-        : p.source === 'library'
-          ? 'Workout library'
-          : 'Your workout';
+  const status = coach ? 'Endurance Coach' : p.source === 'library' ? 'Workout library' : 'Your workout';
   const paired = trainer.connected;
   const canPair = !!navigator.bluetooth?.requestDevice;
-  const start =
-    limited && !coach && !blocked
-      ? btn('coach', 'Load coach ride', 'back', 'primary')
-      : complete
-        ? btn('doneToday', 'View ride', 'check', 'primary')
-        : blocked
-          ? btn('refresh', 'Check for update', 'refresh', 'primary')
-          : paired
-            ? btn('start', 'Start ride', 'play', 'primary')
-            : canPair
-              ? btn('beginPair', 'Connect trainer', 'bluetooth', 'primary')
-              : btn('remote', 'Ride remote', 'phone', 'primary');
+  const start = paired
+    ? btn('start', 'Start ride', 'play', 'primary')
+    : canPair
+      ? btn('beginPair', 'Connect trainer', 'bluetooth', 'primary')
+      : btn('remote', 'Ride remote', 'phone', 'primary');
   const preview = btn('demo', 'Preview', 'play', 'textbutton');
-  const extra =
-    agenda.today && !coach && !blocked && !limited
-      ? btn('coach', 'Load today’s workout', 'back', 'textbutton')
-      : '';
+  const viewDone = complete ? btn('doneToday', 'View today’s ride', 'check', 'textbutton') : '';
+  const loadCoach = today?.steps && !coach ? btn('coach', 'Load coach ride', 'back', 'textbutton') : '';
+  const extra = loadCoach ? btn('coach', 'Load today’s workout', 'back', 'textbutton') : '';
+  const suggestion = advice
+    ? '<div class="notice coach-advice">' + icon('bolt') + '<span>' + esc(advice) + '</span>' + (loadCoach ? button('coach', 'Load coach ride', 'inline') : '') + (today?.status === 'pending' ? button('refresh', 'Check for update', 'inline') : '') + '</div>'
+    : '';
   return `<div class="eyebrow-row">
      <div class="date-row">${icon('calendar', 17)} <span>${dateText(agenda.date)}</span></div>
      ${s.offline ? keyPill('Offline · preview only', 'warning') : agenda.linked ? (agenda.today ? '<div class="synced"><b></b>Coach linked</div>' : btn('refresh', 'Check for coach update', 'refresh', 'tabular')) : ''}
     </div>
     ${s.local.length ? '<div class="notice">' + icon('save') + '<span>A ride is saved on this device.</span>' + button('history', 'Open history', 'inline') + '</div>' : ''}
+    ${suggestion}
     ${!s.offline && agenda.linked && !agenda.today ? '<div class="notice">' + icon('calendar') + '<span>No coach session has arrived for today. The workout below is a manual choice.</span></div>' : ''}
     <section class="hero">
       <div class="art"><img fetchpriority="high" alt="Illustrated cyclist on the ${esc(r.name)} course" src="./art/${picture(r)}.webp">
       ${button('routeInfo', icon('map', 18) + '<span>' + esc(r.name) + '</span>' + icon('next', 14), 'map-label')}</div>
       <div class="brief">
-       <div class="origin">${icon(coach || blocked ? 'bolt' : 'bike', 18)} <span>${esc(status)}</span></div>
+       <div class="origin">${icon(coach ? 'bolt' : 'bike', 18)} <span>${esc(status)}</span></div>
        <h1 class="display ${label.length > 18 ? 'long' : ''}">${esc(label)}</h1>
-       ${blocked ? '' : `<div class="specs">${tiny('clock', duration ? sec(duration) : 'Open time')}${tiny('bolt', range(p))}${tiny('heart', p.hrLimit ? '&lt; ' + p.hrLimit + ' bpm' : p.cadence ? p.cadence.join('–') + ' rpm' : modes[mode])}</div>`}
+       <div class="specs">${tiny('clock', duration ? sec(duration) : 'Open time')}${tiny('bolt', range(p))}${tiny('heart', p.hrLimit ? '&lt; ' + p.hrLimit + ' bpm' : p.cadence ? p.cadence.join('–') + ' rpm' : modes[mode])}</div>
        <p class="note">${esc(note)}</p>
        ${
-         !blocked && duration
+         duration
            ? `<button type="button" class="step-preview" data-action="details" aria-label="View workout steps">${blocks(p)}
           <span class="preview-labels">${p.steps.length <= 3 ? p.steps.map((b) => '<span>' + sec(b.seconds) + ' ' + esc(b.label.toLowerCase()) + '</span>').join('') : '<span>' + p.steps.length + ' steps</span><span>View workout ' + icon('next', 13) + '</span>'}</span>
          </button>`
            : ''
        }
-       <div class="cta">${s.offline ? preview : start + preview}</div>
-       ${!canPair && !blocked ? '<small class="sub">Pair the KICKR in Chrome on your Mac. Use this screen as a remote.</small>' : ''}
+       <div class="cta">${s.offline ? preview : start + preview + viewDone}</div>
+       ${!canPair ? '<small class="sub">Pair the KICKR in Chrome on your Mac. Use this screen as a remote.</small>' : ''}
       </div>
     </section>
     <div class="under-hero">
      <div class="row settings-bar">${btn('mode', modes[mode] + icon('down', 15), 'settings', 'tabular')}
-       ${!blocked && duration ? btn('details', 'Workout steps', 'chart', 'tabular') : ''}
+       ${duration ? btn('details', 'Workout steps', 'chart', 'tabular') : ''}
        ${extra || btn('workouts', 'Change workout', 'refresh', 'tabular')}
      </div>
      ${btn('remote', 'Phone remote', 'phone', 'tabular')}
@@ -164,7 +144,7 @@ export function home(s) {
       .join('')}</div>
     <div class="route-panel">
       <div>${miniMap(r)}</div>
-      <div><h3>${esc(r.subtitle)}</h3><p>${esc(r.description)}</p><small>${limited ? 'Hills are off for this session. ' : ''}${routeCredit(r)}</small></div>
+      <div><h3>${esc(r.subtitle)}</h3><p>${esc(r.description)}</p><small>${p.limited ? 'Coach suggests a flat road for this session. ' : ''}${routeCredit(r)}</small></div>
       <div class="profile-cell">${profile(r)}<div class="facts"><span>${Math.round(r.low)} m low</span><span>${Math.round(r.peak)} m high</span></div></div>
     </div>
     ${agenda.upcoming?.length ? '<div class="section-head"><h2>From your coach</h2></div><div class="list">' + agenda.upcoming.map((u) => '<div class="line-item"><b>' + dateText(u.date, { weekday: 'short', day: 'numeric', month: 'short' }) + '</b><div>' + esc(u.title) + '<small>' + esc(u.note) + '</small></div><b>' + (u.steps ? sec(total(u)) : '') + '</b></div>').join('') + '</div>' : ''}
@@ -190,7 +170,7 @@ export function steps(s, plan = s.plan) {
     `<div class="specs">${tiny('clock', sec(total(p)))}${tiny('bolt', range(p))}${p.cadence ? tiny('bike', p.cadence.join('–') + ' rpm') : ''}</div>
     <p>${esc(p.note)}</p>${blocks(p)}
     <ol class="steps">${p.steps.map((step) => `<li><div><b>${esc(step.label)}</b><small>${esc(step.cue)}${step.cadence ? ' · ' + step.cadence + ' rpm' : ''}</small></div><b>${timeText(step.seconds)}</b><strong>${watts(step)}</strong></li>`).join('')}</ol>
-    ${p.hrLimit ? '<p class="tip">Keep heart rate below ' + p.hrLimit + ' bpm. ' + (p.limited ? 'Flat road only. No ERG.' : '') + '</p>' : ''}
+    ${p.hrLimit ? '<p class="tip">Keep heart rate below ' + p.hrLimit + ' bpm. ' + (p.limited ? 'Coach suggests a flat road, without ERG.' : '') + '</p>' : ''}
     <div class="row">${btn('zwoExport', 'Download ZWO', 'download', 'soft', actions(p.id))}${!coach ? btn('editWorkout', 'Edit a copy', 'edit', 'soft', actions(p.id)) : ''}</div>
     <p class="sub">ZWO targets use an FTP of ${s.settings.ftp} W. ${coach ? 'Your in-app targets are fixed in watts.' : ''}</p>`,
   );
@@ -212,7 +192,6 @@ export function modePanel(s) {
     modesList
       .map(([id, title, note]) => {
         const lock =
-          (p.limited && ['terrain', 'erg'].includes(id)) ||
           (id === 'erg' && (!total(p) || p.steps.some((t) => t.free))) ||
           (s.trainer.connected && !s.trainer.control && id !== 'observe');
         return button(
@@ -228,14 +207,14 @@ export function modePanel(s) {
         );
       })
       .join('') +
-      (p.limited ? '<p class="tip">Your coach turned off hills and ERG for this ride.</p>' : ''),
+      (p.limited ? '<p class="tip">Coach suggests a flat road, without ERG, for this ride. Every mode stays available.</p>' : ''),
   );
 }
 export function workoutList(s) {
   const list = workouts(s);
   return `<div class="section-head major"><h1>Workouts</h1><div class="row">${btn('zwo', 'Import ZWO', 'upload') + btn('build', 'Create workout', 'plus', 'primary')}</div></div>
    <p class="explain">Library targets use ${s.settings.ftp} W FTP. Coach sessions use prescribed watts. ${button('settings', 'Edit settings', 'inline')}</p>
-   ${s.agenda.today?.limited || restriction(s.agenda) ? '<div class="notice">Today’s plan limits live rides. You can still design workouts and preview them.</div>' : ''}
+   ${coachAdvice(s.agenda) ? '<div class="notice coach-advice">' + icon('bolt') + '<span>' + esc(coachAdvice(s.agenda)) + '</span></div>' : ''}
    <div class="workout-grid">${list
      .map(
        (p) => `<article class="workout-card">

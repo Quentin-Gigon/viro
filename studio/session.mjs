@@ -6,6 +6,8 @@ import { RATIOS, START_GEAR } from './zwift.mjs';
 export const MAX_RIDE = 43200;
 // ERG switched on in a ride without a target never starts below this.
 export const ERG_FLOOR = 100;
+// The most ERG will hold. A coach's power ceiling is advice shown as an alert, never a clamp.
+export const MAX_WATTS = 800;
 const r2 = (n) => Math.round(n * 100) / 100;
 // The checkpoint contains recorded samples and a revision, never an executable exercise plan.
 export function canRecover(saved, plan, day, settings, now = Date.now()) {
@@ -23,7 +25,6 @@ export function canRecover(saved, plan, day, settings, now = Date.now()) {
   if (saved.route === 'custom' || cp.skipped || (plan.source === 'library' && cp.ftp !== settings.ftp))
     return false;
   if (plan.source === 'coach' && (plan.status !== 'ready' || plan.date !== day)) return false;
-  if (plan.limited && !['guided', 'observe'].includes(saved.mode)) return false;
   if ((saved.planned ?? 0) !== total(plan) || saved.elapsed >= (total(plan) || MAX_RIDE)) return false;
   return (
     Number.isFinite(saved.distance) &&
@@ -37,20 +38,26 @@ export function canRecover(saved, plan, day, settings, now = Date.now()) {
     saved.samples.every((v, i) => v.t === i + 1 && Number.isFinite(v.watts))
   );
 }
-export function restriction(agenda) {
-  const p = agenda.today;
+// The rider always has the last say. The coach only suggests: this text is advice, never a lock.
+export function coachAdvice(agenda) {
+  const p = agenda?.today;
   if (!p) return null;
-  if (p.status === 'pending') return 'Waiting for the morning check.';
-  if (p.status === 'rest') return 'Rest day. No trainer session today.';
-  if (p.status === 'other') return 'Your coach selected a different sport today.';
-  if (p.status === 'ready' && agenda.history.some((h) => h.workoutId === p.id && h.elapsed > 0))
-    return 'Today’s trainer session has been logged.';
+  const why = p.note ? ' ' + p.note : '';
+  if (p.status === 'pending') return 'Coach is waiting for the morning check. Ride whatever you like.';
+  if (p.status === 'rest') return 'Coach suggests a rest day today.' + why;
+  if (p.status === 'other') return 'Coach suggests a different sport today.' + why;
+  if (p.status === 'ready' && agenda.history?.some((h) => h.workoutId === p.id && h.elapsed > 0))
+    return (
+      'Today’s coach session is logged. Ride again if you like' +
+      (p.limited ? '; coach suggests keeping it easy and short' + (p.note ? ': ' + p.note : '.') : '.')
+    );
+  if (p.status === 'ready' && p.limited)
+    return 'Coach suggests an easy, shorter ride on a flat road today' + (p.note ? ': ' + p.note : '.');
   return null;
 }
-export function pressure(mode, gear, grade, hills, limited) {
-  const road = mode === 'terrain' && !limited ? ((grade * hills) / 100) * (grade < 0 ? 0.5 : 1) : 0;
-  const shift = (gear - 6) * (limited ? 0.27 : 0.5);
-  return clamp(road + shift, limited ? -1.35 : -5, limited ? 0.81 : 8);
+export function pressure(mode, gear, grade, hills) {
+  const road = mode === 'terrain' ? ((grade * hills) / 100) * (grade < 0 ? 0.5 : 1) : 0;
+  return clamp(road + (gear - 6) * 0.5, -5, 8);
 }
 export function summarize(r) {
   const average = (k) => {
@@ -98,8 +105,6 @@ export function summarize(r) {
 
 export class Session {
   constructor(plan, route, mode, source, settings) {
-    if (plan.limited && !['guided', 'observe'].includes(mode))
-      throw new Error('This ride is limited to a flat road.');
     if (mode === 'erg' && (!total(plan) || plan.steps.some((s) => s.free)))
       throw new Error('ERG needs a power target for every step.');
     this.plan = plan;
@@ -182,7 +187,7 @@ export class Session {
     return this.isErg ? 'erg' : this.mode === 'erg' ? 'guided' : this.mode;
   }
   get canErg() {
-    return !this.limited && this.mode !== 'observe' && !this.done;
+    return this.mode !== 'observe' && !this.done;
   }
   // True when ERG holds the rider's own target rather than a workout step's.
   get freeErg() {
@@ -197,16 +202,13 @@ export class Session {
       const recent = this.samples.slice(-5).map((v) => v.watts).filter(Number.isFinite);
       if (!recent.length && Number.isFinite(this.current.watts)) recent.push(this.current.watts);
       const avg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0;
-      this.freeTarget = clamp(Math.round(avg / 5) * 5, ERG_FLOOR, this.plan.cap || 800);
+      this.freeTarget = clamp(Math.round(avg / 5) * 5, ERG_FLOOR, MAX_WATTS);
       this.setVirtual(false);
     } else {
       // Back to gears from a light gear, never a hard one.
       this.gear = Math.min(this.gear, 6);
     }
     return true;
-  }
-  get limited() {
-    return !!this.plan.limited;
   }
   get progress() {
     return this.planned ? this.elapsed / this.planned : this.position.progress;
@@ -221,11 +223,11 @@ export class Session {
     return this.mode !== 'observe';
   }
   get topGear() {
-    return this.virtual ? RATIOS.length : this.limited ? 9 : 18;
+    return this.virtual ? RATIOS.length : 18;
   }
-  // Switch between simulated and virtual gears, keeping roughly the same feel. A coach-limited ride and ERG stay simulated.
+  // Switch between simulated and virtual gears, keeping roughly the same feel. ERG stays simulated.
   setVirtual(on) {
-    on = !!on && !this.limited && !this.isErg;
+    on = !!on && !this.isErg;
     if (on === this.virtual) return false;
     this.virtual = on;
     this.gear = on
@@ -235,7 +237,7 @@ export class Session {
   }
   // With virtual gears the trainer gets the road alone; the ratio carries the gear.
   get pct() {
-    return pressure(this.mode, this.virtual ? 6 : this.gear, this.grade, this.settings.hills, this.limited);
+    return pressure(this.mode, this.virtual ? 6 : this.gear, this.grade, this.settings.hills);
   }
   get ratio() {
     return this.virtual ? RATIOS[this.gear - 1] : null;
@@ -247,7 +249,7 @@ export class Session {
       this.manualPower ??
       Math.round(
         Math.min(
-          this.plan.cap || 800,
+          MAX_WATTS,
           target + 3 * Math.sin(this.elapsed / 2.4) + 4 * Math.sin(this.elapsed * 1.13),
         ),
       );
@@ -255,20 +257,20 @@ export class Session {
   }
   get warning() {
     const s = this.current;
-    if (this.plan.hrLimit && s.hr >= this.plan.hrLimit) return 'Ease off · heart rate limit';
-    if (this.plan.cap && s.watts > this.plan.cap) return 'Ease off · above ' + this.plan.cap + ' W';
+    if (this.plan.hrLimit && s.hr >= this.plan.hrLimit) return 'Coach suggests easing off · heart rate';
+    if (this.plan.cap && s.watts > this.plan.cap) return 'Coach suggests below ' + this.plan.cap + ' W';
     if (this.isErg && s.rpm != null && s.rpm < 55) return 'Spin lightly · ERG will pause';
     return '';
   }
   shift(amount) {
     if (!this.canShift || this.done) return;
     if (this.freeErg) {
-      this.freeTarget = clamp((this.freeTarget ?? ERG_FLOOR) + amount * 5, 50, this.plan.cap || 800);
+      this.freeTarget = clamp((this.freeTarget ?? ERG_FLOOR) + amount * 5, 50, MAX_WATTS);
     } else if (this.isErg) {
       this.bias = clamp(
         this.bias + amount * 5,
         -100,
-        Math.min(50, (this.plan.cap || 800) - (this.step?.from || 0)),
+        Math.min(50, MAX_WATTS - (this.step?.from || 0)),
       );
     } else this.gear = clamp(this.gear + amount, 1, this.topGear);
   }
@@ -290,7 +292,7 @@ export class Session {
     this.gear = Math.min(this.gear, this.virtual ? START_GEAR : 6);
   }
   stepNext() {
-    if (this.limited || !this.active || !this.step?.next) return;
+    if (!this.active || !this.step?.next) return;
     // Shorten the current block without adding unperformed time to the recording.
     const block = this.step;
     this.plan = {

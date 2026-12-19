@@ -15,7 +15,7 @@ import {
   mark,
 } from './ui.mjs';
 import { timeText, total } from './workouts.mjs';
-import { Session, summarize } from './session.mjs';
+import { Session, summarize, MAX_WATTS } from './session.mjs';
 import { RideMotion } from './motion.mjs';
 import { locate, crest } from './routes.mjs';
 import { api, backup, upload, dropLocal, readLocal, writeLocal } from './data.mjs';
@@ -82,7 +82,7 @@ function markup(run) {
             ${control('down', 'minus', 'Easier')}<div><small id="gearLabel">${run.isErg ? 'Adjust' : 'Gear'}</small><b id="gear">6</b></div>${control('up', 'plus', 'Harder')}
             </div>
             ${run.canErg ? button('erg', 'ERG <b id="ergState">' + (run.isErg ? 'on' : 'off') + '</b>', 'erg-toggle', 'id="ergButton" aria-pressed="' + run.isErg + '" title="Switch ERG on or off (E)"') : ''}
-            ${run.planned && !run.limited ? control('skip', 'skip', 'Skip to next step') : ''}
+            ${run.planned ? control('skip', 'skip', 'Skip to next step') : ''}
             ${control('pause', 'pause', 'Pause ride') + control('finish', 'stop', 'Finish ride', 'finish')}
           </div>
         </div>
@@ -186,7 +186,7 @@ export class RideView {
       this.remote();
       this.relay = setInterval(() => this.remote(), 750);
     }
-    if (!run.limited && run.settings.ghost) {
+    if (run.settings.ghost) {
       const best = this.s.agenda.history
         .filter((h) => h.route === run.route.id && h.elapsed >= 60 && run.route.id !== 'custom')
         .sort((a, b) => b.distance / b.elapsed - a.distance / a.elapsed)[0];
@@ -317,10 +317,10 @@ export class RideView {
       if (!r.active || this.stopped) return;
       // Ease into ERG. Avoid asking the trainer to raise brake torque at low cadence.
       const since = r.elapsed - (this.spinAt || 0);
-      const top = Math.min(r.plan.cap || 800, Math.round(65 + since * 12));
+      const top = Math.min(MAX_WATTS, Math.round(65 + since * 12));
       const watts = r.isErg ? Math.min(r.target || 60, top) : 60;
       if (r.isErg && ((r.current.rpm != null && r.current.rpm < 50) || r.current.watts <= 2)) return;
-      await this.trainer.adjust({ pct: r.pct, watts, cap: r.plan.cap || 800, ratio: r.ratio, kg: r.settings.kg });
+      await this.trainer.adjust({ pct: r.pct, watts, cap: MAX_WATTS, ratio: r.ratio, kg: r.settings.kg });
     } catch (e) {
       if (!this.stopped && r.active) {
         this.controlIssue = true;
@@ -510,10 +510,6 @@ export class RideView {
   shift(dir) {
     const r = this.run;
     if (this.stopped || !r.active || !r.canShift) return;
-    if (dir > 0 && r.limited && r.warning) {
-      toast('Ease off first. You’re at a coach limit.');
-      return;
-    }
     r.shift(dir);
     this.draw();
     this.command();
@@ -685,7 +681,7 @@ export class RideView {
         this.pauseUI();
       }
     }
-    if (a === 'skip' && r.active && r.step?.next && !r.limited) {
+    if (a === 'skip' && r.active && r.step?.next) {
       if (this.confirmSkip > performance.now()) {
         r.stepNext();
         this.confirmSkip = 0;
