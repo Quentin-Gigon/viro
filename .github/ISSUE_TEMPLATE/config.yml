@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Read the troubleshooting guide
+    url: https://github.com/Quentin-Gigon/viro#troubleshooting
+    about: Answers for the usual first-ride problems, such as a trainer that is not found.

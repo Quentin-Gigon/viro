@@ -1,0 +1,34 @@
+name: Suggest a feature
+description: An idea that would make Viro better for you.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the idea. Tell us what you want to do, not only how. That helps us find the best way to do it.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: What are you trying to do on your rides that Viro makes hard or impossible today?
+      placeholder: "I want to ride a workout on my own GPX route and …"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How would you like it to work?
+      description: Describe your idea. Sketches or screenshots of other apps are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today instead?
+      description: A workaround or another app, if any.
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup (optional)
+      description: Trainer, computer and browser, if it matters for this idea.
+      placeholder: "Tacx Neo 2T, Mac, Chrome"
