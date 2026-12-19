@@ -182,7 +182,7 @@ export class RideView {
     this.last = performance.now();
     this.armAt = this.last;
     this.loop = setInterval(() => this.tick(), 200);
-    if (run.settings.mirror) {
+    if (run.settings.mirror && !s.agenda.app) {
       this.remote();
       this.relay = setInterval(() => this.remote(), 750);
     }

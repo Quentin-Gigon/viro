@@ -20,4 +20,5 @@ private.json
 *.mobileprovision
 *.p12
 *.xcarchive/
+dist/
 .ruff_cache/

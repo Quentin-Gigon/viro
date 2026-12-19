@@ -1,0 +1,116 @@
+# Builds the Mac app on every pull request, and publishes it as a GitHub release when a version
+# tag such as v0.1.0 is pushed. With the Apple secrets set (docs/release.md) the Mac app is signed
+# and notarized, and the iPhone, iPad and Mac builds go to TestFlight. Without them the Mac app is
+# signed ad hoc and nothing is sent to Apple.
+name: Release
+
+on:
+  pull_request:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac app
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' }}
+      HAS_ASC_KEY: ${{ secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The build number is the number of commits.
+
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; else version=0.0.0; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Tests
+        run: |
+          python3 -m unittest discover -s tests
+          python3 tools/stamp_cache.py --check
+          cd ios && mkdir -p .build
+          xcrun swiftc -swift-version 5 Ride/TrustedSite.swift Ride/DeviceRequest.swift Tests/PolicyChecks.swift -o .build/policy-checks
+          .build/policy-checks
+          xcrun swiftc -swift-version 5 Ride/TrustedSite.swift Ride/RideStore.swift Ride/LocalSite.swift Tests/AppChecks.swift -o .build/app-checks
+          .build/app-checks
+
+      - name: Signing keys
+        if: env.HAS_DEVELOPER_ID == 'true'
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/viro.keychain-db"
+          password="$(uuidgen)"
+          echo "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$DEVELOPER_ID_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/developer-id.p12"
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+          echo "VIRO_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: App Store Connect key
+        if: env.HAS_ASC_KEY == 'true'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          echo "$ASC_KEY_P8" > "$RUNNER_TEMP/asc-key.p8"
+          chmod 600 "$RUNNER_TEMP/asc-key.p8"
+          echo "VIRO_ASC_KEY=$RUNNER_TEMP/asc-key.p8" >> "$GITHUB_ENV"
+
+      - name: Build the Mac app
+        env:
+          VIRO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          VIRO_ASC_ISSUER: ${{ secrets.ASC_ISSUER }}
+        run: macos/release.sh "$VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Viro-mac
+          path: dist/
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ -n "${VIRO_SIGN_IDENTITY:-}" && -n "${VIRO_ASC_KEY:-}" ]]; then
+            open="Open the file, drag **Viro** to **Applications** and open it."
+          else
+            open="Open the file and drag **Viro** to **Applications**. This build is not yet signed with an Apple developer certificate, so the first time you open it macOS says it could not check the app. Choose **Done**, open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. You only do this once."
+          fi
+          {
+            echo "## Download"
+            echo
+            echo "**Mac** (macOS 14 or newer, Apple silicon and Intel): download \`Viro-$VERSION-mac.dmg\` below. $open"
+            echo
+            echo "**iPhone and iPad:** see the [README](https://github.com/$GITHUB_REPOSITORY#download)."
+            echo
+            echo "The app rides on its own: pair your trainer over Bluetooth and go. Your rides stay on your device."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" dist/Viro-*.dmg dist/Viro-*.sha256 \
+            --title "Viro $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
+
+      - name: Send to TestFlight
+        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_ASC_KEY == 'true'
+        env:
+          VIRO_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          VIRO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          VIRO_ASC_ISSUER: ${{ secrets.ASC_ISSUER }}
+        run: ios/release.sh "$VERSION"

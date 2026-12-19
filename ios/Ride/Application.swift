@@ -28,9 +28,41 @@ extension UIColor {
     static let rideBackdrop = UIColor(named: "Backdrop") ?? .white
 }
 
+/// Shows a licence or source list that ships inside the app.
+final class TextReader: UIViewController {
+    private let text: String
+
+    init(title: String, text: String) {
+        self.text = text
+        super.init(nibName: nil, bundle: nil)
+        self.title = title
+    }
+
+    required init?(coder: NSCoder) { fatalError("No storyboard") }
+
+    override func loadView() {
+        let view = UITextView()
+        view.isEditable = false
+        view.text = text
+        view.font = .preferredFont(forTextStyle: .footnote)
+        view.adjustsFontForContentSizeCategory = true
+        view.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        view.dataDetectorTypes = .link
+        self.view = view
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+            self?.dismiss(animated: true)
+        })
+    }
+}
+
 @MainActor
 final class AddressView: UIScrollView, UITextFieldDelegate {
     var onOpen: ((TrustedSite) -> Void)?
+    var onLocal: (() -> Void)?
     private let field = UITextField()
     private let feedback = UILabel()
 
@@ -73,7 +105,7 @@ final class AddressView: UIScrollView, UITextFieldDelegate {
         label("Viro", .largeTitle, .label)
         (stack.arrangedSubviews.last as? UILabel)?.font = UIFontMetrics(forTextStyle: .largeTitle)
             .scaledFont(for: .systemFont(ofSize: 38, weight: .heavy))
-        label("Enter your ride’s HTTPS address. Only trust a server you control. It can read the sensors you pair and change trainer resistance.", .body, .secondaryLabel)
+        label("Enter the HTTPS address of your own Viro server. Only trust a server you control. It can read the sensors you pair and change trainer resistance.", .body, .secondaryLabel)
 
         field.placeholder = "https://…/"
         field.accessibilityLabel = "Ride address"
@@ -111,7 +143,15 @@ final class AddressView: UIScrollView, UITextFieldDelegate {
         open.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
         stack.addArrangedSubview(open)
 
-        label("This device remembers the address. Double-tap the ride with two fingers to change it, or use the app’s settings.", .footnote, .secondaryLabel)
+        var plain = UIButton.Configuration.plain()
+        plain.title = "Ride on this device instead"
+        plain.baseForegroundColor = .rideAccent
+        plain.buttonSize = .large
+        let here = UIButton(configuration: plain, primaryAction: UIAction { [weak self] _ in self?.onLocal?() })
+        here.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        stack.addArrangedSubview(here)
+
+        label("You don’t need a server to ride. This device remembers the address. Double-tap the ride with two fingers to change it, or use the app’s settings.", .footnote, .secondaryLabel)
     }
 
     required init?(coder: NSCoder) { fatalError("No storyboard") }

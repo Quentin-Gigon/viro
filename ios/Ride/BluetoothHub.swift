@@ -26,7 +26,7 @@ final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
             guard picker == nil, presenter.presentedViewController == nil else {
                 return reply(nil, "InvalidStateError|Another dialog is open.")
             }
-            let chooser = DevicePicker(site: site.origin, request: query)
+            let chooser = DevicePicker(site: site.label, request: query)
             picker = chooser
             request = query
             selection = reply

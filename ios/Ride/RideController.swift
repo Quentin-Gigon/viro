@@ -19,6 +19,7 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
     private let indicator = UIActivityIndicatorView(style: .large)
     private var address: AddressView?
     private var site: TrustedSite?
+    private var local: LocalSite?
     private var web: WKWebView?
     private var active = false
     private var committed = false
@@ -33,14 +34,14 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
         active && committed && site?.accepts(web?.url) == true
     }
 
-    // An owner can add a default to a private build. Public builds have no preconfigured site.
+    // An owner can add a default to a private build. With no address, the app rides on its own.
     private var savedAddress: String? {
         preferences.string(forKey: "rideAddress") ?? Bundle.main.object(forInfoDictionaryKey: "SihlPersonalURL") as? String
     }
 
     override var keyCommands: [UIKeyCommand]? {
         let options = UIKeyCommand(input: ",", modifierFlags: .command, action: #selector(menu))
-        options.discoverabilityTitle = "Ride address and reload"
+        options.discoverabilityTitle = "Reload or use your own server"
         return [options]
     }
 
@@ -72,7 +73,7 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
         } else if address == nil && site == nil {
             if let saved = savedAddress, let configured = TrustedSite(saved) {
                 open(configured)
-            } else { setup() }
+            } else { open(.builtIn) }
         }
         if trusted {
             bluetooth.resumeIfNeeded()
@@ -118,6 +119,7 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
         loadID = UUID()
         resetDocument()
         site = nil
+        local = nil
         web?.navigationDelegate = nil
         web?.uiDelegate = nil
         web?.stopLoading()
@@ -129,8 +131,15 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
 
     @objc private func menu() {
         guard site != nil, presentedViewController == nil else { return }
-        let options = UIAlertController(title: "Viro", message: "Pause and save first. Reloading or changing the address closes the ride and disconnects your devices.", preferredStyle: .actionSheet)
-        options.addAction(UIAlertAction(title: "Change address", style: .default) { [weak self] _ in self?.setup() })
+        let local = site?.isBuiltIn == true
+        let options = UIAlertController(title: "Viro", message: local
+            ? "Pause and save first. Reloading closes the ride and disconnects your devices. Your own Viro server adds a coach, the phone remote and Strava."
+            : "Pause and save first. Reloading or changing the address closes the ride and disconnects your devices.",
+            preferredStyle: .actionSheet)
+        options.addAction(UIAlertAction(title: local ? "Use my own server…" : "Change address", style: .default) { [weak self] _ in self?.setup() })
+        if !local {
+            options.addAction(UIAlertAction(title: "Ride on this device", style: .default) { [weak self] _ in self?.rideHere() })
+        }
         options.addAction(UIAlertAction(title: "Reload ride", style: .destructive) { [weak self] _ in
             guard let self, let site = self.site else { return }
             self.open(site)
@@ -156,6 +165,7 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
             self?.preferences.set(configured.startURL.absoluteString, forKey: "rideAddress")
             self?.open(configured)
         }
+        form.onLocal = { [weak self] in self?.rideHere() }
         form.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(form)
         let safe = view.safeAreaLayoutGuide
@@ -163,6 +173,12 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
             form.leadingAnchor.constraint(equalTo: safe.leadingAnchor), form.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
             form.topAnchor.constraint(equalTo: safe.topAnchor), form.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
         ])
+    }
+
+    /// Forget the server address and ride with the copy of Viro inside the app.
+    private func rideHere() {
+        preferences.removeObject(forKey: "rideAddress")
+        open(.builtIn)
     }
 
     private func open(_ configured: TrustedSite) {
@@ -191,6 +207,11 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
             return setup("The Bluetooth interface is missing from this build.")
         }
         let configuration = WKWebViewConfiguration()
+        if configured.isBuiltIn {
+            guard let pages = LocalSite.bundled() else { return setup("This build has no rides inside. Enter your own server’s address.") }
+            configuration.setURLSchemeHandler(pages, forURLScheme: TrustedSite.builtInScheme)
+            local = pages
+        }
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.allowsInlineMediaPlayback = true
         configuration.allowsAirPlayForMediaPlayback = false
@@ -227,21 +248,46 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
         let allow = webView === web && action.sourceFrame.isMainFrame && action.targetFrame?.isMainFrame == true
             && !action.shouldPerformDownload && site?.accepts(action.request.url) == true
         decisionHandler(allow ? .allow : .cancel)
+        if !allow, webView === web, committed, action.navigationType == .linkActivated,
+           action.sourceFrame.isMainFrame, let url = action.request.url {
+            follow(url)
+        }
         if !allow, webView === web, !committed, action.targetFrame?.isMainFrame == true,
            site?.accepts(action.request.url) != true {
             setup("The ride tried to leave the trusted address. Enter the final HTTPS address directly.")
         }
     }
 
+    /// The ride page never leaves its address. A link the rider taps in the app's own pages still
+    /// has to work: licences and course sources open as text, and web links open in the browser.
+    private func follow(_ url: URL) {
+        guard let site, site.isBuiltIn, presentedViewController == nil else { return }
+        if site.accepts(url) {
+            guard ["txt", "md"].contains(url.pathExtension), let local else { return }
+            let (status, _, data) = local.respond(method: "GET", path: url.path, body: nil)
+            guard status == 200 else { return }
+            let reader = TextReader(title: url.lastPathComponent, text: String(decoding: data, as: UTF8.self))
+            present(UINavigationController(rootViewController: reader), animated: true)
+        } else if url.scheme == "https", url.user == nil, url.password == nil {
+            UIApplication.shared.open(url)
+        }
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         guard webView === web, response.isForMainFrame else { return decisionHandler(.cancel) }
+        // WebKit may hand the app's own pages over without their HTTP status. LocalSite only answers
+        // viro://app, so the address and the page type are enough there.
+        let http = response.response as? HTTPURLResponse
+        let fromApp = site?.isBuiltIn == true && http == nil
         guard site?.accepts(response.response.url) == true, response.canShowMIMEType,
-              let http = response.response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-              ["text/html", "application/xhtml+xml"].contains(http.mimeType ?? ""),
-              http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") != true else {
+              fromApp || (200...299).contains(http?.statusCode ?? 0),
+              ["text/html", "application/xhtml+xml"].contains(response.response.mimeType ?? ""),
+              http?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") != true else {
             decisionHandler(.cancel)
-            return setup("The server didn’t return a ride page at the trusted address. Check the path and connection.")
+            return setup(site?.isBuiltIn == true
+                ? "The rides inside this app could not open. Install the app again, or enter your own server’s address."
+                : "The server didn’t return a ride page at the trusted address. Check the path and connection.")
         }
         decisionHandler(.allow)
     }
@@ -272,7 +318,9 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
 
     private func webViewFailure(_ browser: WKWebView, _ error: Error) {
         guard browser === web, (error as NSError).code != NSURLErrorCancelled else { return }
-        setup("Couldn’t open the ride. Check the address, network and HTTPS certificate, then try again.")
+        setup(site?.isBuiltIn == true
+            ? "The rides inside this app could not open. Install the app again, or enter your own server’s address."
+            : "Couldn’t open the ride. Check the address, network and HTTPS certificate, then try again.")
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

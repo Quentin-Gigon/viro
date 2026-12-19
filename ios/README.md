@@ -1,20 +1,24 @@
 # Viro for iPhone, iPad and Mac
 
-This iOS 17+ and Mac Catalyst client displays your own Viro site in WKWebView. CoreBluetooth connects directly to the trainer, sensors and optional handlebars. There are no third-party app dependencies, server addresses or signing credentials in the project.
+This iOS 17+ and Mac Catalyst app shows Viro in WKWebView. CoreBluetooth connects directly to the trainer, sensors and optional handlebars. There are no third-party app dependencies, server addresses or signing credentials in the project.
+
+The app rides on its own. It carries the web app (`studio/`) inside it and serves it at `viro://app/`, with no server and no network. Rides are saved in the app’s own folder (`Application Support/Viro/rides`). A coach’s sessions, the phone remote and Send to Strava need a Viro server, so the app hides them. The app can instead show your own Viro server: open the menu (Command-comma on a Mac, a two-finger double-tap on iPhone and iPad) and choose **Use my own server…**. **Ride on this device** goes back.
+
+To get the Mac app without building it, see [Download the app](../README.md#download-the-app). [docs/release.md](../docs/release.md) covers how releases, TestFlight and the App Store work.
 
 ## Mac
 
-With Xcode installed, run `macos/build_rider.sh` from the project root. Open `~/Applications/Viro Rider.app` and enter your own trusted HTTPS address. With an existing private Tailscale configuration, `macos/build_rider.sh --personal` adds the server address to your local app. Keep personal builds private. The local Mac app uses ad hoc signing and does not require a development profile. Press Command-comma to reload or change the address. The separate bicycle menu-bar app runs the server.
+With Xcode installed, run `macos/build_rider.sh` from the project root and open `~/Applications/Viro Rider.app`. It rides on its own. With an existing private Tailscale configuration, `macos/build_rider.sh --personal` makes the app open your server instead. Keep personal builds private. The local Mac app uses ad hoc signing and does not require a development profile. Press Command-comma to reload, or to switch between the rides in the app and your own server. The separate bicycle menu-bar app runs the server.
 
 ## Run from source
 
 1. Open `SihlRide.xcodeproj` in Xcode on a Mac. The shared scheme is **SihlRide**. The generated project is included. Run `xcodegen generate` from this directory only when regenerating from `project.yml`, before making local signing changes.
 2. For your own device, select the SihlRide target, choose your team in **Signing & Capabilities** and replace `org.example.SihlRide` with a unique bundle identifier. Keep personal signing changes local.
 3. Select your iPhone or iPad, enable Developer Mode if iOS asks, and use **Run** in Xcode. A generic unsigned verification build cannot be installed.
-4. Enter the final HTTPS address of your Viro site, with the path if applicable. The device must be able to reach the server and trust its TLS certificate. Use a bare host or host and path, with an optional port. Omit credentials, tokens, query strings and fragments. Tap **Trust and open ride** only for a server you control.
+4. The app opens the rides inside it. To use your own Viro server instead, double-tap with two fingers and choose **Use my own server…**. Enter the final HTTPS address of your Viro site, with the path if applicable. The device must be able to reach the server and trust its TLS certificate. Use a bare host or host and path, with an optional port. Omit credentials, tokens, query strings and fragments. Tap **Trust and open ride** only for a server you control.
 5. Open **Devices**, tap **Pair** for a trainer or sensor, check the origin and permissions, then tap **Scan for devices**. Allow Bluetooth when iOS asks. Select a matching row and tap **Pair**. Repeat for each accessory. Close competing apps and wake the trainer if it is missing.
 
-The device remembers the address locally. Double-tap the ride with two fingers to reload or change it. You can also enable **Edit address on next open** in the app’s iOS Settings entry. Pause and save before either action.
+The device remembers a server address locally. Double-tap the ride with two fingers to reload, change the address or go back to the rides in the app. You can also enable **Edit address on next open** in the app’s iOS Settings entry. Pause and save before either action.
 
 The app supports portrait and landscape, including iPad split views. The ride and remote screens keep the display awake in the foreground. Auto-lock returns on the home screen or when the app loses focus.
 
@@ -38,7 +42,8 @@ The app supports portrait and landscape, including iPad split views. The ride an
 
 ## Trust, safety and limits
 
-- WebKit checks the HTTPS scheme, exact host and effective port. It blocks other origins, frames, popups, arbitrary downloads and certificate exceptions. The configured path is the starting page. The **entire origin** is trusted, so serve only your own content, including scripts, fonts and API endpoints, there.
+- With your own server, WebKit checks the HTTPS scheme, exact host and effective port. It blocks other origins, frames, popups, arbitrary downloads and certificate exceptions. The configured path is the starting page. The **entire origin** is trusted, so serve only your own content, including scripts, fonts and API endpoints, there.
+- The rides inside the app load only from `viro://app/`, which the app itself answers from its bundle. The same rules block every other address, so these pages cannot reach the network. Only native code can choose `viro://app/`: the address field accepts HTTPS addresses only. A tapped web link (map credits) opens in the browser, and the licence texts open in a sheet.
 - Only the selected device reaches the web page. Pair grants access to the requested services for this document. iOS handles any additional bonding required by the peripheral. Merely selecting the device does not issue a control command. A trusted page with an approved FTMS device can change resistance.
 - Discovery expires after 45 seconds. The picker also times out if left unopened for scanning. GATT operations run in order per peripheral, with a 10-second timeout. A timeout disconnects that peripheral to discard late replies. Reconnect and rediscover its services before continuing.
 - Going into the background disconnects accessories. Reloading or changing the server revokes all grants. Pair again on a new page. There is no persistent `getDevices()` list, unrestricted scanning, HealthKit integration or background recording. The site may retain its own per-origin settings and ride records in WebKit storage.
@@ -72,5 +77,8 @@ xcrun swiftc -swift-version 5 Ride/TrustedSite.swift Ride/DeviceRequest.swift \
   Tests/WebKitChecks.swift -o .build/webkit-checks
 .build/webkit-checks
 .build/webkit-checks --custom-port
+xcrun swiftc -swift-version 5 Ride/TrustedSite.swift Ride/RideStore.swift Ride/LocalSite.swift \
+  Tests/AppChecks.swift -o .build/app-checks
+.build/app-checks
 node --test Tests/Bridge.test.mjs
 ```

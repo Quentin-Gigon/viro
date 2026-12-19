@@ -1,7 +1,9 @@
 // WKUserScript, document start, main frame only. Swift supplies the configured origin as JSON.
 (function installRideBridge(trustedOrigin) {
   'use strict';
-  const trusted = () => window === window.top && location.protocol === 'https:' && location.origin === trustedOrigin;
+  // Either the owner's HTTPS server or the copy of Viro inside the app (viro://app).
+  const scheme = trustedOrigin === 'viro://app' ? 'viro:' : 'https:';
+  const trusted = () => window === window.top && location.protocol === scheme && location.origin === trustedOrigin;
   if (!trusted()) return;
 
   const transport = window.webkit.messageHandlers.ride;

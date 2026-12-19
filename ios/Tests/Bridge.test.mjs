@@ -16,7 +16,7 @@ const uuid = id => id.toString(16).padStart(8, '0') + '-0000-1000-8000-00805f9b3
 const b64 = data => Buffer.from(data).toString('base64');
 const bytes = msg => [...Buffer.from(msg.data, 'base64')];
 
-function page({ location = origin, child = false, respond } = {}) {
+function page({ location = origin, child = false, respond, trusted = origin } = {}) {
   const calls = [];
   const navigator = { userActivation: { isActive: true } };
   const document = {
@@ -32,7 +32,7 @@ function page({ location = origin, child = false, respond } = {}) {
     static revokeObjectURL() {}
   }
   const context = createContext({
-    document, navigator, location: new URL(location), crypto: webcrypto, URL: LocalURL,
+    document, navigator, location: typeof location === 'string' ? new URL(location) : location, crypto: webcrypto, URL: LocalURL,
     Event, EventTarget, DOMException, Blob, ArrayBuffer, DataView, Uint8Array, btoa, atob,
     HTMLAnchorElement: Anchor, setTimeout: callback => callback(),
     webkit: { messageHandlers: { ride: { postMessage: async msg => {
@@ -43,7 +43,7 @@ function page({ location = origin, child = false, respond } = {}) {
   });
   context.window = context;
   context.top = child ? {} : context;
-  runInContext(source + '(' + JSON.stringify(origin) + ');', context);
+  runInContext(source + '(' + JSON.stringify(trusted) + ');', context);
   return { context, navigator, calls, document, Anchor };
 }
 
@@ -53,6 +53,22 @@ test('only a trusted main document gets the bridge', () => {
     const { navigator, context } = page(config);
     assert.equal(navigator.bluetooth, undefined);
     assert.equal(context.__rideBluetoothEvent, undefined);
+  }
+});
+
+test('the copy of Viro inside the app gets the bridge at viro://app and nowhere else', () => {
+  // Node gives custom schemes a "null" origin. WebKit reports viro://app, so state it here.
+  const app = { protocol: 'viro:', origin: 'viro://app' };
+  assert.equal(typeof page({ location: app, trusted: 'viro://app' }).navigator.bluetooth?.requestDevice, 'function');
+  for (const config of [
+    { location: app, trusted: 'viro://app', child: true },
+    { location: origin, trusted: 'viro://app' },
+    { location: { protocol: 'viro:', origin: 'viro://other' }, trusted: 'viro://app' },
+    { location: { protocol: 'https:', origin: 'viro://app' }, trusted: 'viro://app' },
+    { location: { protocol: 'viro:', origin }, trusted: origin },
+    { location: app, trusted: origin },
+  ]) {
+    assert.equal(page(config).navigator.bluetooth, undefined);
   }
 });
 

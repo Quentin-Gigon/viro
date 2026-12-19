@@ -4,6 +4,13 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+### The Viro app
+
+- **A Mac app you can download.** Viro now comes as an app that rides on its own: no Chrome, no Terminal, no server. Download it from the [releases page](https://github.com/Quentin-Gigon/viro/releases/latest). The same app builds for iPhone and iPad and will come to TestFlight and the App Store.
+- The app holds the courses, workouts, gears, ERG, ride history and file exports, and saves rides on the device. The phone remote, sessions from a coach and Send to Strava still need Viro’s server, so the app hides them.
+- The app can still show your own Viro server: **Command-comma** (or a two-finger double-tap) → **Use my own server…**. **Ride on this device** goes back.
+- In the app, **Licences and credits**, **Course sources** and the map credits now open when tapped.
+
 ### After the ride
 
 - **Send to Strava** shows why Strava refused a ride, in Strava’s own words, and offers the next step: connect again, try again, or upload the FIT by hand. Refusals are also written to the server log, without keys or ride data.

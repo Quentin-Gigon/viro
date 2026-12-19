@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- The downloadable Mac app runs in the App Sandbox, as the Mac App Store requires. -->
+  <key>com.apple.security.app-sandbox</key><true/>
+  <!-- Pair the trainer, heart-rate strap and handlebars. -->
+  <key>com.apple.security.device.bluetooth</key><true/>
+  <!-- Reach the rider's own Viro server when they choose one. The built-in rides use no network. -->
+  <key>com.apple.security.network.client</key><true/>
+  <!-- Import GPX and ZWO files, and save FIT, TCX and ZWO files where the rider chooses. -->
+  <key>com.apple.security.files.user-selected.read-write</key><true/>
+</dict>
+</plist>
