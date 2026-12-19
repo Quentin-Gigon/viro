@@ -49,9 +49,11 @@ export function buttonBits(d) {
   }
 }
 export class Bars {
-  constructor(button, change) {
+  // camera is optional: the Zwift Ride Y button cycles the ride camera.
+  constructor(button, change, camera = () => {}) {
     this.button = button;
     this.change = change;
+    this.camera = camera;
     this.cleanup = [];
     this.reset();
   }
@@ -79,6 +81,8 @@ export class Bars {
     this.status = 'Buttons detected';
     if (press & 0x10300) this.button(-1);
     else if (press & 0x23000) this.button(1);
+    // Y (0x40) is free: shifting uses only the shifters and paddles.
+    if (press & 0x40) this.camera();
     this.change();
   }
   readOpen(v) {

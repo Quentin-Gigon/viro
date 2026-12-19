@@ -22,7 +22,7 @@ You need Python 3.9 or newer with time zone data. The web app and server have no
 - **Terrain** adds a configurable share of the road gradient. The settings screen controls hill feel. The simulation limits requested gradients to −5% to +8%.
 - **ERG** asks the trainer to hold a structured power target. Start spinning before adding resistance. Power ramps in gently. Low cadence or missing power pauses the session. Only use ERG on a suitable workout with targets in every block.
 - **Sensors only** records without changing trainer resistance. A trainer exposing Cycling Power without an FTMS control point uses this mode.
-- **Devices** pairs an optional Bluetooth heart-rate strap and compatible Zwift Ride or OpenBikeControl buttons. Cadence comes from the trainer when available. Button firmware varies.
+- **Devices** pairs an optional Bluetooth heart-rate strap and compatible Zwift Ride or OpenBikeControl buttons. On Zwift Ride bars, the Y button changes the camera view. Cadence comes from the trainer when available. Button firmware varies.
 - **Gears.** A trainer that answers on Zwift’s own Bluetooth service (Zwift Hub, KICKR CORE with Zwift Cog) gets 24 virtual gears: Viro sends a gear ratio and the road slope, like Zwift’s virtual shifting. Other trainers, coach-limited rides, or a trainer that does not answer get 18 simulated gears as FTMS slope offsets. If the Zwift service stops answering mid-ride, Viro switches to simulated gears without pausing. **Ride settings → Simulated gears only** forces the old behaviour. ERG always uses FTMS. The Zwift protocol is unofficial and reverse engineered. Check it on your own trainer first.
 
 | Control | Action |

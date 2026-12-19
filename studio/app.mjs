@@ -69,7 +69,10 @@ s.bars = new Bars((dir) => {
   lastShift = performance.now();
   if (active) active.shift(dir);
   else if ($('sheet').open) toast(dir > 0 ? 'Right shifter detected' : 'Left shifter detected');
-}, updateDevice);
+}, updateDevice, () => {
+  if (active) active.action('camera').catch((error) => toast(error.message));
+  else if ($('sheet').open) toast('Y button detected: it changes the camera view');
+});
 function paint() {
   if (active || stopRemote || !s.agenda) return;
   ui.header(s);

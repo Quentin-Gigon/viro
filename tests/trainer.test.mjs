@@ -11,7 +11,7 @@ import {
   ControlPoint,
   Trainer,
 } from '../studio/bluetooth.mjs';
-import { buttonBits } from '../studio/controls.mjs';
+import { buttonBits, Bars } from '../studio/controls.mjs';
 import { Session, restriction, pressure, summarize } from '../studio/session.mjs';
 import { course, locate, advance } from '../studio/routes.mjs';
 import { total, library, stepAt, buildZwo } from '../studio/workouts.mjs';
@@ -153,6 +153,22 @@ test('button packets read both shifters and reject malformed data', () => {
   assert.equal(buttonBits(data(0x23, 26, 4, 8, 0, 16, 66)), 65536);
   assert.equal(buttonBits(data(0x23, 26, 8, 0)), null);
   assert.equal(buttonBits(data(0x0)), null);
+});
+test('the Zwift Ride Y button cycles the camera once per press and never shifts', () => {
+  const shifts = [],
+    cams = [];
+  const bars = new Bars((d) => shifts.push(d), () => {}, () => cams.push(1));
+  const y = data(0x23, 8, 0xbf, 0xff, 3); // every bit set except 0x40
+  assert.equal(buttonBits(y), 0x40);
+  bars.read(y);
+  bars.read(y); // still held
+  bars.read(data(0x23, 8, 255, 255, 3)); // released
+  bars.read(y);
+  assert.equal(cams.length, 2);
+  assert.deepEqual(shifts, []);
+  bars.read(data(0x23, 8, 255, 253, 3)); // left shifter
+  assert.deepEqual(shifts, [-1]);
+  assert.equal(cams.length, 2);
 });
 test('workouts start only under power and finish on the exact active second', () => {
   const r = fresh();
