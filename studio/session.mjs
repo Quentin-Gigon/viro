@@ -4,6 +4,8 @@ import { advance, locate } from './routes.mjs';
 import { RATIOS, START_GEAR } from './zwift.mjs';
 
 export const MAX_RIDE = 43200;
+// ERG switched on in a ride without a target never starts below this.
+export const ERG_FLOOR = 100;
 const r2 = (n) => Math.round(n * 100) / 100;
 // The checkpoint contains recorded samples and a revision, never an executable exercise plan.
 export function canRecover(saved, plan, day, settings, now = Date.now()) {
@@ -124,6 +126,9 @@ export class Session {
     this.nextSample = 1;
     this.manualPower = null;
     this.lastTarget = null;
+    // The rider's ERG switch for this ride: null follows the ride mode. freeTarget holds ERG where no step sets one.
+    this.erg = null;
+    this.freeTarget = null;
     this.current = { watts: null, rpm: null, hr: null };
     this.endMessage = '';
   }
@@ -170,7 +175,35 @@ export class Session {
     return this.planned || MAX_RIDE;
   }
   get isErg() {
-    return this.mode === 'erg';
+    return this.mode !== 'observe' && (this.erg ?? this.mode === 'erg');
+  }
+  // What the trainer is asked to do: ERG, or gears on the ride's road (an ERG ride switched off rides flat).
+  get control() {
+    return this.isErg ? 'erg' : this.mode === 'erg' ? 'guided' : this.mode;
+  }
+  get canErg() {
+    return !this.limited && this.mode !== 'observe' && !this.done;
+  }
+  // True when ERG holds the rider's own target rather than a workout step's.
+  get freeErg() {
+    return this.isErg && this.step?.watts == null;
+  }
+  // Switch ERG for the rest of this ride. On: start from the last few seconds of power, rounded to 5 W.
+  setErg(on) {
+    on = !!on;
+    if (!this.canErg || on === this.isErg) return false;
+    this.erg = on;
+    if (on) {
+      const recent = this.samples.slice(-5).map((v) => v.watts).filter(Number.isFinite);
+      if (!recent.length && Number.isFinite(this.current.watts)) recent.push(this.current.watts);
+      const avg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0;
+      this.freeTarget = clamp(Math.round(avg / 5) * 5, ERG_FLOOR, this.plan.cap || 800);
+      this.setVirtual(false);
+    } else {
+      // Back to gears from a light gear, never a hard one.
+      this.gear = Math.min(this.gear, 6);
+    }
+    return true;
   }
   get limited() {
     return !!this.plan.limited;
@@ -182,7 +215,7 @@ export class Session {
     return this.position.grade;
   }
   get target() {
-    return this.step?.watts ?? null;
+    return this.step?.watts ?? (this.isErg ? this.freeTarget : null);
   }
   get canShift() {
     return this.mode !== 'observe';
@@ -229,7 +262,9 @@ export class Session {
   }
   shift(amount) {
     if (!this.canShift || this.done) return;
-    if (this.isErg) {
+    if (this.freeErg) {
+      this.freeTarget = clamp((this.freeTarget ?? ERG_FLOOR) + amount * 5, 50, this.plan.cap || 800);
+    } else if (this.isErg) {
       this.bias = clamp(
         this.bias + amount * 5,
         -100,
@@ -323,7 +358,7 @@ export class Session {
           watts: Math.round(input.watts),
           rpm: input.rpm == null ? null : Math.round(input.rpm),
           hr: input.hr ?? null,
-          target: step?.watts ?? null,
+          target: step?.watts ?? (this.isErg ? this.freeTarget : null),
         });
         this.nextSample++;
       }

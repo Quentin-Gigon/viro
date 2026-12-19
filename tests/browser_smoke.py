@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bridge"))
 
 
-def wait_packet(p, expression):
-    deadline = time.monotonic() + 7
+def wait_packet(p, expression, timeout=7):
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if p.evaluate(expression):
             return
@@ -376,6 +376,7 @@ def test_all(playwright, folder):
         flush=True,
     )
     test_virtual_shifting(p, remote, coach)
+    test_erg_switch(p, remote, coach)
     assert len(store.agenda()["history"]) == 3
     assert not errors, errors
     browser.close()
@@ -477,6 +478,121 @@ def test_virtual_shifting(p, remote, coach):
     assert not any(b[0] == 4 for b in p.evaluate("testBike.zwrites"))
     discard(p)
     print("PASS unanswered Zwift greeting keeps simulated gears over FTMS", flush=True)
+
+
+def writes_since(p, n, key="writes"):
+    return p.evaluate(f"testBike.{key}.slice({n})")
+
+
+def test_erg_switch(p, remote, coach):
+    """The rider's ERG switch: free ride with virtual gears, phone and E key, then a workout on FTMS slope."""
+    p.evaluate("testBike.zwift='ok'")
+    p.reload()
+    p.evaluate("testBike.zwift='ok';testBike.zwrites=[];testBike.writes=[]")
+    press(p, "workouts")
+    p.locator('[data-action="selectWorkout"][data-id="open"]').click()
+    press(p, "beginPair")
+    pedal(p, 143)
+    wait_packet(p, f"testBike.zwrites.some({GEAR_MSG})")
+    expect(p.locator("#gearLabel")).to_have_text("Gear · 24")
+    expect(p.locator("#ergState")).to_have_text("off")
+    expect(p.locator("#targetRow")).to_be_hidden()
+    p.wait_for_timeout(1500)
+    n, nz = len(p.evaluate("testBike.writes")), len(p.evaluate("testBike.zwrites"))
+    press(p, "erg")
+    expect(p.locator("#ergState")).to_have_text("on")
+    expect(p.locator("#ergButton")).to_have_attribute("aria-pressed", "true")
+    expect(p.locator("#modeLabel")).to_have_text("ERG")
+    expect(p.locator("#gearLabel")).to_have_text("Target")
+    expect(p.locator("#gear")).to_have_text("145 W")
+    expect(p.locator("#target")).to_have_text("145")
+    wait_packet(p, f"testBike.writes.slice({n}).some(b=>b[0]===5&&b[1]===145&&b[2]===0)", 12)
+    w = writes_since(p, n)
+    codes = [b[0] for b in w]
+    # Released (level, pause) before ERG takes over, and the Zwift gear dropped to the easiest.
+    assert codes.index(8) < codes.index(7) < codes.index(5), w
+    assert not any(b[0] == 17 for b in w[codes.index(7):]), w
+    z = writes_since(p, nz, "zwrites")
+    assert any(b[:2] == [4, 0x2A] for b in z), z
+    gear_reset = max(i for i, b in enumerate(z) if b[:2] == [4, 0x2A])
+    assert not any(b[0] == 4 for b in z[gear_reset + 1:]), "no Zwift commands in ERG"
+    press(p, "up")
+    expect(p.locator("#gear")).to_have_text("150 W")
+    wait_packet(p, "testBike.writes.some(b=>b[0]===5&&b[1]===150)")
+    expect(remote.locator("#remoteGear")).to_have_text("ERG 150 W")
+    expect(remote.locator("#remErgState")).to_have_text("on")
+    remote.locator("#remUp").click()
+    expect(p.locator("#gear")).to_have_text("155 W")
+    wait_packet(p, "testBike.writes.some(b=>b[0]===5&&b[1]===155)")
+    print("PASS ERG on in a free ride: release, start at recent power, 5 W steps from screen and phone", flush=True)
+
+    n, nz = len(p.evaluate("testBike.writes")), len(p.evaluate("testBike.zwrites"))
+    remote.locator("#remErg").click()
+    expect(p.locator("#ergState")).to_have_text("off")
+    expect(p.locator("#gearLabel")).to_have_text("Gear · 24")
+    expect(p.locator("#targetRow")).to_be_hidden()
+    gear = int(p.locator("#gear").inner_text())
+    assert gear <= 12, gear
+    wait_packet(p, f"testBike.zwrites.slice({nz}).some({GEAR_MSG})")
+    w = writes_since(p, n)
+    assert [b[0] for b in w][:3] == [17, 8, 7], w
+    assert not any(b[0] == 5 for b in w), w
+    press(p, "up")
+    expect(p.locator("#gear")).to_have_text(str(gear + 1))
+    expect(remote.locator("#remErgState")).to_have_text("off")
+    expect(remote.locator("#remoteGear")).to_have_text(f"Gear {gear + 1}")
+    p.keyboard.press("e")
+    expect(p.locator("#ergState")).to_have_text("on")
+    expect(p.locator("#gear")).to_have_text("145 W")
+    expect(p.locator("#hold")).to_be_hidden()
+    discard(p)
+    print("PASS ERG off from the phone back to an easy virtual gear, shifting, E key", flush=True)
+
+    coach("ride", "today", "ERG switch", "300@140/Steady", "--slot", "6")
+    p.evaluate("testBike.zwift='absent'")
+    p.reload()
+    p.evaluate("testBike.zwift='absent';testBike.zwrites=[];testBike.writes=[]")
+    expect(p.locator("h1")).to_have_text("ERG switch")
+    press(p, "beginPair")
+    pedal(p, 128)
+    expect(p.locator("#modeLabel")).to_have_text("Flat road")
+    expect(p.locator("#ergState")).to_have_text("off")
+    expect(p.locator("#target")).to_have_text("140")
+    wait_packet(p, "testBike.writes.some(b=>b[0]===17)")
+    n = len(p.evaluate("testBike.writes"))
+    press(p, "erg")
+    expect(p.locator("#gearLabel")).to_have_text("Adjust")
+    wait_packet(p, f"testBike.writes.slice({n}).some(b=>b[0]===5&&b[1]===140)", 12)
+    press(p, "up")
+    expect(p.locator("#gear")).to_have_text("+5 W")
+    expect(p.locator("#target")).to_have_text("145")
+    wait_packet(p, "testBike.writes.some(b=>b[0]===5&&b[1]===145)")
+    # Pause and resume keep ERG.
+    press(p, "pause")
+    expect(p.locator("#hold")).to_be_visible()
+    n = len(p.evaluate("testBike.writes"))
+    wait_packet(p, "testBike.writes.some(b=>b[0]===8&&b[1]===2)")
+    press(p, "resume")
+    wait_packet(p, f"testBike.writes.slice({n}).some(b=>b[0]===5)", 12)
+    expect(p.locator("#ergState")).to_have_text("on")
+    n = len(p.evaluate("testBike.writes"))
+    press(p, "erg")
+    expect(p.locator("#gearLabel")).to_have_text("Gear")
+    expect(p.locator("#target")).to_have_text("145")
+    wait_packet(p, f"testBike.writes.slice({n}).some(b=>b[0]===7)")
+    gear = int(p.locator("#gear").inner_text())
+    press(p, "up")
+    pct = round((gear + 1 - 6) * 0.5 * 100)
+    wait_packet(p, f"testBike.writes.slice({n}).some(b=>b[0]===17&&b[3]==={pct & 255}&&b[4]==={(pct >> 8) & 255})")
+    assert not any(b[0] == 4 for b in p.evaluate("testBike.zwrites"))
+    discard(p)
+    # A new ride starts in its own mode again.
+    press(p, "start")
+    pedal(p, 120)
+    expect(p.locator("#modeLabel")).to_have_text("Flat road")
+    expect(p.locator("#ergState")).to_have_text("off")
+    discard(p)
+    print("PASS ERG in a workout on FTMS: step target, bias, pause/resume, off keeps target as guidance", flush=True)
 
 
 if __name__ == "__main__":

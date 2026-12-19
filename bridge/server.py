@@ -172,7 +172,7 @@ class Live:
     def press(self, data):
         with self.lock:
             store.require(not self.expired() and data.get("id") == self.value["id"], "Ride ended")
-            store.require(data["action"] in ("up", "down", "pause", "ease", "camera"), "Invalid button")
+            store.require(data["action"] in ("up", "down", "pause", "ease", "camera", "erg"), "Invalid button")
             store.require(self.value["phase"] == "active", "Ride not active")
             if data["action"] == "pause":
                 self.commands.clear()

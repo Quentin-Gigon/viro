@@ -1070,12 +1070,20 @@ input[type='range'] {
   font: 500 32px/1.1 var(--sans);
 }
 #remPause,
-#remCamera {
+#remCamera,
+#remErg {
   width: 100%;
   min-height: 58px;
 }
 #remCamera {
   margin-top: 10px;
+}
+#remErg {
+  margin-bottom: 10px;
+}
+#remErg[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
 }
 .remote .sub {
   margin-top: 12px;

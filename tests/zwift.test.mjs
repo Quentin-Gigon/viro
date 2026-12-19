@@ -13,7 +13,7 @@ import {
   varint,
   zigzag,
 } from '../studio/zwift.mjs';
-import { Session, pressure } from '../studio/session.mjs';
+import { Session, pressure, ERG_FLOOR } from '../studio/session.mjs';
 import { course } from '../studio/routes.mjs';
 
 const data = (...b) => new DataView(Uint8Array.from(b).buffer);
@@ -188,4 +188,102 @@ test('session: 24 virtual gears, road-only slope, limited rides and ERG keep sim
   assert.equal(limited.topGear, 9);
   const erg = new Session(open, city, 'erg', 'trainer', settings);
   assert.equal(erg.setVirtual(true), false);
+});
+
+// The rider's ERG switch, for the rest of one ride.
+const ride = (session, watts, seconds = 6) => {
+  for (let i = 0; i < seconds * 2; i++) session.tick(0.5, Date.UTC(2026, 11, 19, 8) + i * 500, { watts, rpm: 90, hr: null });
+};
+const free = { id: 'free', title: 'Free', steps: [] };
+
+test('ERG switch in a free ride: starts from recent power, shifts by 5 W, back to gears from a light gear', () => {
+  const r = new Session(free, city, 'terrain', 'trainer', settings);
+  assert.ok(r.setVirtual(true));
+  r.shift(6);
+  ride(r, 143);
+  assert.equal(r.target, null);
+  assert.ok(r.canErg);
+  assert.ok(r.setErg(true));
+  assert.equal(r.isErg, true);
+  assert.equal(r.control, 'erg');
+  assert.equal(r.virtual, false, 'ERG never rides on virtual gears');
+  assert.equal(r.target, 145);
+  assert.ok(r.freeErg);
+  r.shift(1);
+  assert.equal(r.target, 150);
+  r.shift(-3);
+  assert.equal(r.target, 135);
+  assert.equal(r.bias, 0);
+  ride(r, 135, 2);
+  assert.equal(r.samples.at(-1).target, 135);
+  assert.ok(r.active, 'ERG auto-pause rules do not trip while pedalling');
+  assert.equal(r.setErg(true), false);
+  assert.ok(r.setErg(false));
+  assert.equal(r.control, 'terrain');
+  assert.equal(r.target, null);
+  assert.ok(r.gear <= 6);
+  const g = r.gear;
+  r.shift(1);
+  assert.equal(r.gear, g + 1);
+  assert.equal(r.record().mode, 'terrain', 'the saved ride keeps the mode it started in');
+  // Near zero power never becomes a near zero target.
+  const slow = new Session(free, city, 'guided', 'trainer', settings);
+  ride(slow, 20);
+  slow.setErg(true);
+  assert.equal(slow.target, ERG_FLOOR);
+});
+
+test('ERG switch in a workout: step targets with bias when on, guidance when off; limited and sensor rides cannot switch', () => {
+  const w = new Session(open, city, 'guided', 'trainer', settings);
+  ride(w, 120);
+  w.setErg(true);
+  assert.equal(w.target, 150);
+  assert.equal(w.freeErg, false);
+  w.shift(1);
+  assert.equal(w.target, 155);
+  w.setErg(false);
+  assert.equal(w.target, 155, 'the workout target stays on screen');
+  assert.equal(w.control, 'guided');
+  w.shift(1);
+  assert.equal(w.target, 155);
+  // An ERG workout switched off rides a flat road with gears.
+  const e = new Session(open, city, 'erg', 'trainer', settings);
+  assert.ok(e.setErg(false));
+  assert.equal(e.control, 'guided');
+  assert.equal(e.pct, pressure('erg', e.gear, e.grade, 50, false));
+  e.shift(2);
+  assert.equal(e.pct, 1);
+  const limited = new Session({ ...open, limited: true }, city, 'guided', 'trainer', settings);
+  assert.equal(limited.canErg, false);
+  assert.equal(limited.setErg(true), false);
+  const sensors = new Session(open, city, 'observe', 'trainer', settings);
+  assert.equal(sensors.setErg(true), false);
+  const back = new Session(open, city, 'erg', 'trainer', settings);
+  back.mode = 'observe';
+  assert.equal(back.isErg, false, 'switching to sensors only ends ERG');
+});
+
+test('ERG handover with virtual gears: release, reset the Zwift gear, take FTMS power; and back to an easy gear', async () => {
+  const { trainer, ch, z } = await rig();
+  await trainer.begin('terrain');
+  await trainer.adjust({ pct: 2, ratio: RATIOS[18], kg: 70 }, true);
+  ch.writes.length = 0;
+  z.length = 0;
+  // Switch on: what RideView.toggleErg does, then the next tick.
+  assert.equal(await trainer.easy(), true);
+  assert.equal(hex(z[0]), hex(inclineBytes(0)));
+  assert.equal(hex(z[1]), hex(gearBytes(RATIOS[0])));
+  await trainer.begin('erg');
+  await trainer.adjust({ watts: 145, cap: 800, ratio: null }, true);
+  assert.deepEqual(ch.writes.map((b) => b[0]), [17, 8, 7, 5]);
+  assert.deepEqual(ch.writes.at(-1), [5, 145, 0]);
+  assert.equal(z.slice(2).filter((b) => b[0] === 4).length, 0, 'no Zwift slope or gear while in ERG');
+  // Switch off: release ERG, then gears start level on the easiest gear.
+  ch.writes.length = 0;
+  z.length = 0;
+  assert.equal(await trainer.easy(), true);
+  await trainer.begin('terrain');
+  assert.deepEqual(ch.writes.map((b) => b[0]), [17, 8, 7]);
+  assert.equal(hex(z.filter((b) => b[1] === 0x2a).at(-1)), hex(gearBytes(RATIOS[0])));
+  assert.equal(trainer.mode, 'terrain');
 });
