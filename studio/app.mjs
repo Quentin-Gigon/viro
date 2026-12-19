@@ -600,6 +600,21 @@ async function act(a, id, el) {
       }
       break;
     }
+    case 'deleteRide':
+      modal(
+        'Delete this ride?',
+        `<p>This removes ${esc(reading.title)} from your ride log and your coach’s history. Rides already on Strava stay there.</p><div class="row">${button('deleteConfirmed', 'Delete', 'primary') + button('close', 'Cancel', 'soft')}</div>`,
+      );
+      break;
+    case 'deleteConfirmed':
+      await api('ride/delete', { id: reading.id });
+      await dropLocal(reading.id).catch(() => {});
+      reading = null;
+      close();
+      await refresh(false, true);
+      navigate('history');
+      toast('Ride deleted.');
+      break;
     case 'discardLocal':
       modal(
         'Discard local ride?',

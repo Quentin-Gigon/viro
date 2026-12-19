@@ -405,7 +405,7 @@ export function summaryPanel(ride, linked = false, justFinished = false, resumab
     ${review(ride)}
     <p class="sub">${p != null ? p + '% of planned time · ' : ''}${ride.onTarget != null ? ride.onTarget + '% within target · ' : ''}${ride.workKj || 0} kJ · Virtual distance</p>
     ${!demo && hasSamples ? '<div class="row">' + stravaButton(ride) + btn('fit', 'Download FIT', 'download') + btn('tcx', 'TCX', 'download', 'textbutton') + '</div>' + stravaLine(ride) + feedback : btn('close', 'Back to rides', 'back', 'primary')}
-    ${!saved ? btn('discardLocal', 'Discard local copy', 'trash', 'textbutton') : ''}`,
+    ${!saved ? btn('discardLocal', 'Discard local copy', 'trash', 'textbutton') : !demo ? btn('deleteRide', 'Delete ride', 'trash', 'textbutton') : ''}`,
     'wide',
   );
   attachReview(ride);

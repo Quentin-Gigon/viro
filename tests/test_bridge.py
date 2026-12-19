@@ -202,6 +202,16 @@ class BridgeTests(unittest.TestCase):
             store.save_ride(dict(r, startedAt=r["startedAt"] - 1000))
         self.assertEqual(store.agenda()["history"], [saved])
 
+    def test_delete_ride(self):
+        r = workout()
+        store.save_ride(r)
+        self.assertEqual(store.delete_ride(r["id"]), dict(id=r["id"], deleted=True))
+        self.assertEqual(store.agenda()["history"], [])
+        self.assertIsNone(store.get_ride(r["id"]))
+        for bad in (r["id"], "x", None, "../../etc"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                store.delete_ride(bad)
+
     def test_missing_sensors_and_pauses(self):
         r = workout(40)
         for i, x in enumerate(r["samples"]):
@@ -313,6 +323,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(route("/", remote)[0], 200)
         self.assertEqual(route("/api/agenda", remote)[0], 200)
         self.assertEqual(route("/api/ride", remote, True)[0], 403)
+        self.assertEqual(route("/api/ride/delete", remote, True)[0], 403)
         headers = {**remote, "Origin": "https://" + domain, "Content-Type": "application/json"}
         self.assertEqual(route("/api/ride", headers, True)[0], 400)
         self.assertEqual(

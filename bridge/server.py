@@ -320,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/ride":
                 result = store.save_ride(data)
                 self.server.live.recorded(result["id"])
+            elif self.path == "/api/ride/delete":
+                result = store.delete_ride(data["id"])
             elif self.path == "/api/feedback":
                 result = store.annotate(data["id"], data)
             elif self.path == "/api/live":

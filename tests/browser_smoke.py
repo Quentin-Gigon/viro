@@ -359,12 +359,24 @@ def test_all(playwright, folder):
     assert [z["t"] for z in recovered["samples"]] == list(range(1, len(recovered["samples"]) + 1))
     assert len(store.agenda()["history"]) == 4
     assert not p.evaluate("async()=> (await (await import('/data.mjs')).localRides()).length")
+    # A saved ride can be deleted from the finish screen. Deleting today's coach ride
+    # lifts the one-session-per-day block, so a new ride can start.
+    press(p, "deleteRide")
+    press(p, "deleteConfirmed")
+    expect(p.locator("#toast")).to_contain_text("Ride deleted")
+    assert store.get_ride(checkpoint["id"]) is None
+    expect(p.locator(".ride-row")).to_have_count(3)
+    expect(p.locator("button.ride-row").filter(has_text="Recover me")).to_have_count(0)
+    agenda = store.agenda()
+    if not any(h["workoutId"] == agenda["today"]["id"] for h in agenda["history"]):
+        press(p, "home")
+        expect(p.locator('[data-action="start"]:visible, [data-action="beginPair"]:visible')).to_have_count(1)
     print(
         "PASS tab interruption, pairing again, no premature command and one continuous saved ride",
         flush=True,
     )
     test_virtual_shifting(p, remote, coach)
-    assert len(store.agenda()["history"]) == 4
+    assert len(store.agenda()["history"]) == 3
     assert not errors, errors
     browser.close()
     app.shutdown()
