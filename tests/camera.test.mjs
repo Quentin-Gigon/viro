@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../studio/vendor/three.module.js';
+import { createRiders } from '../studio/rider.mjs';
+import { createRig, nextView, normalView, viewForKey, turnRate, defaultView } from '../studio/camera.mjs';
+
+const sun = new THREE.Vector3(-0.5, 0.6, 0.5).normalize();
+const ride = (r, extra = {}) =>
+  r.update({
+    position: new THREE.Vector3(0, 0, 0),
+    forward: new THREE.Vector3(0, 0, -1),
+    turn: 0,
+    speed: 8,
+    cadence: 90,
+    dt: 1 / 60,
+    sun,
+    ...extra,
+  });
+
+test('views cycle, map to number keys and fall back to the chase view', () => {
+  assert.equal(defaultView, 'follow');
+  assert.equal(nextView('follow'), 'first');
+  assert.equal(nextView('drone'), 'follow');
+  assert.equal(nextView('nonsense'), 'first');
+  assert.equal(normalView(undefined), 'follow');
+  assert.equal(viewForKey('2'), 'first');
+  assert.equal(viewForKey('9'), null);
+});
+
+test('rider stands on the road with both tyres at the contact plane, at any detail', () => {
+  for (const low of [false, true]) {
+    const scene = new THREE.Scene();
+    const kit = createRiders(scene, { low });
+    const r = kit.spawn({ color: 0x2255ff });
+    for (let i = 0; i < 30; i++) ride(r);
+    const box = new THREE.Box3().setFromObject(r.root, true);
+    assert.ok(Math.abs(box.min.y) < 0.01, `tyres touch the road (${box.min.y})`);
+    assert.ok(box.max.y > 1.5 && box.max.y < 1.65, `helmet height ${box.max.y}`);
+    assert.ok(box.max.z - box.min.z > 1.6 && box.max.z - box.min.z < 1.9, 'bike length');
+    let meshes = 0;
+    r.root.traverse((o) => (meshes += o.isMesh ? 1 : 0));
+    assert.ok(meshes <= 10, `${meshes} draw calls`);
+    kit.dispose();
+  }
+});
+
+test('instances share geometry and differ only by kit colour', () => {
+  const kit = createRiders(new THREE.Scene(), {});
+  const a = kit.spawn({ color: 0xff0000 }), b = kit.spawn({ color: 0x00ff00 });
+  const meshes = (r) => { const list = []; r.root.traverse((o) => o.isMesh && list.push(o)); return list; };
+  meshes(a).forEach((m, i) => assert.equal(m.geometry, meshes(b)[i].geometry));
+  assert.notEqual(meshes(a)[0].material, meshes(b)[0].material);
+  assert.equal(kit.objects.length, 4);
+  a.dispose();
+  assert.equal(kit.objects.length, 2);
+  kit.dispose();
+});
+
+test('legs and wheels stop when the rider stops, and freewheel while coasting', () => {
+  const kit = createRiders(new THREE.Scene(), {});
+  const r = kit.spawn();
+  const crank = () => r.root.children[0].children[3].rotation.x;
+  const wheel = () => r.root.children[0].children[1].rotation.x;
+  for (let i = 0; i < 120; i++) ride(r, { speed: 0, cadence: 0 });
+  const c0 = crank(), w0 = wheel();
+  ride(r, { speed: 0, cadence: 0 });
+  assert.equal(crank(), c0);
+  assert.equal(wheel(), w0);
+  for (let i = 0; i < 120; i++) ride(r, { speed: 9, cadence: 0 });
+  const c1 = crank();
+  ride(r, { speed: 9, cadence: 0 });
+  assert.equal(crank(), c1, 'cranks still while coasting');
+  assert.notEqual(wheel(), w0, 'wheels turn while coasting');
+  kit.dispose();
+});
+
+test('the bike leans into a right-hand bend', () => {
+  const kit = createRiders(new THREE.Scene(), {});
+  const r = kit.spawn();
+  for (let i = 0; i < 200; i++) ride(r, { speed: 12, turn: 1 / 30 });
+  const top = new THREE.Vector3(0, 1.4, 0).applyQuaternion(r.root.quaternion);
+  assert.ok(top.x > 0.1, `head leans right (${top.x})`);
+  kit.dispose();
+});
+
+test('turn rate is positive for right-hand bends', () => {
+  const k = turnRate({ x: 0, z: 0 }, { x: 0, z: -4 }, { x: 0.5, z: -8 });
+  assert.ok(k > 0);
+});
+
+test('chase camera sits behind and above the rider; Reduce Motion cuts between views', () => {
+  const rig = createRig();
+  const rider = { x: 10, y: 5, z: -20, heading: { x: 0, z: -1 } };
+  const eye = { position: { x: 10, y: 6.5, z: -20 }, target: { x: 10, y: 6.5, z: -21 }, roll: 0 };
+  const a = rig.place('follow', rider, eye, { dt: 0.016 });
+  assert.ok(a.position.z > rider.z + 3 && a.position.y > rider.y + 1.5);
+  const b = rig.place('first', rider, eye, { dt: 0.016 });
+  assert.notDeepEqual(b.position, eye.position, 'swoops by default');
+  const c = rig.place('front', rider, eye, { dt: 0.016, reduced: true });
+  assert.ok(c.position.z < rider.z - 4, 'cut straight to the front view');
+  const floor = () => 50;
+  const d = rig.place('side', rider, eye, { dt: 0.016, reduced: true, floor });
+  assert.ok(d.position.y >= 50.7, 'camera never goes under the terrain');
+});

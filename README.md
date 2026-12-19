@@ -30,11 +30,12 @@ You need Python 3.9 or newer with time zone data. The web app and server have no
 | Space or Escape | Pause. Resume on the rider screen. |
 | H | Hide or show panels |
 | F | Full screen when the browser supports it |
+| C, or 1 to 5 | Change the camera: behind the rider, rider’s eyes, side, front or drone. The camera button does the same. Viro remembers the view on this device. |
 | Phone remote | Read power, targets and timing, shift or pause from a second screen |
 
 Preview has no trainer output. Power and heart-rate ceilings in flat mode are alerts. A rider can exceed those numbers by pedalling harder. Stop for pain or an unexpected resistance change. Bluetooth interruptions can leave a trainer at its previous setting. Give it time to release before resuming.
 
-**Ride settings → Scenery → Automatic** uses lighter 3D on phones, tablets and narrow windows. The camera follows the screen refresh rate between confirmed positions. Reduce Motion removes camera sway and wind effects. On a slower computer try **Light 3D** or **Map and workout only**. Scenery settings have no effect on the trainer or recording clock.
+**Ride settings → Scenery → Automatic** uses lighter 3D on phones, tablets and narrow windows. The camera follows the screen refresh rate between confirmed positions. Reduce Motion removes camera sway and wind effects, and cuts between camera views instead of swooping. On a slower computer try **Light 3D** or **Map and workout only**. Scenery settings have no effect on the trainer or recording clock.
 
 ### Courses and workouts
 

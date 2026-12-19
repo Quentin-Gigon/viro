@@ -15,6 +15,7 @@ import {
 } from './data.mjs';
 import { restriction, summarize, canRecover } from './session.mjs';
 import { RideView, openRemote } from './ride.mjs';
+import { viewForKey } from './camera.mjs';
 import { buildFit, buildTcx } from './export.mjs';
 import * as ui from './home.mjs';
 
@@ -660,6 +661,15 @@ document.addEventListener('keydown', (e) => {
     if (a === 'pause' && active.run.phase === 'paused') return;
     active.action(a).catch((error) => toast(error.message));
   }
+});
+// Camera views: C cycles, 1 to 5 pick one.
+document.addEventListener('keydown', (e) => {
+  if (!active || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  const view = e.key.toLowerCase() === 'c' ? 'camera' : viewForKey(e.key) && 'view:' + viewForKey(e.key);
+  if (!view) return;
+  e.preventDefault();
+  active.action(view).catch((error) => toast(error.message));
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {

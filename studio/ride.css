@@ -494,6 +494,9 @@ body.riding {
 .flat-view canvas {
   visibility: hidden;
 }
+.flat-view .tool[data-action='camera'] {
+  display: none;
+}
 .flat-view .map-box {
   width: clamp(230px, 32vw, 450px);
 }

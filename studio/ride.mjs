@@ -18,7 +18,8 @@ import { timeText, total } from './workouts.mjs';
 import { Session, summarize } from './session.mjs';
 import { RideMotion } from './motion.mjs';
 import { locate, crest } from './routes.mjs';
-import { api, backup, upload, dropLocal } from './data.mjs';
+import { api, backup, upload, dropLocal, readLocal, writeLocal } from './data.mjs';
+import { normalView, nextView, viewLabel } from './camera.mjs';
 import { bluetoothError } from './bluetooth.mjs';
 
 // Set whenever the page is hidden, cleared by the ride clock once it has seen it.
@@ -46,7 +47,7 @@ function markup(run) {
         </div>
         <div class="top-right">
           <div class="ride-tools glass">
-            ${tool('audio', 'audio', 'Toggle cues') + tool('focus', 'focus', 'Hide panels') + tool('fullscreen', 'full', 'Full screen')}
+            ${tool('camera', 'camera', 'Change view (C)') + tool('audio', 'audio', 'Toggle cues') + tool('focus', 'focus', 'Hide panels') + tool('fullscreen', 'full', 'Full screen')}
           </div>
           <div class="map-box glass">
             <div class="eyeline"><span id="climbLabel">Road ahead</span><strong id="grade">0%</strong></div>
@@ -161,6 +162,8 @@ export class RideView {
     this.voiceHold = 0;
     this.trainer = s.trainer;
     this.beginning = false;
+    // The camera view is a device preference, kept apart from ride settings.
+    this.view = normalView(readLocal('camera', null));
   }
   async open() {
     const run = this.run;
@@ -277,6 +280,11 @@ export class RideView {
         altitude,
         progress,
         time,
+        view: this.view,
+        cadence: this.run.current.rpm,
+        coasting: !(this.run.current.watts > 0),
+        // A paused ride draws single frames, so camera changes cut.
+        still: !this.run.active,
         reducedMotion: this.reduced.matches,
       });
       if (this.run.active) this.requestFrame();
@@ -586,6 +594,13 @@ export class RideView {
     $('site').hidden = false;
     this.onFinish(finished, ok && !this.releaseWarning, discard);
   }
+  setView(id) {
+    this.view = normalView(id);
+    writeLocal('camera', this.view);
+    if (!this.scene) return;
+    toast(viewLabel(this.view), 1300);
+    this.requestFrame();
+  }
   soundIcon() {
     const button = $('ride').querySelector('[data-action="audio"]');
     button.innerHTML = icon(this.guide.muted ? 'mute' : 'audio', 21);
@@ -653,6 +668,8 @@ export class RideView {
       this.soundIcon();
     }
     if (a === 'focus') $('ride').classList.toggle('clean');
+    if (a === 'camera') this.setView(nextView(this.view));
+    if (a.startsWith('view:')) this.setView(a.slice(5));
     if (a === 'fullscreen') {
       if (document.fullscreenElement) await document.exitFullscreen();
       else if (document.documentElement.requestFullscreen)

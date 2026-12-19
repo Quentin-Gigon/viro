@@ -1,0 +1,173 @@
+/**
+ * Ride cameras. The scenery says where the rider is; this module says where
+ * the camera goes. Plain arithmetic on {x,y,z} objects, so it runs in tests
+ * and in both landscape engines. Units are metres, +Y up.
+ */
+
+export const views = [
+  { id: 'follow', label: 'Behind', key: '1' },
+  { id: 'first', label: 'Rider’s eyes', key: '2' },
+  { id: 'side', label: 'Side', key: '3' },
+  { id: 'front', label: 'Front', key: '4' },
+  { id: 'drone', label: 'Drone', key: '5' },
+];
+export const defaultView = 'follow';
+export const viewIds = views.map((v) => v.id);
+export const normalView = (id) => (viewIds.includes(id) ? id : defaultView);
+export const nextView = (id) => viewIds[(viewIds.indexOf(normalView(id)) + 1) % viewIds.length];
+export const viewForKey = (key) => views.find((v) => v.key === key)?.id ?? null;
+export const viewLabel = (id) => views.find((v) => v.id === normalView(id)).label;
+
+const { sin, cos, exp, hypot, atan2, min, max, PI } = Math;
+const clamp = (x, lo, hi) => min(max(x, lo), hi);
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = (t) => t * t * (3 - 2 * t);
+
+function mixPose(a, b, t) {
+  return {
+    position: { x: lerp(a.position.x, b.position.x, t), y: lerp(a.position.y, b.position.y, t), z: lerp(a.position.z, b.position.z, t) },
+    target: { x: lerp(a.target.x, b.target.x, t), y: lerp(a.target.y, b.target.y, t), z: lerp(a.target.z, b.target.z, t) },
+    roll: lerp(a.roll || 0, b.roll || 0, t),
+  };
+}
+
+/**
+ * One camera rig per scene.
+ *
+ * place(view, rider, eye, options) returns {position, target, roll}.
+ *   rider: {x,y,z} road contact point, heading {x,z} unit horizontal direction
+ *   eye:   the first-person pose the scene already computes {position, target, roll}
+ *   options.dt seconds since the last frame, options.reduced (Reduce Motion),
+ *   options.floor(x,z) ground height or NaN, options.aspect width/height.
+ */
+export function createRig() {
+  let smooth = null; // smoothed horizontal heading angle
+  let last = null; // last rider position, to detect seeks and lap wraps
+  let current = null, previous = null, blend = 1;
+  let side = -1, sideHold = 0;
+
+  function heading(rider, dt, reduced) {
+    const target = atan2(rider.heading.x, -rider.heading.z);
+    const jumped = !last || hypot(rider.x - last.x, rider.z - last.z) > 40;
+    if (smooth == null || jumped) smooth = target;
+    else {
+      let delta = target - smooth;
+      delta = ((delta + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
+      // A short lag swings the chase camera round bends like a following
+      // motorbike. Reduce Motion keeps the same path, only a little tighter.
+      smooth += delta * (1 - exp(-dt / (reduced ? 0.22 : 0.42)));
+    }
+    last = { x: rider.x, z: rider.z };
+    return { jumped, angle: smooth };
+  }
+
+  function lift(p, floor, clearance) {
+    if (!floor) return p;
+    const g = floor(p.x, p.z);
+    if (Number.isFinite(g) && p.y < g + clearance) p.y = g + clearance;
+    return p;
+  }
+
+  function pose(view, rider, eye, angle, options) {
+    const fx = sin(angle), fz = -cos(angle); // forward
+    const rx = cos(angle), rz = sin(angle); // right
+    const at = (ahead, right, upward) => ({
+      x: rider.x + fx * ahead + rx * right,
+      y: rider.y + upward,
+      z: rider.z + fz * ahead + rz * right,
+    });
+    const floor = options.floor;
+    // Tall phone screens need a wider frame round the rider.
+    const portrait = clamp((1.3 - (options.aspect || 1.6)) / 0.75, 0, 1);
+    switch (view) {
+      case 'follow': {
+        const back = 4.1 + 1.6 * portrait;
+        const position = lift(at(-back, 0, 1.72 + 0.5 * portrait), floor, 0.9);
+        // Aim past and below the rider, so the rider rides above the ride
+        // panels and the road ahead fills the frame.
+        return { position, target: at(3, 0, 0.55), roll: 0 };
+      }
+      case 'side': {
+        // Stand in the other lane, looking across at the rider. Posts and
+        // railings line the verge, so only switch sides for a wall.
+        const distance = 3.4 + 0.6 * portrait;
+        if (floor && sideHold <= 0) {
+          const left = floor(rider.x - rx * distance, rider.z - rz * distance);
+          const right = floor(rider.x + rx * distance, rider.z + rz * distance);
+          const wall = Number.isFinite(left) && left > rider.y + 0.7;
+          const pick = wall && !(Number.isFinite(right) && right > left) ? 1 : -1;
+          if (pick !== side) {
+            side = pick;
+            sideHold = 3;
+          }
+        }
+        const position = lift(at(0.25, side * distance, 1.2), floor, 0.7);
+        return { position, target: at(0.05, 0, 0.8), roll: 0 };
+      }
+      case 'front': {
+        const position = lift(at(5.4 + portrait, 0.15, 1.4), floor, 0.8);
+        return { position, target: at(0, 0, 0.98), roll: 0 };
+      }
+      case 'drone': {
+        const position = lift(at(-9.5 - 2 * portrait, 0, 8.2 + 2 * portrait), floor, 4);
+        return { position, target: at(4.5, 0, 0.4), roll: 0 };
+      }
+      default:
+        return eye;
+    }
+  }
+
+  // On a tall phone the ride panels cover the lower third. Tilt the chase
+  // views down so the rider sits higher, in the open part of the screen.
+  function raise(view, shot, options) {
+    const portrait = clamp((1.3 - (options.aspect || 1.6)) / 0.75, 0, 1);
+    if (view === 'first' || !portrait || !options.fov) return shot;
+    const tilt = atan2(2 * 0.15 * portrait * Math.tan((options.fov * PI) / 360), 1);
+    const dx = shot.target.x - shot.position.x, dy = shot.target.y - shot.position.y, dz = shot.target.z - shot.position.z;
+    const flat = hypot(dx, dz), pitch = atan2(dy, flat) - tilt;
+    const length = hypot(flat, dy), k = (length * cos(pitch)) / (flat || 1);
+    return {
+      ...shot,
+      target: { x: shot.position.x + dx * k, y: shot.position.y + length * sin(pitch), z: shot.position.z + dz * k },
+    };
+  }
+
+  return {
+    place(view, rider, eye, options = {}) {
+      const dt = clamp(options.dt || 0, 0, 0.1);
+      const { jumped, angle } = heading(rider, dt, options.reduced);
+      sideHold -= dt;
+      if (view !== current) {
+        // Reduce Motion and the first frame cut; everything else swoops.
+        previous = current;
+        current = view;
+        blend = options.reduced || previous == null ? 1 : 0;
+      }
+      if (jumped || options.reduced) blend = 1;
+      const next = raise(view, pose(view, rider, eye, angle, options), options);
+      if (blend >= 1) return next;
+      blend = min(1, blend + dt / 0.75);
+      const from = raise(previous, pose(previous, rider, eye, angle, options), options);
+      return mixPose(from, next, ease(blend));
+    },
+    get view() {
+      return current;
+    },
+    // Whether a view looks back down the road, which needs terrain behind.
+    looksBack: (view) => view === 'front',
+    reset() {
+      smooth = last = current = previous = null;
+      blend = 1;
+    },
+  };
+}
+
+// Signed curvature from three points along the road (1/m, positive to the right).
+export function turnRate(a, b, c) {
+  const h1 = atan2(b.x - a.x, -(b.z - a.z));
+  const h2 = atan2(c.x - b.x, -(c.z - b.z));
+  let delta = h2 - h1;
+  delta = ((delta + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
+  const s = hypot(b.x - a.x, b.z - a.z) + hypot(c.x - b.x, c.z - b.z);
+  return s > 1e-3 ? (2 * delta) / s : 0;
+}
