@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFit, buildTcx, coursePositions } from '../studio/export.mjs';
+import { buildFit, buildTcx, coursePositions, rideName, rideDescription } from '../studio/export.mjs';
 
 const startedAt = Date.parse('2025-04-05T06:07:08.125Z');
 const fitStart = Math.floor(startedAt / 1000) - 631065600;
@@ -101,7 +101,8 @@ test('TCX uses real timestamps, separate tracks, biking cadence, Garmin extensio
   assert.ok(xml.includes('<TotalTimeSeconds>15.25</TotalTimeSeconds><DistanceMeters>150.75</DistanceMeters>'));
   assert.ok(xml.includes('<AverageHeartRateBpm><Value>140</Value></AverageHeartRateBpm>'));
   assert.ok(xml.includes('<Cadence>50</Cadence><TriggerMethod>Manual</TriggerMethod>'));
-  assert.ok(xml.includes('<Notes>R&amp;D &lt;Zürich&gt; 🚲</Notes>'));
+  assert.ok(xml.includes('<Notes>Viro: R&amp;D &lt;Zürich&gt; 🚲</Notes>'));
+  assert.ok(buildTcx({ ...ride, courseName: 'Zürich Lakefront', title: 'Endurance' }).includes('<Notes>Viro: Zürich Lakefront · Endurance</Notes>'));
   assert.ok(xml.includes('<ns3:AvgSpeed>9.885</ns3:AvgSpeed><ns3:MaxBikeCadence>80</ns3:MaxBikeCadence>'));
   assert.ok(xml.includes('<ns3:AvgWatts>110</ns3:AvgWatts><ns3:MaxWatts>200</ns3:MaxWatts>'));
   assert.equal(xml.match(/<Track>/g).length, 2);
@@ -203,4 +204,12 @@ test('a surveyed course places each sample by virtual distance, lap after lap', 
   assert.equal(xml.match(/<Position>/g).length, 4);
   assert.equal(coursePositions(ride, { points: [[0, 0, 0, 0]] }), null);
   assert.equal(coursePositions(ride, null), null);
+});
+
+test('ride names and descriptions say Viro and the course', () => {
+  const r = { ...ride, courseName: 'Zürich Lakefront', title: 'Endurance 45' };
+  assert.equal(rideName(r), 'Viro: Zürich Lakefront');
+  assert.equal(rideDescription(r), 'Ridden indoors on Viro · Endurance 45.');
+  assert.equal(rideName({ samples: [] }), 'Viro: Indoor ride');
+  assert.doesNotMatch(rideName(r) + rideDescription(r), /Golden Hour/);
 });

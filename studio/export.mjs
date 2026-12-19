@@ -35,6 +35,14 @@ export function coursePositions(ride, course) {
   });
 }
 
+/** The name and description an uploaded or downloaded ride carries, e.g. "Viro: Zürich Lakefront". */
+export function rideName(ride) {
+  return APP + ': ' + (ride.courseName || ride.title || 'Indoor ride');
+}
+export function rideDescription(ride) {
+  return 'Ridden indoors on ' + APP + (ride.title ? ' · ' + ride.title : '') + '.';
+}
+
 function metric(encode) {
   let sum = 0, count = 0, max = null;
   return {
@@ -293,7 +301,7 @@ export function buildTcx(ride, { course } = {}) {
   lines.push('</Track>');
   if (ascent != null) lines.push(tag('Notes', `${ascent} m of ascent`));
   if (ext) lines.push(tag('Extensions', tag('ns3:LX', ext)));
-  lines.push('</Lap>', tag('Notes', xmlText(ride.title || APP)), '</Activity></Activities></TrainingCenterDatabase>');
+  lines.push('</Lap>', tag('Notes', xmlText(rideName(ride) + (ride.courseName && ride.title ? ' · ' + ride.title : ''))), '</Activity></Activities></TrainingCenterDatabase>');
   blocks.push(lines.join('\n'));
   return blocks.join('\n');
 }

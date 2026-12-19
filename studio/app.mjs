@@ -567,7 +567,7 @@ async function act(a, id, el) {
         download(
           a === 'fit' ? buildFit(reading) : buildTcx(reading),
           a === 'fit' ? 'application/octet-stream' : 'application/xml',
-          new Date(reading.startedAt).toISOString().slice(0, 10) + ' ' + reading.title + '.' + a,
+          'Viro ' + new Date(reading.startedAt).toISOString().slice(0, 10) + ' ' + reading.title + '.' + a,
         );
       break;
     case 'discardLocal':
