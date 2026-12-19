@@ -180,6 +180,8 @@ def test_all(playwright, folder):
             assert out.read_bytes()[8:12] == b".FIT"
         else:
             assert "TrainingCenterDatabase" in out.read_text()
+            # This ride is on the surveyed Zürich lakefront, so trackpoints start near Bürkliplatz.
+            assert "<Position><LatitudeDegrees>47.36" in out.read_text()
     p.fill("[name=rpe]", "3")
     p.fill("[name=pain]", "0")
     p.fill("[name=note]", "Felt good <test>")

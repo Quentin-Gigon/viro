@@ -426,8 +426,9 @@ function about() {
    <p>Roads © OpenStreetMap contributors via BRouter. Elevation ©swisstopo. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
   );
 }
-// Options for buildFit/buildTcx. Positions are added in a later step.
-const exportCourse = () => undefined;
+// Positions for exports and Strava: only the public surveyed Swiss courses. Aurora Valley is
+// invented, and an imported GPX keeps its coordinates in the tab, so those rides carry no map.
+const exportCourse = (ride) => s.courses.find((c) => c.id === ride.route && c.surveyed);
 async function act(a, id, el) {
   if (active) {
     await active.action(a);
