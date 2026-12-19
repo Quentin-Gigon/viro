@@ -330,5 +330,80 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(route(path)[0], 404, path)
 
 
+    def test_strava_routes(self):
+        secret = "s3cr3t" * 7
+        calls = []
+
+        def exchange(form):
+            calls.append(form)
+            if form.get("code") == "unreachable-code":
+                raise OSError("down")
+            if form.get("refresh_token") == "refused-token":
+                return 400, {"message": "Bad Request"}
+            return 200, {"access_token": "acc", "refresh_token": "ref", "expires_at": 99, "athlete": {"firstname": "Q"}}
+
+        self.assertIsNone(server.strava_keys(None))
+        self.assertIsNone(server.strava_keys({"client_id": "12345"}))
+        self.assertIsNone(server.strava_keys({"client_id": "abc", "client_secret": secret}))
+        self.assertEqual(server.strava_keys({"client_id": 12345, "client_secret": secret})["client_id"], "12345")
+
+        domain = "unit.example:9443"
+        remote = {"Host": domain, "Tailscale-User-Login": "owner@example.test"}
+        for keys in (None, {"client_id": "12345", "client_secret": secret}):
+            app = server.make_server(0, domain=domain, owner="owner@example.test", strava=keys)
+            app.strava.exchange = exchange
+            self.addCleanup(app.server_close)
+            threading.Thread(target=app.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+            self.addCleanup(app.shutdown)
+            local = f"127.0.0.1:{app.server_port}"
+
+            def route(path, headers=None, body=None):
+                conn = HTTPConnection("127.0.0.1", app.server_port, timeout=2)
+                try:
+                    if body is not None:
+                        headers = {"Origin": "http://" + local, "Content-Type": "application/json", **(headers or {})}
+                    conn.request("POST" if body is not None else "GET", path,
+                                 None if body is None else json.dumps(body).encode(), headers=headers or {})
+                    response = conn.getresponse()
+                    return response.status, response.read(), dict(response.getheaders())
+                finally:
+                    conn.close()
+
+            status, body, headers = route("/api/strava/config")
+            self.assertEqual((status, json.loads(body)), (200, {"ready": bool(keys)}))
+            self.assertIn("connect-src 'self' https://www.strava.com;", headers["Content-Security-Policy"])
+            status, _, headers = route("/api/strava/start?state=abcdefgh12")
+            self.assertEqual(status, 302)
+            token = route("/api/strava/token", body={"code": "abcdef0123456789"})
+            if not keys:
+                self.assertEqual(headers["Location"], "/strava.html?error=not_set_up")
+                self.assertEqual(json.loads(token[1]), {"ok": False, "error": "not_set_up"})
+                self.assertEqual(route("/strava.html")[0], 200)
+                continue
+            location = headers["Location"]
+            self.assertTrue(location.startswith("https://www.strava.com/oauth/authorize?client_id=12345&"))
+            self.assertIn("scope=activity%3Awrite", location)
+            self.assertIn("redirect_uri=http%3A%2F%2F" + local.replace(":", "%3A") + "%2Fstrava.html", location)
+            self.assertIn("state=abcdefgh12", location)
+            self.assertNotIn(secret, location)
+            location = route("/api/strava/start?state=abcdefgh12", remote)[2]["Location"]
+            self.assertIn("redirect_uri=https%3A%2F%2Funit.example%3A9443%2Fstrava.html", location)
+            self.assertEqual(route("/api/strava/start?state=BAD!")[2]["Location"], "/strava.html?error=not_set_up")
+            self.assertEqual(route("/api/strava/start?state=abcdefgh12", {"Host": "evil.example"})[0], 403)
+            self.assertEqual(route("/api/strava/start?state=abcdefgh12", {"Sec-Fetch-Site": "cross-site"})[0], 403)
+            self.assertEqual(json.loads(token[1]), {"ok": True, "access": "acc", "refresh": "ref", "until": 99, "name": "Q"})
+            self.assertEqual(calls[-1], {"client_id": "12345", "client_secret": secret,
+                                         "grant_type": "authorization_code", "code": "abcdef0123456789"})
+            self.assertEqual(json.loads(route("/api/strava/token", body={"refresh": "abcdef0123456789"})[1])["ok"], True)
+            self.assertEqual(calls[-1]["grant_type"], "refresh_token")
+            for payload, error in (({"code": "x"}, "bad_request"), ({"code": "a&b=c" * 4}, "bad_request"),
+                                   ({"code": "unreachable-code"}, "unreachable"),
+                                   ({"refresh": "refused-token"}, "refused")):
+                status, body, _ = route("/api/strava/token", body=payload)
+                self.assertEqual(json.loads(body), {"ok": False, "error": error}, payload)
+                self.assertNotIn(secret.encode(), body)
+            self.assertEqual(route("/api/strava/token", {"Origin": "http://evil.example"}, {"code": "abcdef0123456789"})[0], 403)
+
+
 if __name__ == "__main__":
     unittest.main()

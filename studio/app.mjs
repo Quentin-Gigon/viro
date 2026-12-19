@@ -16,6 +16,7 @@ import {
 import { restriction, summarize, canRecover } from './session.mjs';
 import { RideView, openRemote } from './ride.mjs';
 import { buildFit, buildTcx } from './export.mjs';
+import { stravaReady, sendToStrava } from './strava.mjs';
 import * as ui from './home.mjs';
 
 let active = null,
@@ -425,6 +426,8 @@ function about() {
    <p>Roads © OpenStreetMap contributors via BRouter. Elevation ©swisstopo. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
   );
 }
+// Options for buildFit/buildTcx. Positions are added in a later step.
+const exportCourse = () => undefined;
 async function act(a, id, el) {
   if (active) {
     await active.action(a);
@@ -565,11 +568,28 @@ async function act(a, id, el) {
     case 'tcx':
       if (reading?.source === 'trainer')
         download(
-          a === 'fit' ? buildFit(reading) : buildTcx(reading),
+          (a === 'fit' ? buildFit : buildTcx)(reading, { course: exportCourse(reading) }),
           a === 'fit' ? 'application/octet-stream' : 'application/xml',
           'Viro ' + new Date(reading.startedAt).toISOString().slice(0, 10) + ' ' + reading.title + '.' + a,
         );
       break;
+    case 'strava': {
+      // No await before sendToStrava: its sign-in window must open within this click.
+      const ride = reading;
+      if (!ride || ride.source !== 'trainer' || !ride.samples?.length) break;
+      el.disabled = true;
+      try {
+        const id = await sendToStrava(ride, exportCourse(ride), (text, activity) => {
+          if (reading === ride) ui.stravaStatus(text, activity);
+        });
+        if (id && reading === ride) el.lastChild.textContent = 'On Strava';
+        else el.disabled = false;
+      } catch (e) {
+        el.disabled = false;
+        if (reading === ride) ui.stravaStatus(e.message || 'That did not work. You can still download the FIT file.');
+      }
+      break;
+    }
     case 'discardLocal':
       modal(
         'Discard local ride?',
@@ -688,6 +708,7 @@ window.addEventListener('online', async () => {
 });
 async function init() {
   s.courses = await getCourses();
+  stravaReady();
   await refresh();
   if (location.pathname === '/remote') remotePage();
   if (s.local.length)

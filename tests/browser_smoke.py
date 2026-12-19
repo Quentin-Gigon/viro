@@ -50,6 +50,8 @@ def test_all(playwright, folder):
     app = server.make_server(
         0, domain="test.example:9443", owner="local", linked=True, defaults={"ftp": 213, "kg": 71}
     )
+    # A placeholder Strava app shows the button. Nothing here presses it or reaches Strava.
+    app.strava.keys = {"client_id": "1", "client_secret": "x" * 40}
     thread = threading.Thread(target=app.serve_forever, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{app.server_port}/"
@@ -166,6 +168,8 @@ def test_all(playwright, folder):
     assert len(store.agenda()["history"]) == 1
     summary = store.agenda()["history"][0]
     assert summary["avgHr"] and summary["np"] is None and summary["avgPower"] > 0
+    expect(action(p, "strava")).to_have_text("Send to Strava")
+    expect(p.locator("#stravaStatus")).to_be_hidden()
     for a in ["fit", "tcx"]:
         with p.expect_download() as download:
             press(p, a)
