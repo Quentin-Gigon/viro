@@ -31,7 +31,7 @@ const defaults = {
   kg: 75,
   hills: 35,
   quality: 'auto',
-  positions: false,
+  positions: true,
   voice: false,
   sounds: true,
   ghost: true,
@@ -429,8 +429,8 @@ function about() {
    <p>Roads © OpenStreetMap contributors via BRouter. Elevation ©swisstopo. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
   );
 }
-// Positions for exports and Strava: off unless the rider opts in under Ride settings, and then
-// only for the public surveyed Swiss courses. Aurora Valley is invented, and an imported GPX keeps
+// Positions for exports and Strava: on by default, switchable under Ride settings, and only
+// for the public surveyed Swiss courses. Aurora Valley is invented, and an imported GPX keeps
 // its coordinates in the tab, so those rides never carry a map.
 const exportCourse = (ride) =>
   s.settings.positions ? s.courses.find((c) => c.id === ride.route && c.surveyed) : undefined;

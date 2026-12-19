@@ -182,8 +182,8 @@ def test_all(playwright, folder):
             assert out.read_bytes()[8:12] == b".FIT"
         else:
             assert "TrainingCenterDatabase" in out.read_text()
-            # Course positions are opt-in under Ride settings and off by default.
-            assert "<Position>" not in out.read_text()
+            # Course positions are on by default: the Zürich ride starts near Bürkliplatz.
+            assert "<Position><LatitudeDegrees>47.36" in out.read_text()
     p.fill("[name=rpe]", "3")
     p.fill("[name=pain]", "0")
     p.fill("[name=note]", "Felt good <test>")
@@ -192,15 +192,15 @@ def test_all(playwright, folder):
     press(p, "showRide")
     expect(p.locator("[name=note]")).to_have_value("Felt good <test>")
     press(p, "close")
-    # Opting in adds the public Zürich course positions, starting near Bürkliplatz.
+    # Turning the setting off leaves positions out of the file.
     press(p, "settings")
-    p.check("#settingsForm [name=positions]")
+    p.uncheck("#settingsForm [name=positions]")
     p.locator("#settingsForm [type=submit]").click()
     press(p, "showRide")
     with p.expect_download() as download:
         press(p, "tcx")
     download.value.save_as(folder / "Mapped.tcx")
-    assert "<Position><LatitudeDegrees>47.36" in (folder / "Mapped.tcx").read_text()
+    assert "<Position>" not in (folder / "Mapped.tcx").read_text()
     press(p, "close")
     press(p, "home")
     expect(action(p, "doneToday")).to_be_visible()
