@@ -11,7 +11,7 @@ Viro is a free indoor cycling app for your smart trainer. You ride real Swiss ro
 
 ![The home screen: today's workout, a Connect trainer button and four routes to choose from](docs/images/home.webp)
 
-> **Status:** Viro is young. It is one person’s project, shared in the hope that it is useful. Read [What you need](#what-you-need) to see what has been tested.
+> **Status: beta.** Viro is young and still changing, so expect rough edges. It is one person’s project, shared in the hope that it is useful. Read [What you need](#what-you-need) to see what has been tested.
 
 ## Contents
 
