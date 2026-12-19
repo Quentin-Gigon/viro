@@ -3,7 +3,7 @@
 // ride goes from this browser straight to Strava (Strava's API allows that from any page).
 // Nothing here runs until the rider presses a button, and nothing here stands between the rider
 // and the FIT file: every failure says what to do next, and Download FIT stays on the same screen.
-import { buildFit, rideName, rideDescription } from './export.mjs';
+import { buildFit, hasPositions, rideName, rideDescription } from './export.mjs';
 
 const KEY = 'viro-strava',
   API = 'https://www.strava.com/api/v3',
@@ -216,6 +216,7 @@ const fileName = (ride) => 'viro-' + new Date(ride.startedAt).toISOString().repl
  * Throws a StravaError whose message is for the rider and whose next says what to offer.
  * The FIT says cycling / virtual activity, so Strava files it as a Virtual Ride by itself; the
  * sport_type update afterwards makes sure, and a refusal there is reported rather than hidden.
+ * A ride whose file carries course positions is never flagged as a trainer ride (Strava would drop its map).
  */
 export async function sendToStrava(ride, course, say, { again = false } = {}) {
   const k = read(KEY),
@@ -228,7 +229,10 @@ export async function sendToStrava(ride, course, say, { again = false } = {}) {
   const form = new FormData();
   form.append('file', new Blob([buildFit(ride, { course })], { type: 'application/octet-stream' }), fileName(ride));
   form.append('data_type', 'fit');
-  form.append('trainer', '1');
+  // Strava hides the map and elevation of a trainer-flagged ride. A file with course positions must not
+  // carry the flag; one without has no map to lose, and Strava would mark it as a trainer ride anyway.
+  const mapped = hasPositions(ride, course);
+  if (!mapped) form.append('trainer', '1');
   form.append('external_id', fileName(ride));
   form.append('name', rideName(ride));
   form.append('description', rideDescription(ride));
@@ -270,7 +274,8 @@ export async function sendToStrava(ride, course, say, { again = false } = {}) {
   const put = await fetch(API + '/activities/' + id, {
     method: 'PUT',
     headers: auth,
-    body: new URLSearchParams({ sport_type: 'VirtualRide', trainer: 'true' }),
+    // trainer is left out when the file has positions: not sending it changes nothing, so the map stays.
+    body: new URLSearchParams(mapped ? { sport_type: 'VirtualRide' } : { sport_type: 'VirtualRide', trainer: 'true' }),
   }).catch(() => null);
   if (!put || !put.ok) {
     if (put) report('sport_type', put.status, await put.json().catch(() => ({})));

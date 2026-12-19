@@ -57,7 +57,7 @@ test('uploads the FIT as a Viro virtual ride and reports a refused sport update'
   assert.equal(upload.headers.Authorization, 'Bearer acc');
   const form = upload.body;
   assert.equal(form.get('data_type'), 'fit');
-  assert.equal(form.get('trainer'), '1');
+  assert.equal(form.has('trainer'), false); // a course with positions: Strava would hide the map
   assert.equal(form.get('name'), 'Viro: Zürich Lakefront');
   assert.equal(form.get('description'), 'Ridden indoors on Viro · Endurance.');
   assert.equal(form.get('external_id'), 'viro-20261219T070000Z.fit');
@@ -65,8 +65,38 @@ test('uploads the FIT as a Viro virtual ride and reports a refused sport update'
   assert.equal(new TextDecoder().decode(file.subarray(8, 12)), '.FIT');
   const put = calls.find((c) => c.method === 'PUT');
   assert.equal(put.body.get('sport_type'), 'VirtualRide');
+  assert.equal(put.body.has('trainer'), false);
   assert.deepEqual(said.at(-1), ['Your ride is on Strava, but Strava did not confirm it as a Virtual Ride (403). Check the sport on Strava.', '555']);
   assert.equal(sentActivity('ride-1'), '555');
+});
+
+test('a ride without course positions keeps the trainer flag, on the upload and the update', async () => {
+  for (const noPositions of [null, undefined, { points: [[0, 0, 0, 0]] }]) {
+    signIn();
+    calls.length = 0;
+    routes = [
+      ['/uploads', () => [201, { id_str: '5', activity_id: 6, error: null }]],
+      ['/activities/6', () => [200, {}]],
+    ];
+    await sendToStrava({ ...ride, id: 'ride-aurora' }, noPositions, () => {});
+    assert.equal(calls.find((c) => c.method === 'POST').body.get('trainer'), '1');
+    const put = calls.find((c) => c.method === 'PUT').body;
+    assert.equal(put.get('sport_type'), 'VirtualRide');
+    assert.equal(put.get('trainer'), 'true');
+  }
+});
+
+test('the trainer flag follows the same decision as the positions in the FIT', async () => {
+  const { buildFit, hasPositions } = await import('../studio/export.mjs');
+  for (const c of [course, null, { points: [[0, 0, 0, 0]] }]) {
+    signIn();
+    calls.length = 0;
+    routes = [['/uploads', () => [201, { id_str: '5', activity_id: 6, error: null }]], ['/activities/6', () => [200, {}]]];
+    await sendToStrava({ ...ride, id: 'ride-agree' }, c, () => {});
+    const flagged = calls.find((c) => c.method === 'POST').body.get('trainer') === '1';
+    assert.equal(flagged, !hasPositions(ride, c));
+    assert.equal(buildFit(ride, { course: c }).length > buildFit(ride).length, hasPositions(ride, c));
+  }
 });
 
 test('a confirmed sport update, a duplicate and a forgotten sign-in', async () => {

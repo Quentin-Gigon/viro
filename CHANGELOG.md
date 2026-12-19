@@ -10,6 +10,7 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 - A ride Strava already has counts as sent. Saved rides can be sent or retried from **History**.
 - **Ride settings** shows the connected Strava account, with **Connect again** and **Disconnect Strava** (which revokes Viro’s access at Strava).
 - Viro now also asks Strava for the optional “View data about your private activities” permission, so uploads can be marked as a Virtual Ride when activities are private by default. Only “Upload your activities” is required.
+- **Send to Strava** no longer flags a ride on a surveyed course (Zürich, Buchenegg, the Furka Pass) as a trainer ride, so Strava shows it as a Virtual Ride with its map and elevation. Rides without course positions, such as Aurora Valley, keep the trainer flag.
 
 ## 2026-12-19: first public build
 

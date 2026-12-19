@@ -35,6 +35,9 @@ export function coursePositions(ride, course) {
   });
 }
 
+/** Whether buildFit and buildTcx put positions in the file for this ride and course. Strava hides the map of a trainer-flagged ride, so Send to Strava asks this and nothing else. */
+export const hasPositions = (ride, course) => coursePositions(ride, course) != null;
+
 /** The name and description an uploaded or downloaded ride carries, e.g. "Viro: Zürich Lakefront". */
 export function rideName(ride) {
   return APP + ': ' + (ride.courseName || ride.title || 'Indoor ride');

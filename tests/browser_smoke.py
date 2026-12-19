@@ -506,7 +506,7 @@ def test_strava(p, context, app, url):
     from urllib.parse import parse_qs, urlsplit
 
     fake = {"upload": (403, {"message": "Forbidden", "errors": [{"resource": "Application", "field": "athletes", "code": "limit exceeded"}]}),
-            "authorize": [], "scope": "read", "uploads": 0}
+            "authorize": [], "scope": "read", "uploads": 0, "trainer": []}
 
     def start(route):
         # Playwright sees only the first address of a redirect chain: ask the real Viro server where
@@ -525,12 +525,14 @@ def test_strava(p, context, app, url):
             return route.fulfill(status=200, json={})
         if path == "/api/v3/uploads" and req.method == "POST":
             fake["uploads"] += 1
+            fake["trainer"].append(("upload", b'name="trainer"' in (req.post_data_buffer or b"")))
             assert req.headers["authorization"] == "Bearer acc"
             status, body = fake["upload"]
             return route.fulfill(status=status, json=body)
         if path.startswith("/api/v3/uploads/"):
             return route.fulfill(status=200, json={"id_str": "7", "activity_id": 321, "error": None})
         if path == "/api/v3/activities/321" and req.method == "PUT":
+            fake["trainer"].append(("update", b"trainer=" in (req.post_data_buffer or b"")))
             return route.fulfill(status=200, json={"id": 321})
         raise AssertionError("unexpected Strava call " + req.method + " " + req.url)
 
@@ -565,6 +567,10 @@ def test_strava(p, context, app, url):
     press(p, "strava")
     expect(status).to_contain_text("Your ride is on Strava as a Virtual Ride.")
     expect(status.locator("a[href='https://www.strava.com/activities/321']")).to_be_visible()
+    # The trainer flag is on the upload and the update together, or on neither: a ride with course
+    # positions must not carry it (Strava hides the map of a trainer ride). Unit tests pin which.
+    sent = fake["trainer"][-2:]
+    assert [k for k, _ in sent] == ["upload", "update"] and sent[0][1] == sent[1][1], fake["trainer"]
     expect(p.locator('button[data-action="strava"]')).to_be_disabled()
     expect(p.locator('button[data-action="strava"]')).to_have_text("On Strava")
     # This browser forgot it was sent; Strava says duplicate: that is a success, not an error.
