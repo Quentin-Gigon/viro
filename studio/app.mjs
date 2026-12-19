@@ -426,7 +426,7 @@ function about() {
   modal(
     'About Viro',
     `<div class="brand">${mark()}</div><p>A private cycling studio for your trainer. Pair in Viro Rider on Mac, the native iOS app, or Chrome or Edge on Mac. Your phone can also serve as a remote.</p>
-   <h3>On the bike</h3><p>Use ← and → to shift, Space to pause, H to hide panels and F for full screen. C cycles the camera, and 1 to 5 pick behind, rider’s eyes, side, front or drone. In ERG, shifting adjusts the target by 5 W. Stop if anything hurts.</p>
+   <h3>On the bike</h3><p>Use ← and → to shift, Space to pause, H to hide panels and F for full screen. C cycles the camera, and 1 to 5 pick behind, rider’s eyes, side, front or drone. E switches ERG on or off for the ride; in ERG, shifting changes the target by 5 W. Stop if anything hurts.</p>
    <h3>Data & accuracy</h3><p>Power comes from the trainer. Heart rate and cadence need sensor data. Speed, distance and ascent are virtual. Average power includes coasting. Target time counts readings within 10% or 10 W, whichever is larger.</p>
    <p>Flat-road limits are alerts. Ease off if you go over. Gear changes use Zwift virtual gears on trainers that support them, otherwise simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this tab. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
    <h3>Credits</h3><p>Built on Jamie Marsland’s Golden Hour Ride. Three.js, Barlow by Jeremy Tribby, Poly Haven surface textures. <a href="./credits.txt" target="_blank" rel="noopener">Licences and credits</a>.</p>
@@ -600,6 +600,21 @@ async function act(a, id, el) {
       }
       break;
     }
+    case 'deleteRide':
+      modal(
+        'Delete this ride?',
+        `<p>This removes ${esc(reading.title)} from your ride log and your coach’s history. Rides already on Strava stay there.</p><div class="row">${button('deleteConfirmed', 'Delete', 'primary') + button('close', 'Cancel', 'soft')}</div>`,
+      );
+      break;
+    case 'deleteConfirmed':
+      await api('ride/delete', { id: reading.id });
+      await dropLocal(reading.id).catch(() => {});
+      reading = null;
+      close();
+      await refresh(false, true);
+      navigate('history');
+      toast('Ride deleted.');
+      break;
     case 'discardLocal':
       modal(
         'Discard local ride?',
@@ -685,6 +700,8 @@ document.addEventListener('keydown', (e) => {
     ' ': 'pause',
     h: 'focus',
     f: 'fullscreen',
+    e: 'erg',
+    E: 'erg',
     Escape: 'pause',
   }[e.key];
   if (a) {

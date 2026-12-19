@@ -172,7 +172,7 @@ class Live:
     def press(self, data):
         with self.lock:
             store.require(not self.expired() and data.get("id") == self.value["id"], "Ride ended")
-            store.require(data["action"] in ("up", "down", "pause", "ease", "camera"), "Invalid button")
+            store.require(data["action"] in ("up", "down", "pause", "ease", "camera", "erg"), "Invalid button")
             store.require(self.value["phase"] == "active", "Ride not active")
             if data["action"] == "pause":
                 self.commands.clear()
@@ -320,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/ride":
                 result = store.save_ride(data)
                 self.server.live.recorded(result["id"])
+            elif self.path == "/api/ride/delete":
+                result = store.delete_ride(data["id"])
             elif self.path == "/api/feedback":
                 result = store.annotate(data["id"], data)
             elif self.path == "/api/live":

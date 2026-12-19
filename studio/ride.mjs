@@ -81,6 +81,7 @@ function markup(run) {
             <div id="shiftPanel" class="gear-controls" ${!run.canShift ? 'hidden' : ''}>
             ${control('down', 'minus', 'Easier')}<div><small id="gearLabel">${run.isErg ? 'Adjust' : 'Gear'}</small><b id="gear">6</b></div>${control('up', 'plus', 'Harder')}
             </div>
+            ${run.canErg ? button('erg', 'ERG <b id="ergState">' + (run.isErg ? 'on' : 'off') + '</b>', 'erg-toggle', 'id="ergButton" aria-pressed="' + run.isErg + '" title="Switch ERG on or off (E)"') : ''}
             ${run.planned && !run.limited ? control('skip', 'skip', 'Skip to next step') : ''}
             ${control('pause', 'pause', 'Pause ride') + control('finish', 'stop', 'Finish ride', 'finish')}
           </div>
@@ -311,7 +312,7 @@ export class RideView {
         this.beginning = true;
         await this.releasing;
         if (!r.active || this.stopped) return;
-        await this.trainer.begin(r.mode);
+        await this.trainer.begin(r.control);
       }
       if (!r.active || this.stopped) return;
       // Ease into ERG. Avoid asking the trainer to raise brake torque at low cadence.
@@ -328,6 +329,23 @@ export class RideView {
     } finally {
       this.beginning = false;
     }
+  }
+  // ERG on or off for the rest of this ride. The trainer is released (level, easy, Zwift gear reset)
+  // and taken again in the new mode on the next tick, through the same path as pause and resume.
+  toggleErg() {
+    const r = this.run;
+    if (this.stopped || this.finishing || !r.setErg(!r.isErg)) return;
+    this.spinAt = r.elapsed; // ERG eases in from a light load again
+    if (!r.demo && (this.trainer.active || this.beginning)) this.releasing = this.trainer.easy();
+    if (!r.isErg) this.gearing();
+    toast(
+      r.isErg
+        ? 'ERG on · holding ' + r.target + ' W' + (r.freeErg ? ' · shift to change by 5 W' : '')
+        : 'ERG off · shift gears to set your power',
+      2600,
+    );
+    this.draw();
+    this.command();
   }
   // Follow the trainer: virtual gears while its Zwift service answers, simulated gears otherwise.
   gearing() {
@@ -407,8 +425,15 @@ export class RideView {
     $('targetRow').hidden = r.target == null;
     text('target', num(r.target));
     text('grade', (r.grade > 0 ? '+' : '') + r.grade.toFixed(1) + '%');
-    text('gear', r.isErg ? (r.bias > 0 ? '+' : '') + r.bias + ' W' : r.gear);
-    text('gearLabel', r.isErg ? 'Adjust' : r.virtual ? 'Gear · ' + r.topGear : 'Gear');
+    text('gear', this.adjustText());
+    text('gearLabel', r.freeErg ? 'Target' : r.isErg ? 'Adjust' : r.virtual ? 'Gear · ' + r.topGear : 'Gear');
+    const erg = $('ergButton');
+    if (erg) {
+      erg.hidden = !r.canErg;
+      erg.setAttribute('aria-pressed', String(r.isErg));
+      erg.classList.toggle('on', r.isErg);
+      text('ergState', r.isErg ? 'on' : 'off');
+    }
     // The question riders ask on a climb: how far, and how much higher.
     const top = crest(r.route, pos.meters);
     text('climbLabel', top ? 'To the top' : 'Road ahead');
@@ -421,7 +446,7 @@ export class RideView {
       step ? timeText(Math.ceil(step.remaining)) + ' left · ' + step.label : 'Lap ' + (pos.lap + 1),
     );
     text('nextStep', step?.next ? 'Next · ' + step.next.label : step ? 'Final step' : modes[r.mode]);
-    text('modeLabel', modes[r.mode]);
+    text('modeLabel', modes[r.control]);
     $('shiftPanel').hidden = !r.canShift;
     const waiting =
       !r.demo && v.watts == null && performance.now() - this.armAt > 10000
@@ -476,6 +501,11 @@ export class RideView {
             (r.distance >= last.distance ? 'ahead' : 'behind'),
         );
     }
+  }
+  adjustText() {
+    const r = this.run;
+    if (r.freeErg) return r.target + ' W';
+    return r.isErg ? (r.bias > 0 ? '+' : '') + r.bias + ' W' : String(r.gear);
   }
   shift(dir) {
     const r = this.run;
@@ -621,6 +651,7 @@ export class RideView {
     const r = this.run;
     if (this.stopped) return;
     if (a === 'down' || a === 'up') this.shift(a === 'up' ? 1 : -1);
+    if (a === 'erg') this.toggleErg();
     if (a === 'pause' && r.phase !== 'paused') this.pause();
     if (a === 'finish') {
       if (r.phase !== 'paused') this.pause();
@@ -637,6 +668,7 @@ export class RideView {
       }
       this.controlIssue = false;
       r.mode = 'observe';
+      r.erg = null;
       await this.resume();
     }
     if (a === 'repair') {
@@ -700,7 +732,10 @@ export class RideView {
           ack: this.ack,
           value: {
             id: r.id,
-            mode: r.mode,
+            mode: r.control,
+            erg: r.isErg,
+            canErg: r.canErg,
+            adjust: this.adjustText(),
             gear: r.gear,
             bias: r.bias,
             demo: r.demo,
@@ -739,6 +774,7 @@ export class RideView {
         if (c.action === 'pause') this.pause('Paused from your other screen.');
         else if (c.action === 'up' || c.action === 'down') this.shift(c.action === 'up' ? 1 : -1);
         else if (c.action === 'ease') this.shift(-1);
+        else if (c.action === 'erg') this.toggleErg();
         else if (c.action === 'camera') this.setView(nextView(this.view));
       }
     } catch {
@@ -760,6 +796,7 @@ export function openRemote(exit) {
       <div class="remote-watts"><b id="remoteWatts"></b> W <span id="remoteTarget"></span></div>
       <div class="remote-values"><span id="remoteHr"></span><span id="remoteRpm"></span><span id="remoteClock"></span></div>
       <div class="remote-actions"><button id="remDown" aria-label="Easier">${icon('minus', 48)}</button><div id="remoteGear"></div><button id="remUp" aria-label="Harder">${icon('plus', 48)}</button></div>
+      <button id="remErg" class="soft" aria-pressed="false">ERG <b id="remErgState">off</b></button>
       <button id="remPause" class="primary">${icon('pause')} Pause ride</button>
       <button id="remCamera" class="soft">${icon('camera')} Change view</button>
       <p class="sub">Resume or finish on the rider screen.</p>
@@ -788,6 +825,7 @@ export function openRemote(exit) {
   $('remUp').onclick = () => press('up');
   $('remPause').onclick = () => press('pause');
   $('remCamera').onclick = () => press('camera');
+  $('remErg').onclick = () => press('erg');
   async function update() {
     if (closed || busy) return;
     busy = true;
@@ -820,8 +858,18 @@ export function openRemote(exit) {
     text('remoteClock', timeText(v.elapsed));
     text(
       'remoteGear',
-      v.mode === 'erg' ? v.bias + ' W' : v.mode === 'observe' ? 'Sensors' : 'Gear ' + v.gear,
+      v.mode === 'observe'
+        ? 'Sensors'
+        : v.adjust != null
+          ? (v.erg ? 'ERG ' : 'Gear ') + v.adjust
+          : v.mode === 'erg'
+            ? v.bias + ' W'
+            : 'Gear ' + v.gear,
     );
+    $('remErg').hidden = v.canErg === false || v.mode === 'observe';
+    $('remErg').setAttribute('aria-pressed', String(!!v.erg));
+    text('remErgState', v.erg ? 'on' : 'off');
+    $('remErg').disabled = v.phase !== 'active';
     $('remDown').disabled = $('remUp').disabled = v.phase !== 'active' || v.mode === 'observe';
     $('remPause').disabled = $('remCamera').disabled = v.phase !== 'active';
   }

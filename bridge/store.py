@@ -288,6 +288,14 @@ def annotate(ride_id, values):
     return summary
 
 
+def delete_ride(ride_id):
+    require(isinstance(ride_id, str) and ID.fullmatch(ride_id), "Invalid ride ID")
+    with connection() as db:
+        deleted = db.execute("DELETE FROM rides WHERE id=?", (ride_id,)).rowcount
+    require(deleted, "Unknown ride")
+    return dict(id=ride_id, deleted=True)
+
+
 def get_ride(ride_id):
     with connection() as db:
         row = db.execute("SELECT summary,samples FROM rides WHERE id=?", (ride_id,)).fetchone()

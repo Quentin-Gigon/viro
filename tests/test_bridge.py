@@ -202,6 +202,16 @@ class BridgeTests(unittest.TestCase):
             store.save_ride(dict(r, startedAt=r["startedAt"] - 1000))
         self.assertEqual(store.agenda()["history"], [saved])
 
+    def test_delete_ride(self):
+        r = workout()
+        store.save_ride(r)
+        self.assertEqual(store.delete_ride(r["id"]), dict(id=r["id"], deleted=True))
+        self.assertEqual(store.agenda()["history"], [])
+        self.assertIsNone(store.get_ride(r["id"]))
+        for bad in (r["id"], "x", None, "../../etc"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                store.delete_ride(bad)
+
     def test_missing_sensors_and_pauses(self):
         r = workout(40)
         for i, x in enumerate(r["samples"]):
@@ -257,11 +267,11 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(live.read(), real)
             with self.assertRaises(ValueError):
                 live.press(dict(id=real["id"], action="resume"))
-            for action in ("up", "down", "camera"):
+            for action in ("up", "down", "camera", "erg"):
                 live.press(dict(id=real["id"], action=action))
             packet = lambda ack=0: live.pulse(dict(value=real, key=key, ack=ack))["commands"]
-            self.assertEqual([x["n"] for x in packet()], [1, 2, 3])
-            self.assertEqual([x["action"] for x in packet(1)], ["down", "camera"])
+            self.assertEqual([x["n"] for x in packet()], [1, 2, 3, 4])
+            self.assertEqual([x["action"] for x in packet(1)], ["down", "camera", "erg"])
             live.press(dict(id=real["id"], action="pause"))
             self.assertEqual([x["action"] for x in packet()], ["pause"])
             clock.return_value = 106
@@ -313,6 +323,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(route("/", remote)[0], 200)
         self.assertEqual(route("/api/agenda", remote)[0], 200)
         self.assertEqual(route("/api/ride", remote, True)[0], 403)
+        self.assertEqual(route("/api/ride/delete", remote, True)[0], 403)
         headers = {**remote, "Origin": "https://" + domain, "Content-Type": "application/json"}
         self.assertEqual(route("/api/ride", headers, True)[0], 400)
         self.assertEqual(
