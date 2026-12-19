@@ -85,7 +85,7 @@ def read_tile(key, cache):
         data = path.read_bytes()
     else:
         url = f"https://data.geo.admin.ch/ch.swisstopo.swissalti3d/{item}/{filename}"
-        req = urllib.request.Request(url, headers={"User-Agent": "golden-hour-ride/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "viro-course-builder/1.0"})
         with urllib.request.urlopen(req, timeout=60) as response:
             data = response.read()
     if hashlib.sha256(data).hexdigest() != digest:

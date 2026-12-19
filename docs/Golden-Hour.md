@@ -1,5 +1,7 @@
 # Golden Hour Ride
 
+> This is the documentation of Jamie Marsland’s original Golden Hour Ride, which Viro builds on. Its files (the root `index.html`, `port.html`, `assets/`, `remote/`, `deploy.sh` and `video/`) are kept in this repository for reference and attribution, but they are not part of Viro. For Viro, start with the [README](../README.md).
+
 A proof-of-concept indoor cycling ride that runs in the browser (Three.js, one `index.html`).
 
 Live: https://golden-hour-ride.space.fast/ · Leckhampton loop: https://golden-hour-ride.space.fast/?course=leckhampton · The Four Seasons: https://golden-hour-ride.space.fast/?season=autumn · Atlantic Coast: https://golden-hour-ride.space.fast/?theme=coast

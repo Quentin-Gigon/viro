@@ -1,101 +1,176 @@
 # Viro
 
-A self-hosted indoor cycling app with Swiss roads, guided workouts, Bluetooth trainer control and a phone remote. Ride on your own or let a local coach deliver a dated session. The app works without a subscription, cloud account or AI key.
+Viro is a free indoor cycling app for your smart trainer. You ride real Swiss roads, or a fantasy valley, in your web browser, with workouts, gears and a phone remote. No account, no subscription, and your rides stay on your own computer.
 
-![A demo ride along Lake Zürich with live power, a map and a workout timeline](docs/images/zurich.webp)
+![Riding along Lake Zürich: the rider from behind, live power, cadence, speed and gear at the bottom, the road profile at the top right](docs/images/ride-zurich.webp)
 
-## First ride
-
-You need Python 3.9 or newer with time zone data. The web app and server have no additional runtime dependencies.
-
-1. On Mac, double-click **Start Viro.command**. On any supported computer you can also run `python3 bridge/server.py` from this folder.
-2. Open [localhost:8791](http://localhost:8791/) in Chrome or Edge on the computer beside your trainer. Leave the server running. **Preview** works without a trainer and never writes a ride.
-3. For your first hardware check, choose **Flat road**. Close other training apps. Pedal to wake the trainer, select **Connect trainer** and choose your KICKR or another compatible trainer. Confirm the device name. The timer waits for measured power. A paired trainer can take you straight into the session.
-4. Pedal gently. Check power and cadence. Try one easier shift, pause and check that resistance releases. If the connection drops or resistance feels wrong, stop pedalling. On a session shorter than a minute, use **Finish ride → Discard short pairing test** twice to keep a setup test out of the log.
-5. To keep a ride, use **Finish ride → Finish & save**. Add effort, back comfort and a short note. Open **History** to inspect the power trace, step averages or download FIT and TCX.
-
-[Home screen](docs/images/home.webp) · [Phone layout](docs/images/aurora.webp) · [Apple clients](ios/README.md) · [Coach and private hosting](docs/coach.md) · [Research and alternatives](docs/research.md)
-
-### Riding
-
-- **Flat road** keeps terrain resistance off. Use the gears to follow targets yourself. Virtual speed still follows the terrain.
-- **Terrain** adds a configurable share of the road gradient. The settings screen controls hill feel. The simulation limits requested gradients to −5% to +8%.
-- **ERG** asks the trainer to hold a structured power target. Start spinning before adding resistance. Power ramps in gently. Low cadence or missing power pauses the session. Only use ERG on a suitable workout with targets in every block.
-- **Sensors only** records without changing trainer resistance. A trainer exposing Cycling Power without an FTMS control point uses this mode.
-- **Devices** pairs an optional Bluetooth heart-rate strap and compatible Zwift Ride or OpenBikeControl buttons. On Zwift Ride bars, the Y button changes the camera view. Cadence comes from the trainer when available. Button firmware varies.
-- **Gears.** A trainer that answers on Zwift’s own Bluetooth service (Zwift Hub, KICKR CORE with Zwift Cog) gets 24 virtual gears: Viro sends a gear ratio and the road slope, like Zwift’s virtual shifting. Other trainers, coach-limited rides, or a trainer that does not answer get 18 simulated gears as FTMS slope offsets. If the Zwift service stops answering mid-ride, Viro switches to simulated gears without pausing. **Ride settings → Simulated gears only** forces the old behaviour. ERG always uses FTMS. The Zwift protocol is unofficial and reverse engineered. Check it on your own trainer first.
-
-| Control | Action |
+| | |
 | --- | --- |
-| Left and right arrows or − and + | Shift easier or harder, or change the ERG target by 5 W |
-| Space or Escape | Pause. Resume on the rider screen. |
-| H | Hide or show panels |
-| F | Full screen when the browser supports it |
-| C, or 1 to 5 | Change the camera: behind the rider, rider’s eyes, side, front or drone. The camera button does the same. Viro remembers the view on this device. |
-| Phone remote | Read power, targets and timing, shift, pause or change the camera view from a second screen |
+| ![Climbing the Furka Pass](docs/images/ride-furka.webp) | ![Aurora Valley, a fictional loop under the northern lights](docs/images/ride-aurora.webp) |
+| The Furka Pass, built from Swiss survey data | Aurora Valley, a fictional night loop |
 
-Preview has no trainer output. Power and heart-rate ceilings in flat mode are alerts. A rider can exceed those numbers by pedalling harder. Stop for pain or an unexpected resistance change. Bluetooth interruptions can leave a trainer at its previous setting. Give it time to release before resuming.
+![The home screen: today's workout, a Connect trainer button and four routes to choose from](docs/images/home.webp)
 
-**Ride settings → Scenery → Automatic** uses lighter 3D on phones, tablets and narrow windows. The camera follows the screen refresh rate between confirmed positions. Reduce Motion removes camera sway and wind effects, and cuts between camera views instead of swooping. On a slower computer try **Light 3D** or **Map and workout only**. Scenery settings have no effect on the trainer or recording clock.
+> **Status:** Viro is young. It is one person’s project, shared in the hope that it is useful. Read [What you need](#what-you-need) to see what has been tested.
 
-### Courses and workouts
+## Contents
 
-- Zürich Lakefront runs from Bürkliplatz to Küsnacht and back. Buchenegg and Furka are one-way climbs. The courses repeat from the start when you reach the end. Aurora Valley is a fictional loop under the northern lights.
-- The three Swiss maps, distances, climbing profiles and grades use [OpenStreetMap and swisstopo data](studio/routes/SOURCES.md). Three.js renders an original moving illustration. Landmarks are approximate. The imagery and bends are artistic, and the app provides no outdoor navigation.
-- **Import GPX** uses a continuous track of 100 m to 600 km. The coordinates stay in the tab. Without complete elevations the route is flat. A ride saves its course name and virtual altitude.
-- **Workouts** contains a library, a block editor and a ZWO importer. Supported blocks include warm-ups, constant power, ramps, repeated intervals, free riding and cool-downs. Opening cues are carried across. Unsupported block types are reported. Confirm your FTP before importing or exporting percentage-based workouts. A local coach can prescribe fixed watts.
-- **Ride settings** control rider mass, FTP, hill feel, scenery quality, chimes, spoken cues, the previous-ride gap and remote access. These settings and personal workout templates live in this browser. Turn off spoken cues if you prefer to avoid system speech services.
+- [What you need](#what-you-need)
+- [Getting started on a Mac](#getting-started-on-a-mac)
+- [Windows and Linux](#windows-and-linux)
+- [Riding](#riding)
+- [After the ride](#after-the-ride)
+- [Troubleshooting](#troubleshooting)
+- [Privacy](#privacy)
+- [Roadmap, feedback and contributing](#roadmap-feedback-and-contributing)
+- [Credits and licence](#credits-and-licence)
 
-### Saving and privacy
+## What you need
 
-Sessions stay in `~/Library/Application Support/SihlRide/rides.sqlite` on the host by default. Set `SIHL_HOME` to choose another private directory. The server uses Europe/Zurich for plan dates. Set `SIHL_TIMEZONE` to choose another IANA time zone. Protect this folder and use a personal browser profile. The HTTP server binds to loopback and trusts people using that computer. Do not expose its port publicly.
+- **A smart trainer with Bluetooth.** Viro talks to trainers over the standard Bluetooth fitness protocol (called FTMS), which most trainers from the last few years support. A trainer that only reports power can still record a ride, but Viro cannot change its resistance.
+- **A computer** to run Viro and show the ride. Today that means **a Mac**. See [Windows and Linux](#windows-and-linux).
+- **Google Chrome or Microsoft Edge** on that computer. These browsers can talk to Bluetooth devices. Safari and Firefox cannot, so they can show Viro but cannot pair a trainer.
+- Optional: a Bluetooth heart-rate strap, Zwift Ride or OpenBikeControl handlebar buttons, and a phone to use as a [remote](#phone-remote).
 
-The browser stores an interrupted ride in IndexedDB roughly every ten active seconds and on pause. Open **History** to save a partial activity or resume the same eligible ride after reconnecting. Resume requires the same day, course and prescription. A changed plan, skipped block or temporary GPX leaves the partial-save option. Clearing browser data removes unsent copies. If a finish happens offline, the browser retries when it reconnects or you next open the app. A fresh live start checks the server. The optional service worker stores only public app assets for offline preview.
+### What has been tested
 
-The ride log uses one sample per active second. Average power includes recorded zeros. Time on target means within 10 W or 10%, whichever is greater. Normalised power uses the fourth-power mean of 30-second rolling power, with a fresh window after interruptions. Speed, distance and ascent are virtual. The app never fabricates missing heart rate or cadence. FIT is the main ride file: Strava files it as a Virtual Ride (cycling, virtual activity) and Garmin Connect as virtual cycling. TCX remains for other tools. Rides on the three Swiss courses carry the course's map positions by default, so Strava and Garmin draw the route. Turn off **Ride settings → Add the Swiss course map to ride files and Strava** to leave them out. They are public course coordinates, never your location. A course repeated past its end jumps back to the start. Aurora Valley and imported GPX rides have no positions. Both formats omit hardware serials. Uploads happen only when you press **Send to Strava** or download a file yourself. Garmin Connect acceptance and hardware-specific behavior require a real-device check.
+Be aware of how far testing goes today:
 
-### Strava
+- **On real hardware:** Viro is developed and ridden on a Mac with a Wahoo KICKR CORE and Zwift Ride handlebars.
+- **Only against a simulated trainer:** everything else. The automated tests drive Viro in Chrome with a simulated trainer, heart-rate strap and handlebars. Other trainer brands, Edge, and Windows or Linux have not been tried.
+- **Zwift-style virtual shifting is experimental.** On a trainer that speaks Zwift’s own protocol (Zwift Hub, KICKR CORE with Zwift Cog), Viro offers 24 virtual gears. This has only been tested against a simulated trainer so far. On every other trainer, or if anything goes wrong, Viro uses its 18 simulated gears instead, without pausing your ride.
 
-**Send to Strava** appears on the ride summary once the server has a Strava API app. It uploads the FIT file named "Viro: {course}" and marks it as a Virtual Ride. If Strava refuses that update, the summary tells you. The first time, a small window opens for Strava's sign-in. The sign-in key stays in that browser. The server only holds the app's client secret and swaps sign-in codes for keys at `/api/strava/config`, `/api/strava/start` and `/api/strava/token`. It keeps no rider data. With no keys the routes report "not configured" and the button stays hidden.
+If you ride Viro on other equipment, please [tell us how it went](#roadmap-feedback-and-contributing).
 
-1. At [strava.com/settings/api](https://www.strava.com/settings/api), create an API application. Set **Authorization Callback Domain** to your Mac's Tailscale name without the port, for example `your-mac.your-tailnet.ts.net`. Strava always allows `localhost`. Viro sends riders back to `https://<tailscale name>:<port>/strava.html` or `http://localhost:8791/strava.html`, depending on the address you opened it at.
-2. Add a `strava` section to the private config, `~/Library/Application Support/SihlRide/private.json` (or `$SIHL_HOME/private.json`). Keep the other keys and the file's 600 mode:
+## Getting started on a Mac
 
-   ```json
-   {
-     "domain": "…", "owner": "…", "linked": false, "defaults": {},
-     "strava": { "client_id": "12345", "client_secret": "<40-character secret from the Strava API page>" }
-   }
-   ```
+You do not need to know Terminal or git. The first start takes about five minutes.
 
-   `bridge/private_config.py` keeps this section when it rewrites the file.
-3. Restart the Viro server. The menu bar app and **Start Viro.command** pass this file with `--config`. The server then prints "Strava uploads are set up."
+1. **Install Google Chrome** from [google.com/chrome](https://www.google.com/chrome/) if you do not have it. Microsoft Edge works too.
+2. **Download Viro.** At the top of this page, click the green **Code** button, then **Download ZIP**. Your Mac unzips it into your Downloads folder as **viro-main**. If it stays a `.zip` file, double-click it. Move the **viro-main** folder somewhere it can stay, for example your Documents folder.
+3. **Start Viro.** Open the folder and double-click **Start Viro** (it may show as **Start Viro.command**).
+   - **The first time, macOS blocks it**, because Viro is not from the App Store. Click **Done** (or **OK**). Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the message about Start Viro. Confirm with your password or Touch ID, then choose **Open Anyway** again. You only do this once.
+   - **If your Mac offers to install the “command line developer tools”**, click **Install** and wait for it to finish (several minutes). Viro needs the Python that comes with them. Then double-click **Start Viro** again. The Terminal window explains this too.
+4. **Viro opens.** A Terminal window says “Viro is running”, and Chrome opens Viro at `http://localhost:8791/`. **Keep the Terminal window open while you ride.** It is the part of Viro that saves your rides. To try the app without a trainer, click **Preview**. Preview never saves anything.
+5. **Pair your trainer.**
+   - Close Zwift, the Wahoo app and any other app that might be connected to the trainer. A trainer talks to one app at a time.
+   - Pedal a few strokes to wake the trainer.
+   - Click **Connect trainer**. Chrome lists nearby devices. Choose your trainer (not your handlebars) and click **Pair**.
+   - The ride starts when Viro sees your power. Pedal.
+6. **Ride.** For your first ride, choose **Flat road** under the workout (the mode button). Pedal gently, check that power and cadence show, try a shift, and pause once to check that the resistance lets go.
+7. **Finish.** Click the red stop button, then **Finish & save**. You can add how hard it felt and a note.
 
-## Development
+**To stop Viro**, close the Terminal window. If it asks whether to terminate the running process, click **Terminate**. **Next time**, double-click **Start Viro** again.
 
-Run these from the project root with Python and Node.js 22+.
+For a short pairing test you do not want to keep, a ride under a minute offers **Discard short pairing test** when you finish.
 
-```sh
-python3 -m unittest discover -s tests
-node --test tests/*.test.mjs ios/Tests/Bridge.test.mjs
-python3 tools/build_swiss_routes.py --check
-python3 tools/stamp_cache.py --check
-```
+Comfortable with Terminal? You can also run `python3 bridge/server.py` from the folder and open [localhost:8791](http://localhost:8791/). There is also a bicycle menu-bar app; see the [developer guide](docs/development.md).
 
-Run `python3 tools/stamp_cache.py` after editing the public assets. The optional browser tests use Playwright and temporary databases. They do not need Bluetooth equipment.
+## Windows and Linux
 
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install playwright
-.venv/bin/python -m playwright install chromium
-.venv/bin/python tests/browser_smoke.py
-.venv/bin/python tests/scenery_smoke.py
-```
+**Not yet supported.** There is no start button for them, and nobody has tested them.
 
-Use `CHROMIUM_BIN` to override the test browser executable. See [the export verifier](tests/verify_fit.py) for Garmin SDK and XML schema validation. The [Apple guide](ios/README.md) covers native builds and tests. Course rebuild instructions are [with the data](studio/routes/SOURCES.md). [The poster generator](tools/illustrate.py) uses Pillow and NumPy.
+Viro is a web page plus a small Python program, so it may work. If you are comfortable with a terminal and want to try: install Python 3.9 or newer, run `python3 bridge/server.py` from the folder, and open `http://localhost:8791/` in Chrome or Edge. On Windows, first run `py -m pip install tzdata` and then `py bridge\server.py`. On Linux, Chrome’s Bluetooth support may need to be switched on in `chrome://flags`. Please [report what happens](https://github.com/Quentin-Gigon/viro/issues/new/choose).
 
-## Credits and licensing
+**iPhone and iPad:** Safari cannot talk to Bluetooth trainers. Phones work well as a [remote](#phone-remote). There is a native iPhone and iPad app in the source code, but it has to be built with Xcode; it is not in the App Store. See [ios/README.md](ios/README.md).
 
-This project builds on Jamie Marsland’s [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride). Its original app and documentation remain available in the upstream repository and the full checkout. This source bundle needs only the Viro files.
+## Riding
 
-The Viro code and original artwork use the [MIT licence](LICENSE). Keep the [attributions](studio/credits.txt), included dependency licences and [separate course data terms](studio/routes/SOURCES.md) with copies. Third-party product names identify compatible equipment or file formats. This is an independent project.
+### Modes
+
+Choose a mode with the mode button on the home screen (it shows **Terrain** or **Flat road**).
+
+- **Flat road:** the trainer stays flat. You choose the effort with the gears.
+- **Terrain:** you feel the hills. **Ride settings → Hill feel** sets how much of the real gradient you feel.
+- **ERG:** for workouts with power targets. The trainer holds the target power for you, whatever gear or cadence. Start pedalling before the first block.
+- **Sensors only:** Viro records but never changes the resistance. Use this if another app controls the trainer.
+
+### Gears
+
+Shift with the **−** and **+** buttons, the left and right arrow keys, the phone remote, or Zwift Ride handlebar shifters. In ERG, the same buttons lower or raise the target by 5 watts. See [What has been tested](#what-has-been-tested) about virtual shifting.
+
+### Views and the camera
+
+![Three camera views of the same bend: rider's eyes, side and drone](docs/images/cameras.webp)
+
+Five views: behind the rider (the default), the rider’s eyes, side, front and drone.
+
+| Key | What it does |
+| --- | --- |
+| **C** | Next camera view (the camera button on screen and the Y button on Zwift Ride bars do the same) |
+| **1** to **5** | Behind, eyes, side, front, drone |
+| **←** **→** or **−** **+** | Shift easier or harder (in ERG: target −5 or +5 W) |
+| **Space** or **Esc** | Pause |
+| **H** | Hide or show the panels |
+| **F** | Full screen |
+
+Viro remembers your view on each device. On a slower computer, choose **Light 3D** or **Map and workout only** in **Ride settings → Scenery**.
+
+### Workouts and ERG
+
+The **Workouts** tab has a library of rides, from a 20-minute easy spin to longer endurance and tempo sessions. You can build your own workout block by block, or import a `.zwo` file (the workout format Zwift uses). Set your FTP (the power you can hold for about an hour) in **Ride settings** first, because workout targets are based on it. Click **Load workout**, then pair and ride. Choose **ERG** if you want the trainer to hold the targets for you.
+
+### Phone remote
+
+![Viro's phone layout and the phone remote](docs/images/phone.webp)
+
+The phone remote shows your power, heart rate, cadence and time, and lets you shift, pause or change the view. Click **Phone remote** on the home screen. A second window on the same computer works straight away. A real phone needs a free private link with Tailscale, which takes some setup in Terminal: see [Phone remote](docs/phone-remote.md).
+
+### Courses and your own routes
+
+- **Zürich Lakefront** (12.9 km, mostly flat): from Bürkliplatz along the lake to Küsnacht and back.
+- **Buchenegg** (3.8 km, 290 m up) and **Furka Pass** (12.3 km, 890 m up): one-way climbs.
+- **Aurora Valley** (10 km): a fictional loop under the northern lights.
+
+The Swiss roads, distances and climbs come from OpenStreetMap and swisstopo data. The scenery is an artistic illustration, not a photo, and courses repeat from the start when you reach the end.
+
+**Your own route:** click **Import GPX** on the home screen and choose a `.gpx` file (for example exported from Strava, Komoot or Garmin). It must be one continuous track between 100 m and 600 km. If the file has no elevations, the route is flat. The route stays in that browser tab and is not uploaded anywhere.
+
+More detail on modes, gears, scenery and recording: [How Viro rides, saves and records](docs/ride-details.md).
+
+## After the ride
+
+![The ride summary with time, distance, power, a power graph and the Download FIT button](docs/images/summary.webp)
+
+- **Download the ride file.** The summary has **Download FIT**. You can also open any ride later from the **History** tab. FIT is the file Strava, Garmin Connect and most training apps accept. TCX is there for older tools.
+- **Upload to Strava by hand.** Go to [strava.com/upload/select](https://www.strava.com/upload/select) and choose the FIT file. Strava files it as a Virtual Ride. Rides on the Swiss courses include the course map, so Strava draws the route. You can turn that off in **Ride settings**.
+- **Optional: Send to Strava.** With a one-time setup, a **Send to Strava** button uploads the ride for you. It needs your own free Strava API app and a small settings file. See [Send to Strava](docs/strava.md).
+
+## Troubleshooting
+
+**Viro cannot find my trainer.** Another app probably holds it. A trainer connects to one app at a time. Quit Zwift, Wahoo, TrainerRoad, MyWhoosh and similar apps on every device nearby, including phones and tablets. Then pedal to wake the trainer and click **Connect trainer** again. Choose the trainer, not the handlebars.
+
+**There is no Connect trainer button, or it says the browser has no Bluetooth.** You are probably in Safari or Firefox. Open `http://localhost:8791/` in Chrome or Edge instead.
+
+**The trainer is no longer paired after I reloaded the page.** That is normal. Reloading the page drops the Bluetooth connection, and Chrome may ask you to choose the trainer again. Avoid reloading during a ride. If it happens, Viro keeps an interrupted ride: open **History** to resume it or save what you rode.
+
+**I want to close the laptop.** Pause or finish the ride first. Closing the lid, switching apps or hiding the window pauses Viro and can drop Bluetooth, and a trainer that loses its connection may keep its last resistance. If resistance feels wrong, stop pedalling and give the trainer a moment to let go.
+
+**Start Viro says another program may be using port 8791.** Viro may already be running in another Terminal window, or another app uses that port. Close other Terminal windows running Viro and try again. The message shows where the log file is.
+
+**macOS will not open Start Viro.** Follow step 3 of [Getting started](#getting-started-on-a-mac): **System Settings → Privacy & Security → Open Anyway**.
+
+Still stuck? [Report a problem](https://github.com/Quentin-Gigon/viro/issues/new/choose).
+
+## Privacy
+
+- **Your rides stay on your computer.** They are saved in a folder on the computer that runs Viro (on a Mac: `~/Library/Application Support/SihlRide`). Viro has no account and no cloud.
+- **Your settings and workouts stay in your browser.**
+- **Nothing is uploaded unless you choose to.** Viro only sends a ride to Strava when you press **Send to Strava**, and only if you set that up yourself. Otherwise rides leave your computer only when you download a file and upload it somewhere.
+- **No tracking.** Viro has no analytics, ads or telemetry. The app only connects to your own computer and, if you set it up, Strava. Spoken workout cues use your browser’s speech voices, and some voices are an online service, so turn spoken cues off in **Ride settings** if you prefer.
+- **Imported GPX routes** stay in the browser tab.
+- The Viro server only accepts connections from the same computer, unless you set up the private Tailscale link for the phone remote.
+
+## Roadmap, feedback and contributing
+
+**Next up:** testing on more trainers, an easier phone remote, a start button for Windows and Linux, and making Zwift-style virtual shifting reliable on real trainers.
+
+**Found a problem or have an idea?** [Open an issue](https://github.com/Quentin-Gigon/viro/issues/new/choose). The forms ask what you did, what you expected and which trainer and computer you use. You do not need to be technical.
+
+**Want to help with code, testing or docs?** Read [CONTRIBUTING.md](CONTRIBUTING.md). The [developer guide](docs/development.md) explains how Viro is built and how to run the tests. Changes are listed in the [changelog](CHANGELOG.md).
+
+## Credits and licence
+
+Viro builds on [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride) by Jamie Marsland. It uses [Three.js](https://threejs.org), the Barlow typeface, Poly Haven surface textures, and map data from [OpenStreetMap contributors and swisstopo](studio/routes/SOURCES.md). Full attributions are in [credits.txt](studio/credits.txt).
+
+Viro is free software under the [MIT licence](LICENSE). Keep the [attributions](studio/credits.txt), included dependency licences and [course data terms](studio/routes/SOURCES.md) with copies. Product names such as Zwift, Wahoo, KICKR, Strava and Garmin only identify compatible equipment and services. Viro is an independent project, not affiliated with them.
