@@ -31,6 +31,7 @@ const defaults = {
   kg: 75,
   hills: 35,
   quality: 'auto',
+  positions: false,
   voice: false,
   sounds: true,
   ghost: true,
@@ -426,9 +427,11 @@ function about() {
    <p>Roads © OpenStreetMap contributors via BRouter. Elevation ©swisstopo. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
   );
 }
-// Positions for exports and Strava: only the public surveyed Swiss courses. Aurora Valley is
-// invented, and an imported GPX keeps its coordinates in the tab, so those rides carry no map.
-const exportCourse = (ride) => s.courses.find((c) => c.id === ride.route && c.surveyed);
+// Positions for exports and Strava: off unless the rider opts in under Ride settings, and then
+// only for the public surveyed Swiss courses. Aurora Valley is invented, and an imported GPX keeps
+// its coordinates in the tab, so those rides never carry a map.
+const exportCourse = (ride) =>
+  s.settings.positions ? s.courses.find((c) => c.id === ride.route && c.surveyed) : undefined;
 async function act(a, id, el) {
   if (active) {
     await active.action(a);
@@ -625,7 +628,7 @@ document.addEventListener('submit', async (e) => {
     if (form.id === 'settingsForm') {
       const data = new FormData(form);
       for (const key of ['ftp', 'kg', 'hills']) s.settings[key] = +data.get(key);
-      for (const key of ['sounds', 'voice', 'ghost', 'mirror']) s.settings[key] = data.has(key);
+      for (const key of ['sounds', 'voice', 'ghost', 'mirror', 'positions']) s.settings[key] = data.has(key);
       s.settings.quality = data.get('quality');
       writeLocal('settings', s.settings);
       if (s.plan.source === 'library') s.plan = getPlan(s.plan.id);

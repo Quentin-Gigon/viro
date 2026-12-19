@@ -329,6 +329,7 @@ export function settings(s) {
       ['voice', 'Spoken cues'],
       ['ghost', 'Show previous ride gap'],
       ['mirror', 'Allow phone remote during rides'],
+      ['positions', 'Add the Swiss course map to ride files and Strava'],
     ]
       .map(
         ([k, label]) =>
