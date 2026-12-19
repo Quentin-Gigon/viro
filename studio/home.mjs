@@ -126,7 +126,7 @@ export function home(s) {
        ${duration ? btn('details', 'Workout steps', 'chart', 'tabular') : ''}
        ${extra || btn('workouts', 'Change workout', 'refresh', 'tabular')}
      </div>
-     ${btn('remote', 'Phone remote', 'phone', 'tabular')}
+     ${agenda.app ? '' : btn('remote', 'Phone remote', 'phone', 'tabular')}
     </div>
     <div class="section-head"><h2>Choose your route</h2><div class="row">${btn('gpx', 'Import GPX', 'upload', 'textbutton')}</div></div>
     <div class="routes ${s.courses.length > 4 ? 'many' : ''}">${s.courses
@@ -270,7 +270,7 @@ export function devicePanel(s) {
    ${device('strap', s.strap.dev?.name || 'Heart rate', 'heart', !!s.strap.dev, 'Optional Bluetooth strap')}
    ${device('bars', s.bars.dev?.name || 'Ride handlebars', 'bars', !!s.bars.dev, 'Optional · Zwift Ride or OpenBikeControl')}
    <p class="sub">When riding, left shifts easier and right shifts harder. Some handlebar firmware does not share button data. You can also use the screen, phone or arrow keys.</p>
-   <div class="row split">${btn('remote', 'Phone remote', 'phone', 'textbutton')}${btn('close', 'Done', 'check', 'primary')}</div>`,
+   <div class="row split">${s.agenda.app ? '<span></span>' : btn('remote', 'Phone remote', 'phone', 'textbutton')}${btn('close', 'Done', 'check', 'primary')}</div>`,
   );
   deviceStatus(s);
 }
@@ -313,7 +313,8 @@ export function settings(s) {
       ['sounds', 'Interval chimes'],
       ['voice', 'Spoken cues'],
       ['ghost', 'Show previous ride gap'],
-      ['mirror', 'Allow phone remote during rides'],
+      // The phone remote reaches a Viro server. The Viro app rides on its own and has none.
+      ...(s.agenda.app ? [] : [['mirror', 'Allow phone remote during rides']]),
       ['positions', 'Add the Swiss course map to ride files and Strava'],
       ['simulatedGears', 'Simulated gears only. Ignore Zwift virtual shifting on the trainer.'],
     ]

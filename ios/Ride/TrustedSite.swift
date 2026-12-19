@@ -3,11 +3,27 @@ import Darwin
 
 /// A URL is chosen in native UI. Every later WebKit decision uses its *origin*, never a string prefix.
 struct TrustedSite {
+    /// The copy of Viro inside the app. `LocalSite` answers this scheme; nothing leaves the device.
+    static let builtInScheme = "viro"
+    static let builtIn = TrustedSite()
+
     let startURL: URL
     let host: String
     let port: Int
+    let isBuiltIn: Bool
 
-    var origin: String { "https://" + host + (port == 443 ? "" : ":\(port)") }
+    var origin: String {
+        isBuiltIn ? "\(Self.builtInScheme)://\(host)" : "https://" + host + (port == 443 ? "" : ":\(port)")
+    }
+    /// What the pairing sheet shows as the page asking for a device.
+    var label: String { isBuiltIn ? "Viro on this device" : origin }
+
+    private init() {
+        host = "app"
+        port = 0
+        isBuiltIn = true
+        startURL = URL(string: "\(Self.builtInScheme)://app/")!
+    }
 
     init?(_ text: String) {
         let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -23,6 +39,7 @@ struct TrustedSite {
         guard authority == name + (parts.port.map { ":\($0)" } ?? "") else { return nil }
         host = name
         port = parts.port ?? 443
+        isBuiltIn = false
         parts.scheme = "https"
         parts.host = name
         if port == 443 { parts.port = nil }
@@ -54,6 +71,10 @@ struct TrustedSite {
     }
 
     func accepts(_ url: URL?) -> Bool {
+        if isBuiltIn {
+            guard let url, url.user == nil, url.password == nil, url.port == nil else { return false }
+            return url.scheme == Self.builtInScheme && url.host == host
+        }
         guard let url, url.user == nil, url.password == nil,
               url.scheme?.lowercased() == "https", let name = url.host?.lowercased(),
               name == host || "[\(name)]" == host else { return false }
@@ -61,6 +82,7 @@ struct TrustedSite {
     }
 
     func accepts(scheme: String, host name: String, port reported: Int) -> Bool {
+        if isBuiltIn { return scheme == Self.builtInScheme && name == host && reported == 0 }
         let candidate = name.lowercased()
         return scheme == "https" && (host == candidate || host == "[\(candidate)]")
             && (reported == 0 ? 443 : reported) == port
@@ -84,9 +106,11 @@ struct TrustedSite {
             result.append(character)
         }
         let portPattern = port == 443 ? "(:443)?" : ":\(port)"
+        let allowed = isBuiltIn ? "^(blob:)?\(Self.builtInScheme)://\(escaped)/"
+                                : "^(blob:)?https://\(escaped)\(portPattern)/"
         let rules: [[String: Any]] = [
             ["trigger": ["url-filter": ".*"], "action": ["type": "block"]],
-            ["trigger": ["url-filter": "^(blob:)?https://\(escaped)\(portPattern)/"],
+            ["trigger": ["url-filter": allowed],
              "action": ["type": "ignore-previous-rules"]],
             ["trigger": ["url-filter": ".*", "resource-type": ["document"], "load-context": ["child-frame"]],
              "action": ["type": "block"]]

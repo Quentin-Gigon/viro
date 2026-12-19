@@ -32,5 +32,9 @@ targets:
         buildPhase: resources
       - path: Ride/Bluetooth.js
         buildPhase: resources
+      # The web app itself, so the app rides with no server (LocalSite serves it at viro://app/).
+      - path: ../studio
+        type: folder
+        buildPhase: resources
     scheme:
       gatherCoverageData: false

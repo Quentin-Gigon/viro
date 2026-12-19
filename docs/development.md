@@ -13,8 +13,8 @@ Viro is a plain web app with a small Python server. There is no build step and n
 | `studio/` | The app: ES modules, CSS, fonts, course data and vendored Three.js. `app.mjs` is the entry point. `bluetooth.mjs` handles FTMS and Cycling Power, `zwift.mjs` the experimental Zwift virtual shifting, `controls.mjs` the handlebars, `export.mjs` FIT and TCX, `strava.mjs` uploads, `camera.mjs` and `rider.mjs` the views. |
 | `studio/sw.js` | Service worker for offline preview. Its asset list is stamped by `tools/stamp_cache.py`. |
 | `Start Viro.command` | Mac double-click launcher. |
-| `macos/` | `build.sh` builds the bicycle menu-bar host (`~/Applications/Viro.app`), which starts and stops the server. `build_rider.sh` builds Viro Rider, a Mac Catalyst wrapper with native Bluetooth. Both need Xcode or the command line tools. |
-| `ios/` | The iPhone, iPad and Mac Catalyst client. See [ios/README.md](../ios/README.md). |
+| `macos/` | `build.sh` builds the bicycle menu-bar host (`~/Applications/Viro.app`), which starts and stops the server. `build_rider.sh` builds Viro Rider, a local Mac build of the app. `release.sh` builds the Mac app people download. See [release.md](release.md). |
+| `ios/` | The Viro app for iPhone, iPad and Mac (Mac Catalyst). It carries `studio/` inside it and serves it at `viro://app/` (`LocalSite.swift`), with its own ride log (`RideStore.swift`) that follows `bridge/store.py`. It can also show your own server. See [ios/README.md](../ios/README.md). |
 | `tests/` | Python and Node unit tests, Playwright browser tests and a simulated trainer (`fake-bluetooth.js`). |
 | `tools/` | Course and scenery builders, poster illustrations and cache stamping. |
 
@@ -50,6 +50,8 @@ node --test tests/*.test.mjs ios/Tests/Bridge.test.mjs
 python3 tools/build_swiss_routes.py --check
 python3 tools/stamp_cache.py --check
 ```
+
+On a Mac, `tests/test_app_store.py` also builds the app’s ride log with Swift and checks that it accepts, refuses and summarises rides exactly as `bridge/store.py` does. If you change one, change the other. The [Apple guide](../ios/README.md) lists the app’s other offline checks.
 
 Run `python3 tools/stamp_cache.py` after editing files in `studio/`, so the service worker picks them up.
 

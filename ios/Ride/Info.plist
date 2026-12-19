@@ -11,6 +11,8 @@
   <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
   <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
   <key>LSRequiresIPhoneOS</key><true/>
+  <key>ITSAppUsesNonExemptEncryption</key><false/>
+  <key>LSApplicationCategoryType</key><string>public.app-category.healthcare-fitness</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>Find and pair the trainer, heart rate strap, cadence sensor or handlebar controls you choose for your ride.</string>
   <key>NSLocalNetworkUsageDescription</key>

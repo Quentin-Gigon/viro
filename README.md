@@ -1,6 +1,6 @@
 # Viro
 
-Viro is a free indoor cycling app for your smart trainer. You ride real Swiss roads, or a fantasy valley, in your web browser, with workouts, gears and a phone remote. No account, no subscription, and your rides stay on your own computer.
+Viro is a free indoor cycling app for your smart trainer. You ride real Swiss roads, or a fantasy valley, with workouts and gears. [Download the Mac app](#download-the-app), or run Viro in your web browser to add a phone remote and a coach. No account, no subscription, and your rides stay on your own computer.
 
 ![Riding along Lake Zürich: the rider from behind, live power, cadence, speed and gear at the bottom, the road profile at the top right](docs/images/ride-zurich.webp)
 
@@ -15,6 +15,7 @@ Viro is a free indoor cycling app for your smart trainer. You ride real Swiss ro
 
 ## Contents
 
+- [Download the app](#download-the-app)
 - [What you need](#what-you-need)
 - [Getting started on a Mac](#getting-started-on-a-mac)
 - [Windows and Linux](#windows-and-linux)
@@ -25,11 +26,29 @@ Viro is a free indoor cycling app for your smart trainer. You ride real Swiss ro
 - [Roadmap, feedback and contributing](#roadmap-feedback-and-contributing)
 - [Credits and licence](#credits-and-licence)
 
+## Download the app
+
+The Viro app is the quickest way to ride. It needs no Chrome, no Terminal and no setup: open it, pair your trainer and pedal.
+
+**Mac** (macOS 14 or newer, Apple silicon or Intel)
+
+1. Open the [latest release](https://github.com/Quentin-Gigon/viro/releases/latest) and download the file that ends in **-mac.dmg**.
+2. Open the downloaded file and drag **Viro** onto **Applications**.
+3. Open **Viro** from your Applications folder.
+   - **The first time, macOS says it could not verify the app.** Viro is not yet signed with an Apple developer certificate. Click **Done**. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the message about Viro. Confirm with your password or Touch ID. You only do this once.
+4. Click **Connect trainer** and allow Bluetooth when your Mac asks. Then follow steps 5 to 7 of [Getting started on a Mac](#getting-started-on-a-mac).
+
+**iPhone and iPad:** not available to download yet. Apple only lets apps onto iPhone and iPad through TestFlight and the App Store, and Viro is not there yet. It is [planned](#roadmap-feedback-and-contributing). If you have a Mac with Xcode, you can already [build the app for your own device](ios/README.md).
+
+**What the app does and does not do.** The app holds the whole of Viro: the courses, workouts, gears, ERG, ride history and FIT, TCX and ZWO files. Your rides are saved inside the app on your device, and the app sends nothing anywhere. Three things need Viro’s own server and are missing from the app: the [phone remote](#phone-remote), [sessions from a coach](#if-you-have-a-coach) and **Send to Strava**. To put a ride on Strava from the app, download its FIT file and upload it at strava.com. For those three, [run Viro in your browser](#getting-started-on-a-mac) instead. The app can also show your own Viro server: press **Command-comma** on a Mac (or double-tap with two fingers on iPhone and iPad) and choose **Use my own server…**.
+
+The app is new. It has passed the automated tests, but nobody has ridden a real trainer with the downloaded app yet. Please [say how it went](#roadmap-feedback-and-contributing).
+
 ## What you need
 
 - **A smart trainer with Bluetooth.** Viro talks to trainers over the standard Bluetooth fitness protocol (called FTMS), which most trainers from the last few years support. A trainer that only reports power can still record a ride, but Viro cannot change its resistance.
 - **A computer** to run Viro and show the ride. Today that means **a Mac**. See [Windows and Linux](#windows-and-linux).
-- **Google Chrome or Microsoft Edge** on that computer. These browsers can talk to Bluetooth devices. Safari and Firefox cannot, so they can show Viro but cannot pair a trainer.
+- **The [Viro app](#download-the-app), or Google Chrome or Microsoft Edge** on that computer. The app and these browsers can talk to Bluetooth devices. Safari and Firefox cannot, so they can show Viro but cannot pair a trainer.
 - Optional: a Bluetooth heart-rate strap, Zwift Ride or OpenBikeControl handlebar buttons, and a phone to use as a [remote](#phone-remote).
 
 ### What has been tested
@@ -43,6 +62,8 @@ Be aware of how far testing goes today:
 If you ride Viro on other equipment, please [tell us how it went](#roadmap-feedback-and-contributing).
 
 ## Getting started on a Mac
+
+This runs Viro in your browser, with its own small server on your Mac. It adds the phone remote, sessions from a coach and Send to Strava. If you only want to ride, [the app](#download-the-app) is simpler.
 
 You do not need to know Terminal or git. The first start takes about five minutes.
 
@@ -163,6 +184,7 @@ Still stuck? [Report a problem](https://github.com/Quentin-Gigon/viro/issues/new
 ## Privacy
 
 - **Your rides stay on your computer.** They are saved in a folder on the computer that runs Viro (on a Mac: `~/Library/Application Support/SihlRide`). Viro has no account and no cloud.
+- **The Viro app keeps your rides inside the app** on your device, and its own pages cannot reach the internet. Deleting the app deletes its rides, so download the FIT files you want to keep.
 - **Your settings and workouts stay in your browser.**
 - **Nothing is uploaded unless you choose to.** Viro only sends a ride to Strava when you press **Send to Strava**, and only if you set that up yourself. Otherwise rides leave your computer only when you download a file and upload it somewhere.
 - **No tracking.** Viro has no analytics, ads or telemetry. The app only connects to your own computer and, if you set it up, Strava. Spoken workout cues use your browser’s speech voices, and some voices are an online service, so turn spoken cues off in **Ride settings** if you prefer.
@@ -171,7 +193,7 @@ Still stuck? [Report a problem](https://github.com/Quentin-Gigon/viro/issues/new
 
 ## Roadmap, feedback and contributing
 
-**Next up:** testing on more trainers, an easier phone remote, a start button for Windows and Linux, and making Zwift-style virtual shifting reliable on real trainers.
+**Next up:** a signed Mac app that opens without the security step, Viro for iPhone and iPad on TestFlight and then the App Store, testing on more trainers, an easier phone remote, a start button for Windows and Linux, and making Zwift-style virtual shifting reliable on real trainers.
 
 **Found a problem or have an idea?** [Open an issue](https://github.com/Quentin-Gigon/viro/issues/new/choose). The forms ask what you did, what you expected and which trainer and computer you use. You do not need to be technical.
 

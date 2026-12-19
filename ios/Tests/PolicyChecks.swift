@@ -39,6 +39,31 @@ struct PolicyChecks {
         let v6 = TrustedSite("https://[::1]:8443/")!
         check(v6.accepts(scheme: "https", host: "::1", port: 8443))
 
+        // The copy of Viro inside the app has its own origin and accepts nothing else.
+        let app = TrustedSite.builtIn
+        check(app.isBuiltIn && !site.isBuiltIn)
+        check(app.origin == "viro://app" && app.startURL.absoluteString == "viro://app/")
+        check(app.accepts(URL(string: "viro://app/api/agenda")))
+        check(app.accepts(scheme: "viro", host: "app", port: 0))
+        check(app.acceptsDownload("blob:viro://app/" + UUID().uuidString))
+        for text in ["viro://other/", "viro://app:80/", "viro://user@app/", "https://app/", "http://app/",
+                     "viro://app.evil/", "VIRO://APP.example/", "file:///app/", "about:blank"] {
+            check(!app.accepts(URL(string: text)), text)
+            check(!site.accepts(URL(string: text)), text)
+        }
+        check(!app.accepts(URL(string: "https://ride.example/")))
+        check(!app.accepts(scheme: "https", host: "app", port: 0))
+        check(!app.accepts(scheme: "viro", host: "app", port: 443))
+        check(!app.acceptsDownload("blob:https://ride.example/" + UUID().uuidString))
+        check(TrustedSite("viro://app/") == nil, "Only native code may choose the app's own pages")
+        let appRules = try JSONSerialization.jsonObject(with: Data(try app.contentRules().utf8)) as! [[String: Any]]
+        let appFilter = try NSRegularExpression(pattern: (appRules[1]["trigger"] as! [String: String])["url-filter"]!)
+        for (url, expected) in [("viro://app/app.mjs", true), ("blob:viro://app/x", true), ("viro://appx/", false),
+                                ("https://app/", false), ("viro://app.evil/", false), ("https://example.com/viro://app/", false)] {
+            let matched = appFilter.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)) != nil
+            check(matched == expected, url)
+        }
+
         // Compile the very same resource policies as the app, without making any requests.
         let directory = URL(fileURLWithPath: ".build/ContentRules", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
