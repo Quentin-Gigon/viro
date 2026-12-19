@@ -83,6 +83,8 @@ Choose a mode with the mode button on the home screen (it shows **Terrain** or *
 - **Flat road:** the trainer stays flat. You choose the effort with the gears.
 - **Terrain:** you feel the hills. **Ride settings → Hill feel** sets how much of the real gradient you feel.
 - **ERG:** for workouts with power targets. The trainer holds the target power for you, whatever gear or cadence. Start pedalling before the first block.
+
+**Switch ERG on or off during a ride** with the **ERG** button next to the gears, the **E** key or the phone remote. Switched on in a ride without targets, ERG holds about the power you were just riding (at least 100 W), and the − and + buttons change it by 5 W. Switched off, you ride with gears again and the workout targets stay on screen as a guide. The switch lasts for that ride. It is not available in **Sensors only** mode or in rides where a coach turned ERG off.
 - **Sensors only:** Viro records but never changes the resistance. Use this if another app controls the trainer.
 
 ### Gears
@@ -100,6 +102,7 @@ Five views: behind the rider (the default), the rider’s eyes, side, front and 
 | **C** | Next camera view (the camera button on screen and the Y button on Zwift Ride bars do the same) |
 | **1** to **5** | Behind, eyes, side, front, drone |
 | **←** **→** or **−** **+** | Shift easier or harder (in ERG: target −5 or +5 W) |
+| **E** | Switch ERG on or off |
 | **Space** or **Esc** | Pause |
 | **H** | Hide or show the panels |
 | **F** | Full screen |
@@ -108,13 +111,13 @@ Viro remembers your view on each device. On a slower computer, choose **Light 3D
 
 ### Workouts and ERG
 
-The **Workouts** tab has a library of rides, from a 20-minute easy spin to longer endurance and tempo sessions. You can build your own workout block by block, or import a `.zwo` file (the workout format Zwift uses). Set your FTP (the power you can hold for about an hour) in **Ride settings** first, because workout targets are based on it. Click **Load workout**, then pair and ride. Choose **ERG** if you want the trainer to hold the targets for you.
+The **Workouts** tab has a library of rides, from a 20-minute easy spin to longer endurance and tempo sessions. You can build your own workout block by block, or import a `.zwo` file (the workout format Zwift uses). Set your FTP (the power you can hold for about an hour) in **Ride settings** first, because workout targets are based on it. Click **Load workout**, then pair and ride. Choose **ERG** if you want the trainer to hold the targets for you, or switch it on and off as you ride.
 
 ### Phone remote
 
 ![Viro's phone layout and the phone remote](docs/images/phone.webp)
 
-The phone remote shows your power, heart rate, cadence and time, and lets you shift, pause or change the view. Click **Phone remote** on the home screen. A second window on the same computer works straight away. A real phone needs a free private link with Tailscale, which takes some setup in Terminal: see [Phone remote](docs/phone-remote.md).
+The phone remote shows your power, heart rate, cadence and time, and lets you shift, pause, switch ERG on or off, or change the view. Click **Phone remote** on the home screen. A second window on the same computer works straight away. A real phone needs a free private link with Tailscale, which takes some setup in Terminal: see [Phone remote](docs/phone-remote.md).
 
 ### Courses and your own routes
 
@@ -133,6 +136,7 @@ More detail on modes, gears, scenery and recording: [How Viro rides, saves and r
 ![The ride summary with time, distance, power, a power graph and the Download FIT button](docs/images/summary.webp)
 
 - **Download the ride file.** The summary has **Download FIT**. You can also open any ride later from the **History** tab. FIT is the file Strava, Garmin Connect and most training apps accept. TCX is there for older tools.
+- **Delete a ride** you don’t want to keep, such as a false start: **Delete ride** is on the ride summary and on each ride in **History**. It removes the ride from your log (and frees today’s coach session, if you use a coach). A copy already on Strava stays there.
 - **Upload to Strava by hand.** Go to [strava.com/upload/select](https://www.strava.com/upload/select) and choose the FIT file. Strava files it as a Virtual Ride. Rides on the Swiss courses include the course map, so Strava draws the route. You can turn that off in **Ride settings**.
 - **Optional: Send to Strava.** With a one-time setup, a **Send to Strava** button uploads the ride for you. It needs your own free Strava API app and a small settings file. See [Send to Strava](docs/strava.md).
 

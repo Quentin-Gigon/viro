@@ -6,7 +6,16 @@ The [README](../README.md) covers a first ride. This page holds the finer points
 
 - **Flat road** keeps terrain resistance off. Use the gears to follow targets yourself. Virtual speed still follows the terrain.
 - **Terrain** adds a configurable share of the road gradient. **Ride settings → Hill feel** controls how much. The simulation limits requested gradients to −5% to +8%.
-- **ERG** asks the trainer to hold a structured power target. Start spinning before adding resistance. Power ramps in gently. Low cadence or missing power pauses the session. ERG is only offered on a workout with a power target in every block.
+- **ERG** asks the trainer to hold a structured power target. Start spinning before adding resistance. Power ramps in gently. Low cadence or missing power pauses the session. ERG is only offered as a starting mode on a workout with a power target in every block.
+
+### Switching ERG during a ride
+
+The **ERG** button beside the gears, the **E** key and the phone remote switch ERG on or off at any time in a ride, except in **Sensors only** mode and in coach-limited rides.
+
+- **ERG on** holds the current workout step’s target. In a ride or step without a target, it holds the average of your last few seconds of power, rounded to 5 W, at least 100 W (and never above a coach’s ceiling). The − and + buttons then change that target by 5 W.
+- **ERG off** rides with gears on the ride’s road, starting from a light gear. A ride that started in ERG continues as Flat road. Workout targets stay on screen as guidance.
+- Each switch first releases the trainer (level road, easiest Zwift gear), then takes it again in the new mode, the same way as pause and resume. ERG eases in from a light load.
+- The choice lasts for that ride. A saved ride keeps the mode it started in.
 - **Sensors only** records without changing trainer resistance. A trainer that reports Cycling Power without an FTMS control point uses this mode.
 
 Preview has no trainer output. Power and heart-rate ceilings in flat mode are alerts. A rider can exceed those numbers by pedalling harder. Stop for pain or an unexpected resistance change. Bluetooth interruptions can leave a trainer at its previous setting. Give it time to release before resuming.
@@ -41,7 +50,9 @@ Other trainers, coach-limited rides, or a trainer that does not answer get 18 si
 
 Rides are saved on the computer that runs the Viro server, in `~/Library/Application Support/SihlRide/rides.sqlite` by default. (SihlRide is Viro’s former name. The folder keeps it so existing installs keep working.) Set `SIHL_HOME` to choose another private folder. The server uses Europe/Zurich for plan dates. Set `SIHL_TIMEZONE` to choose another IANA time zone. Protect this folder and use a personal browser profile. The server listens only on this computer (loopback) and trusts anyone using it. Do not expose its port publicly.
 
-The browser stores an interrupted ride in IndexedDB roughly every ten active seconds and on pause. Open **History** to save a partial activity, or resume the same eligible ride after reconnecting. Resume requires the same day, course and prescription. A changed plan, a skipped block or a temporary GPX route leaves only the partial-save option. Clearing browser data removes unsent copies. If a finish happens while the server is unreachable, the browser retries when it reconnects or when you next open the app. A fresh live start checks the server. The optional service worker stores only public app assets for offline preview.
+The browser stores an interrupted ride in IndexedDB roughly every ten active seconds and on pause. Open **History** to save a partial activity, or resume the same eligible ride after reconnecting. Resume requires the same day, course and prescription. A changed plan, a skipped block or a temporary GPX route leaves only the partial-save option. Clearing browser data removes unsent copies.
+
+**Delete ride**, on the ride summary and on a ride opened from **History**, removes a saved ride from the server’s log and the coach’s history, and drops any local copy. A logged ride for today’s coach session blocks more trainer rides that day, so deleting a false start frees the session again. Rides already on Strava stay there. If a finish happens while the server is unreachable, the browser retries when it reconnects or when you next open the app. A fresh live start checks the server. The optional service worker stores only public app assets for offline preview.
 
 Hiding the page (switching tabs, minimising, closing the laptop lid) pauses a live ride. Leaving the page asks for confirmation and releases the trainer.
 

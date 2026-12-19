@@ -1,26 +1,5 @@
-dist/
-index.v*.html
 .DS_Store
 __pycache__/
-# trailer footage and renders: large, and made again by video/record.mjs
-video/raw/
-video/trailer/assets/*.mp4
-video/trailer/renders/
-video/trailer/.hyperframes/
-*.mp4
-*.webm
-tools/sound-raw/
-mockups/
-video/short/assets/
-video/short-wide/assets/
-video/short-wide/renders/
-video/short-wide/.hyperframes/
-video/short/renders/
-video/short/.hyperframes/
-video/short-yt/assets/
-video/short-yt/renders/
-video/short-yt/.hyperframes/
-video/short-yt/node_modules/
 
 # Runtime data and local tools must stay private.
 .env

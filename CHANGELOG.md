@@ -14,16 +14,19 @@ The first build published as its own project, based on the Zürich integration b
 - Experimental Zwift-style virtual shifting: 24 virtual gears on trainers that answer on Zwift’s Bluetooth service (Zwift Hub, KICKR CORE with Zwift Cog). Tested only against a simulated trainer so far. Other trainers keep 18 simulated gears, and Viro falls back to them without pausing.
 - Swiss courses on surveyed terrain, with mapped buildings and trees: Zürich Lakefront, Buchenegg and the Furka Pass, plus the fictional Aurora Valley.
 - Workouts library, block editor, ZWO import and export, ERG, Terrain, Flat road and Sensors only modes, GPX route import.
-- Phone remote for shifting, pausing and changing the view.
+- Switch ERG on or off during any ride with the ERG button, the **E** key or the phone remote. In a ride without targets, ERG holds your recent power (at least 100 W), adjustable in 5 W steps. Not available in Sensors only mode or coach-limited rides.
+- Phone remote for shifting, pausing, switching ERG and changing the view.
 
 ### After the ride
 
 - FIT export as a virtual cycling activity, so Strava files it as a Virtual Ride. TCX stays as a second format.
 - The Swiss courses’ map positions are included in ride files by default, so Strava and Garmin draw the route. A ride setting turns this off.
+- **Delete ride** on the ride summary and in History. Deleting a false start also frees today’s coach session.
 - Optional **Send to Strava** from the local server, with your own Strava API app.
 
 ### Project
 
 - New README for riders, a developer guide and docs for the phone remote and Strava.
 - Contributing guide, issue forms and a pull request template.
+- The original Golden Hour Ride app (its page, sounds, textures, phone relay, deploy script and trailer tooling) is no longer in the tree. Viro never loaded it. It stays in the git history and upstream.
 - **Start Viro** explains what to do when Python is missing and suggests Chrome or Edge.

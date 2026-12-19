@@ -16,11 +16,11 @@ Viro is a plain web app with a small Python server. There is no build step and n
 | `macos/` | `build.sh` builds the bicycle menu-bar host (`~/Applications/Viro.app`), which starts and stops the server. `build_rider.sh` builds Viro Rider, a Mac Catalyst wrapper with native Bluetooth. Both need Xcode or the command line tools. |
 | `ios/` | The iPhone, iPad and Mac Catalyst client. See [ios/README.md](../ios/README.md). |
 | `tests/` | Python and Node unit tests, Playwright browser tests and a simulated trainer (`fake-bluetooth.js`). |
-| `tools/` | Course and scenery builders, cache stamping, sound tools. |
+| `tools/` | Course and scenery builders, poster illustrations and cache stamping. |
 
-### Files from Golden Hour Ride
+### Origins
 
-Viro started as a fork of Jamie Marsland’s [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride). Its original app is still in the repository and is not part of Viro: the root `index.html` and `port.html`, `assets/`, `remote/` (a phone shifter relay for the hosted version), `deploy.sh` (publishes that app to Spacefast), `video/` (trailer tooling) and parts of `tools/`. Its documentation is in [Golden-Hour.md](Golden-Hour.md). The Viro server never serves these files.
+Viro started as a fork of Jamie Marsland’s [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride). Its original single-page app, sounds, textures, phone-shifter relay and trailer tooling are not part of Viro and were removed from the tree on 2026-12-19. They remain in the git history and in the upstream repository.
 
 ## Run from source
 
