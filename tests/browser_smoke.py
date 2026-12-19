@@ -407,6 +407,8 @@ def test_virtual_shifting(p, remote, coach):
     remote.locator("#remUp").click()
     expect(p.locator("#gear")).to_have_text("14")
     expect(remote.locator("#remoteGear")).to_have_text("Gear 14")
+    remote.locator("#remCamera").click()
+    wait_packet(p, "localStorage.getItem('sihl-camera')==='\"first\"'")
     wait_packet(p, f"testBike.zwrites.some(b=>({GEAR_MSG})(b)&&b[4]===0xa8&&b[5]===0xdc)")
     assert not any(b[0] == 17 for b in p.evaluate("testBike.writes")), "no FTMS slope with virtual gears"
     discard(p)

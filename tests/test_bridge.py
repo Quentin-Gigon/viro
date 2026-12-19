@@ -257,11 +257,11 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(live.read(), real)
             with self.assertRaises(ValueError):
                 live.press(dict(id=real["id"], action="resume"))
-            for action in ("up", "down"):
+            for action in ("up", "down", "camera"):
                 live.press(dict(id=real["id"], action=action))
             packet = lambda ack=0: live.pulse(dict(value=real, key=key, ack=ack))["commands"]
-            self.assertEqual([x["n"] for x in packet()], [1, 2])
-            self.assertEqual([x["n"] for x in packet(1)], [2])
+            self.assertEqual([x["n"] for x in packet()], [1, 2, 3])
+            self.assertEqual([x["action"] for x in packet(1)], ["down", "camera"])
             live.press(dict(id=real["id"], action="pause"))
             self.assertEqual([x["action"] for x in packet()], ["pause"])
             clock.return_value = 106

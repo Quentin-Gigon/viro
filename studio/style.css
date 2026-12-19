@@ -1069,9 +1069,13 @@ input[type='range'] {
 #remoteGear {
   font: 500 32px/1.1 var(--sans);
 }
-#remPause {
+#remPause,
+#remCamera {
   width: 100%;
   min-height: 58px;
+}
+#remCamera {
+  margin-top: 10px;
 }
 .remote .sub {
   margin-top: 12px;

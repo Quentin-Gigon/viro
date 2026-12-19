@@ -739,6 +739,7 @@ export class RideView {
         if (c.action === 'pause') this.pause('Paused from your other screen.');
         else if (c.action === 'up' || c.action === 'down') this.shift(c.action === 'up' ? 1 : -1);
         else if (c.action === 'ease') this.shift(-1);
+        else if (c.action === 'camera') this.setView(nextView(this.view));
       }
     } catch {
     } finally {
@@ -760,6 +761,7 @@ export function openRemote(exit) {
       <div class="remote-values"><span id="remoteHr"></span><span id="remoteRpm"></span><span id="remoteClock"></span></div>
       <div class="remote-actions"><button id="remDown" aria-label="Easier">${icon('minus', 48)}</button><div id="remoteGear"></div><button id="remUp" aria-label="Harder">${icon('plus', 48)}</button></div>
       <button id="remPause" class="primary">${icon('pause')} Pause ride</button>
+      <button id="remCamera" class="soft">${icon('camera')} Change view</button>
       <p class="sub">Resume or finish on the rider screen.</p>
     </div>
   </section>`;
@@ -785,6 +787,7 @@ export function openRemote(exit) {
   $('remDown').onclick = () => press('down');
   $('remUp').onclick = () => press('up');
   $('remPause').onclick = () => press('pause');
+  $('remCamera').onclick = () => press('camera');
   async function update() {
     if (closed || busy) return;
     busy = true;
@@ -820,7 +823,7 @@ export function openRemote(exit) {
       v.mode === 'erg' ? v.bias + ' W' : v.mode === 'observe' ? 'Sensors' : 'Gear ' + v.gear,
     );
     $('remDown').disabled = $('remUp').disabled = v.phase !== 'active' || v.mode === 'observe';
-    $('remPause').disabled = v.phase !== 'active';
+    $('remPause').disabled = $('remCamera').disabled = v.phase !== 'active';
   }
   update();
   const timer = setInterval(update, 850);
