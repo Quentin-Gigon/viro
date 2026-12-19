@@ -9,6 +9,8 @@
  */
 import * as THREE from './vendor/three.module.js';
 import {landmarks} from './landmarks.mjs';
+import {createRiders} from './rider.mjs';
+import {createRig,turnRate} from './camera.mjs';
 
 const { PI, sin, cos, abs, min, max, sqrt, floor } = Math;
 const clamp = (x, lo, hi) => min(max(x, lo), hi);
@@ -16,6 +18,9 @@ const mod = (a, b) => a - floor(a / b) * b;
 const sectionLength = 32;
 const waterY = -3.25;
 const roadRadius = 2.77;
+// The avatar's lane line, right of the centre dashes. The first-person eye
+// keeps its original line.
+const riderLine = .92;
 
 function randomStream(seed) {
   let x = seed | 0;
@@ -123,7 +128,12 @@ uniform sampler2D mountains, city, clouds;
 uniform vec3 disk;
 uniform float peakHeight, ridgeYaw, townYaw, waterDepth;
 // Taper the last few degrees of an ultrawide view into the angular map.
+// The painted panorama covers the view ahead. A camera looking back, such
+// as the front view, sees it mirrored about the rider's side axis, which
+// keeps the lake and the ridges on the same side as the road geometry.
 float panoramaU(float angle) {
+  angle = mod(angle+3.14159265,6.2831853)-3.14159265;
+  if (abs(angle) > 1.5707963) angle = sign(angle)*(3.14159265-abs(angle));
   float edge = max(0.,abs(angle)-1.29);
   float mapped = min(abs(angle),1.29)+.285*(1.-exp(-edge/.285));
   return .5+sign(angle)*mapped/3.2;
@@ -298,6 +308,7 @@ void main() {
 
 const groundFragment = atmosphere + `
 varying vec3 tint, world;
+uniform vec3 rider;
 varying vec2 track;
 const float verge = ${roadRadius};
 float strip(float delta, float width) {
@@ -362,7 +373,7 @@ void main() {
       c = vec3(.072,.107,.159)+vec3(.09,.126,.176)*rough;
       c += vec3(.07,.153,.187)*pow(scatter,9.)*(.38+grain.r*.56);
       c += vec3(.207,.125,.065)*lamp + vec3(.33,.205,.097)*lamp*rough;
-      float headlight = exp(-square((d-5.8)*.158) - square((x-.54)*.55));
+      float headlight = exp(-square((length(world-rider)-5.8)*.158) - square((x-.54)*.55));
       c += vec3(.121,.154,.19)*headlight*(.88+rough);
     #else
       c = vec3(.283,.293,.314)+vec3(.24,.244,.249)*rough;
@@ -1131,7 +1142,7 @@ export function createScenery(canvas, options = {}) {
     maxRange:{value:maxRange}, waterDepth:{value:5},
     horizonShift:{value:0}, snowLine:{value:0},
     shadeMap:{value:shadeMap?.depthTexture || null}, lightSpace:{value:new THREE.Matrix4()},
-    texel:{value:1/shadowSize}, slideZ:{value:0},
+    texel:{value:1/shadowSize}, slideZ:{value:0}, rider:{value:new THREE.Vector3()},
     peakHeight:{value:alpine ? .54 : night ? .383 : hills ? .235 : .339},
     ridgeYaw:{value:0},townYaw:{value:0},
     mountains:bitmap(alpine||night?'silvretta':'oberland',false,true),
@@ -1203,10 +1214,13 @@ export function createScenery(canvas, options = {}) {
       }
     }
     sky.visible=false;
+    const avatars=riders.objects, shown=avatars.map(o=>o.visible);
+    for (const o of avatars) o.visible=false;
     renderer.setRenderTarget(shadeMap);
     renderer.render(scene,lampCamera);
     renderer.setRenderTarget(null);
     sky.visible=true;
+    avatars.forEach((o,i)=>{o.visible=shown[i];});
     for (const group of sections.values()) for (const mesh of group.children) {
       mesh.material=mesh.userData.restoreMaterial;
       mesh.visible=mesh.userData.restoreVisibility;
@@ -1215,6 +1229,36 @@ export function createScenery(canvas, options = {}) {
     shadowOrigin=distance;
     shadowSnow=shared.snowLine.value;
   }
+  // The rider is lit by its own sun and sky, matched to the painted palette,
+  // and reads the same tree-shadow atlas as the road it rides on.
+  const sunward = new THREE.Vector3(sin(shared.sun.value.x),shared.sun.value.y,-cos(shared.sun.value.x)).normalize();
+  const sunLight = new THREE.DirectionalLight(night?0x9db7e8:0xfff0da, night?.55:2.15);
+  sunLight.position.copy(sunward);
+  const skyLight = new THREE.HemisphereLight(night?0x5a7cb0:0xe3efff, night?0x141c2a:0x8f9670, night?.85:1.75);
+  scene.add(sunLight,skyLight);
+  const riders = createRiders(scene,{low,shadow:night?[.72,.77,.84]:[.53,.64,.76],shade:shadows?{
+    uniforms:{shadeMap:shared.shadeMap,lightSpace:shared.lightSpace,slideZ:shared.slideZ,texel:shared.texel},
+    tint:[.525,.641,.759],
+    glsl:`uniform sampler2D shadeMap;
+uniform mat4 lightSpace;
+uniform float slideZ, texel;
+float sceneShade(vec3 world) {
+  vec3 p = (lightSpace * vec4(world.x,world.y,world.z-slideZ,1.)).xyz * .5 + .5;
+  float w = 1.-smoothstep(.37,.498,max(abs(p.x-.5),abs(p.y-.5)));
+  if (w<=0.) return 0.;
+  vec2 grid=p.xy/texel-.5;
+  vec2 base=(floor(grid)+.5)*texel;
+  vec2 f=fract(grid);
+  float a=step(texture2D(shadeMap,base).r,p.z-.0009);
+  float b=step(texture2D(shadeMap,base+vec2(texel,0.)).r,p.z-.0009);
+  float c=step(texture2D(shadeMap,base+vec2(0.,texel)).r,p.z-.0009);
+  float d=step(texture2D(shadeMap,base+vec2(texel)).r,p.z-.0009);
+  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
+}`}:null});
+  const rider = riders.spawn({color:0xd52b1e});
+  const rig = createRig();
+  const contact = new THREE.Vector3(), travel = new THREE.Vector3();
+  let clock = 0;
   const marker = new THREE.Vector3();
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(2,2),materials.sky);
   sky.frustumCulled=false;
@@ -1257,9 +1301,31 @@ export function createScenery(canvas, options = {}) {
     const lead = .805 * clamp((1.24-ratio)/.818,0,1);
     const heading = (1-lead)*route.slope(d+4)+lead*(route.x(d+36)-route.x(d))/36;
     const rise = (route.y(d+9)-route.y(d)) / 9;
-    camera.position.set(cx,cy,0);
-    camera.lookAt(cx+heading,cy+rise+.011+tilt,-1);
+    const now = performance.now(), dt = clock ? min(.1,(now-clock)/1000) : 0;
+    clock = now;
+    // The world scrolls past z = 0, so the rider always sits there.
+    const along = s => ({x:route.x(s)+riderLine, z:d-s});
+    const bx = route.x(d)+riderLine, by = route.ground(d,riderLine/route.span(d));
+    const pitch = (route.y(d+1.5)-route.y(d-1.5))/(3*route.span(d));
+    const hx = route.slope(d)/route.span(d), hz = -1/route.span(d);
+    const bike = {x:bx,y:by,z:0,heading:{x:hx,z:hz},turn:turnRate(along(d-4),along(d),along(d+4))};
+    const view = frame.view || 'first';
+    const eye = {position:{x:cx,y:cy,z:0},target:{x:cx+heading,y:cy+rise+.011+tilt,z:-1},roll:0};
+    const terrainAt = (x,z) => {
+      const s=d-z, r=(x-route.x(s))/route.span(s);
+      return max(route.ground(s,r), lake ? waterY : -1e9);
+    };
+    const shot = rig.place(view,bike,eye,{dt,reduced:quiet||frame.still,floor:terrainAt,aspect:ratio,fov:camera.fov});
+    camera.position.set(shot.position.x,shot.position.y,shot.position.z);
+    camera.lookAt(shot.target.x,shot.target.y,shot.target.z);
     camera.updateMatrixWorld();
+    contact.set(bx,by,0);
+    travel.set(hx,pitch,hz).normalize();
+    const headX=bx+hx*.35-camera.position.x, headY=by+1.45-camera.position.y, headZ=hz*.35-camera.position.z;
+    rider.setVisible(headX*headX+headY*headY+headZ*headZ>.55);
+    rider.update({position:contact,forward:travel,turn:bike.turn,speed:frame.speed,
+      cadence:frame.cadence,coasting:frame.coasting,dt,sun:sunward});
+    shared.rider.value.set(bx,by+1.62,0);
     const sun = shared.sun.value;
     marker.set(sin(sun.x),sun.y-riseAngle,-cos(sun.x)).add(camera.position).project(camera);
     shared.disk.value.set(marker.x,marker.y,ratio);
@@ -1269,17 +1335,19 @@ export function createScenery(canvas, options = {}) {
     if (alpine) shared.peakHeight.value=.539-.069*snow;
     shared.wind.value=quiet?0:1;
     shared.rideZ.value=mod(d,1536);
-    shared.waterDepth.value=cy-waterY;
+    shared.waterDepth.value=camera.position.y-waterY;
     shared.ridgeYaw.value=.067*sin(d*.00062);
     shared.townYaw.value=.23*sin(d*.00106);
     const current=floor(d/sectionLength);
+    // A camera looking back down the road needs more terrain behind it.
+    const behind = rig.looksBack(view) ? 4 : 1;
     for (const [i,group] of sections) {
-      if (i<current-1 || i>=current+count) {
+      if (i<current-behind || i>=current+count) {
         release(group);
         sections.delete(i);
       }
     }
-    for (let i=current-1; i<current+count; i++) {
+    for (let i=current-behind; i<current+count; i++) {
       let group = sections.get(i);
       if (!group) {
         group=populate(i,route,materials,low);
@@ -1306,6 +1374,7 @@ export function createScenery(canvas, options = {}) {
     dead=true;
     lastFrame=undefined;
     for (const group of sections.values()) release(group);
+    riders.dispose();
     boards?.dispose();
     sections.clear();
     sky.geometry.dispose();

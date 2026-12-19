@@ -3,7 +3,9 @@
  * No telemetry, workout state or trainer commands are handled here.
  */
 import * as THREE from '../vendor/three.module.js';
-import {mapped,loadGround,eyeAt,surfaceHeight} from './geometry.mjs';
+import {mapped,loadGround,eyeAt,rideAt,surfaceHeight} from './geometry.mjs';
+import {createRiders} from '../rider.mjs';
+import {createRig} from '../camera.mjs';
 import {loadBuildings} from './buildings.mjs';
 import {loadStreets,streetMaps,addStreets} from './street.mjs';
 import {loadTrees} from './trees.mjs';
@@ -81,7 +83,7 @@ function makeRoad(scene,{track,info},material){
   }};
 }
 
-function sunlight(scene,renderer,uniforms,receivers,low) {
+function sunlight(scene,renderer,uniforms,hidden,low) {
   // A small world-fixed depth capture covers the next bend. The structures
   // render with their own materials so that transparent foliage casts gaps.
   const size=low?768:1536, half=59;
@@ -109,12 +111,13 @@ function sunlight(scene,renderer,uniforms,receivers,low) {
       }
       light.updateMatrixWorld();
       uniforms.fromSun.value.multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse);
+      const receivers=hidden(),shown=receivers.map(m=>m.visible);
       for(const m of receivers)m.visible=false;
       renderer.setRenderTarget(target);
       try{renderer.render(scene,light);}
       finally{
         renderer.setRenderTarget(null);
-        for(const m of receivers)m.visible=true;
+        receivers.forEach((m,i)=>{m.visible=shown[i];});
       }
     },
     dispose(){target.dispose();}
@@ -172,8 +175,31 @@ export async function createField(canvas,{profile,quality}){
   const land=makeLand(scene,field,shader(paint.landVertex,paint.landFragment));
   const road=makeRoad(scene,field,shader(paint.roadVertex,paint.roadFragment,{side:THREE.DoubleSide}));
   const verge=addVerge(field,roads.verge,options,uniforms);
-  const shadow=sunlight(scene,renderer,uniforms,[sky,land,road.group,verge.root],low);
-  let dead=false,w=0,h=0,scale=0;
+  // The rider reads the same sun-depth atlas as the road, so it darkens
+  // under trees and buildings. It is never drawn into that atlas itself.
+  const riders=createRiders(scene,{low,shadow:[.54,.598,.697],shade:{
+    uniforms:{fromSun:uniforms.fromSun,depthAtlas:uniforms.depthAtlas,texel:uniforms.texel},
+    tint:[.54,.598,.697],
+    glsl:`uniform mat4 fromSun;
+uniform sampler2D depthAtlas;
+uniform float texel;
+float sceneShade(vec3 p){
+  vec3 s=(fromSun*vec4(p,1.)).xyz*.5+.5;
+  float w=1.-smoothstep(.388,.497,max(abs(s.x-.5),abs(s.y-.5)));
+  if(w<=.001||s.z<.0||s.z>=1.)return 0.;
+  vec2 grid=s.xy/texel-.5,base=(floor(grid)+.5)*texel,f=fract(grid);
+  float z=s.z-.0009;
+  float a=step(texture2D(depthAtlas,base).r,z);
+  float b=step(texture2D(depthAtlas,base+vec2(texel,0.)).r,z);
+  float c=step(texture2D(depthAtlas,base+vec2(0.,texel)).r,z);
+  float d=step(texture2D(depthAtlas,base+vec2(texel)).r,z);
+  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
+}`}});
+  const rider=riders.spawn({color:0xd52b1e});
+  const shadow=sunlight(scene,renderer,uniforms,()=>[sky,land,road.group,verge.root,...riders.objects],low);
+  const rig=createRig(),heightAt=options.heightAt;
+  const floor=(x,z)=>heightAt(info.east+x,info.north-z);
+  let dead=false,w=0,h=0,scale=0,clock=0;
   function render(frame={}){
     if(dead)return;
     const width=canvas.clientWidth||1,height=canvas.clientHeight||1;
@@ -187,15 +213,26 @@ export async function createField(canvas,{profile,quality}){
       camera.updateProjectionMatrix();
     }
     const d=Math.max(0,Number.isFinite(frame.distance)?frame.distance:0)%info.length;
+    const now=performance.now(),dt=clock?Math.min(.1,(now-clock)/1000):0;
+    clock=now;
     const p=eyeAt(field,d,frame.speed||0,frame.reducedMotion);
-    camera.position.set(p.x,p.y,p.z);
-    camera.lookAt(p.x+p.dx,p.y+p.dy,p.z+p.dz);
-    camera.rotateZ(p.roll);
+    const bike=rideAt(field,d);
+    const view=frame.view||'first';
+    const eye={position:{x:p.x,y:p.y,z:p.z},target:{x:p.x+p.dx,y:p.y+p.dy,z:p.z+p.dz},roll:p.roll};
+    const shot=rig.place(view,bike,eye,{dt,reduced:frame.reducedMotion||frame.still,floor,aspect:ratio,fov:camera.fov});
+    camera.position.set(shot.position.x,shot.position.y,shot.position.z);
+    camera.lookAt(shot.target.x,shot.target.y,shot.target.z);
+    if(shot.roll)camera.rotateZ(shot.roll);
     camera.updateMatrixWorld();
+    // Hide the rider only once the camera is inside the helmet.
+    const hx=bike.x+bike.heading.x*.35-camera.position.x,hy=bike.y+1.45-camera.position.y,hz=bike.z+bike.heading.z*.35-camera.position.z;
+    rider.setVisible(hx*hx+hy*hy+hz*hz>.55);
+    rider.update({position:bike,forward:bike.forward,turn:bike.turn,speed:frame.speed,
+      cadence:frame.cadence,coasting:frame.coasting,dt,sun});
     uniforms.seconds.value=frame.reducedMotion?0:frame.time||0;
     road.update(d);
     verge.update(d);
-    for(const layer of layers)layer.update(info.east+p.x,info.north-p.z,camera);
+    for(const layer of layers)layer.update(info.east+camera.position.x,info.north-camera.position.z,camera);
     shadow.update(field,d);
     renderer.render(scene,camera);
   }
@@ -203,6 +240,7 @@ export async function createField(canvas,{profile,quality}){
     if(dead)return;
     dead=true;
     for(const layer of layers)layer.dispose();
+    riders.dispose();
     verge.dispose();
     shadow.dispose();
     scene.traverse(m=>m.geometry?.dispose());

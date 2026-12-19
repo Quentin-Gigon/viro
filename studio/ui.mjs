@@ -67,6 +67,7 @@ const paths = {
   edit: 'm3 16 13-13 5 5-13 13H3ZM13 6l5 5',
   save: 'M4 3h12l5 5v13H4ZM8 3v6h8V3M8 21v-8h9v8',
   focus: 'M8 7h8v10H8ZM3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5',
+  camera: 'M3 7h4l2-3h6l2 3h4v13H3Zm12.5 6a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z',
 };
 export const icon = (name, size = 19) =>
   '<svg aria-hidden="true" width="' +

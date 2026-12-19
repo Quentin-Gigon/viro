@@ -120,3 +120,23 @@ export function surfaceHeight(field) {
     return NaN;
   };
 }
+
+// Where the bike touches the road: the same lane line as the eye, on the
+// road surface, with its travel direction and the bend it is riding.
+export function rideAt(field,d){
+  const here=eyeAt(field,d,0,true), a=eyeAt(field,Math.max(0,d-1.6),0,true),
+        b=eyeAt(field,Math.min(field.info.length,d+1.6),0,true);
+  const ground=p=>p.y-1.56;
+  const dx=b.x-a.x,dz=b.z-a.z,flat=Math.hypot(dx,dz)||1;
+  const rise=(ground(b)-ground(a))/flat;
+  const norm=Math.hypot(1,rise);
+  const p=eyeAt(field,Math.max(0,d-4),0,true), q=eyeAt(field,Math.min(field.info.length,d+4),0,true);
+  const h1=Math.atan2(here.x-p.x,-(here.z-p.z)), h2=Math.atan2(q.x-here.x,-(q.z-here.z));
+  let turn=h2-h1;
+  turn=((turn+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
+  const span=Math.hypot(here.x-p.x,here.z-p.z)+Math.hypot(q.x-here.x,q.z-here.z);
+  return {x:here.x,y:ground(here),z:here.z,
+    heading:{x:dx/flat,z:dz/flat},
+    forward:{x:dx/flat/norm,y:rise/norm,z:dz/flat/norm},
+    turn:span>.01?2*turn/span:0};
+}
