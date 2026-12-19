@@ -371,7 +371,7 @@ export function summaryPanel(ride, linked = false, justFinished = false, resumab
     ${summaryStats(ride)}
     ${review(ride)}
     <p class="sub">${p != null ? p + '% of planned time · ' : ''}${ride.onTarget != null ? ride.onTarget + '% within target · ' : ''}${ride.workKj || 0} kJ · Virtual distance</p>
-    ${!demo && hasSamples ? '<div class="row">' + btn('fit', 'FIT', 'download') + btn('tcx', 'TCX', 'download') + '</div>' + feedback : btn('close', 'Back to rides', 'back', 'primary')}
+    ${!demo && hasSamples ? '<div class="row">' + btn('fit', 'Download FIT', 'download') + btn('tcx', 'TCX', 'download', 'textbutton') + '</div>' + feedback : btn('close', 'Back to rides', 'back', 'primary')}
     ${!saved ? btn('discardLocal', 'Discard local copy', 'trash', 'textbutton') : ''}`,
     'wide',
   );

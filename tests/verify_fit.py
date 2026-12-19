@@ -34,7 +34,13 @@ def validate_schemas(tcx, directory):
 def compare_point(record, point):
     stamp = datetime.fromisoformat(point.findtext(TCX + 'Time').replace('Z', '+00:00'))
     assert record['timestamp'] == stamp.replace(microsecond=0)
-    assert point.find(TCX + 'Position') is None
+    position = point.find(TCX + 'Position')
+    if position is None:
+        assert 'position_lat' not in record and 'position_long' not in record
+    else:
+        for field, name in [('position_lat', 'LatitudeDegrees'), ('position_long', 'LongitudeDegrees')]:
+            degrees = record[field] * 180 / 2**31  # fitdecode leaves semicircles as raw integers
+            assert isclose(degrees, float(position.findtext(TCX + name)), abs_tol=1e-6), field
     for field, path in [('heart_rate', TCX + 'HeartRateBpm/' + TCX + 'Value'),
                         ('cadence', TCX + 'Cadence'), ('power', './/' + EXT + 'Watts')]:
         text = point.findtext(path)
@@ -74,7 +80,9 @@ def verify(fit, tcx):
                 running = not running
                 starts += int(running)
             elif msg.name == 'record':
-                assert running and 'position_lat' not in row and 'position_long' not in row
+                assert running
+                if 'position_lat' in row:
+                    assert -2**31 < row['position_lat'] < 2**31 and -2**31 < row['position_long'] < 2**31
                 if tcx:
                     compare_point(row, next(points))
                 records += 1
@@ -85,7 +93,8 @@ def verify(fit, tcx):
     assert summaries['file_id']['type'] == 'activity'
     assert summaries['activity']['num_sessions'] == summaries['session']['num_laps'] == 1
     session = summaries['session']
-    assert session['sport'] == 'cycling' and session['sub_sport'] == 'indoor_cycling'
+    assert session['sport'] == 'cycling' and session['sub_sport'] == 'virtual_activity'
+    assert summaries['lap']['sub_sport'] == 'virtual_activity' and summaries['sport']['sub_sport'] == 'virtual_activity'
     for field in ('timestamp', 'start_time', 'total_distance', 'total_timer_time', 'total_elapsed_time',
                   'total_ascent', 'avg_power', 'max_power', 'avg_heart_rate', 'avg_cadence'):
         assert session[field] == summaries['lap'][field], field
@@ -116,5 +125,5 @@ if __name__ == '__main__':
         # check_integrity() consumes the stream in some SDK releases.
         messages, errors = Decoder(Stream.from_file(str(args.fit))).read()
         assert not errors, errors
-        assert messages['session_mesgs'][0]['sub_sport'] == 'indoor_cycling'
+        assert messages['session_mesgs'][0]['sub_sport'] == 'virtual_activity'
     verify(args.fit, args.tcx)
