@@ -193,7 +193,7 @@ Still stuck? [Report a problem](https://github.com/Quentin-Gigon/viro/issues/new
 
 ## Roadmap, feedback and contributing
 
-**Next up:** a signed Mac app that opens without the security step, Viro for iPhone and iPad on TestFlight and then the App Store, testing on more trainers, an easier phone remote, a start button for Windows and Linux, and making Zwift-style virtual shifting reliable on real trainers.
+**Next up:** a signed Mac app that opens without the security step, Viro for iPhone and iPad on TestFlight and then the App Store, testing on more trainers, an easier phone remote, a start button for Windows and Linux, making Zwift-style virtual shifting reliable on real trainers, and [courses beyond Switzerland that you can add and keep](https://github.com/Quentin-Gigon/viro/issues/3), starting with the Ironman Lanzarote bike course.
 
 **Found a problem or have an idea?** [Open an issue](https://github.com/Quentin-Gigon/viro/issues/new/choose). The forms ask what you did, what you expected and which trainer and computer you use. You do not need to be technical.
 
