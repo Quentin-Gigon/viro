@@ -91,6 +91,9 @@ if ! xcodebuild build -quiet -project ios/SihlRide.xcodeproj -scheme SihlRide -c
     COMPILER_INDEX_STORE_ENABLE=NO > "$work/build.log" 2>&1; then
   if grep -q 'needs to be unlocked' "$work/build.log"; then
     echo "$name is locked. Unlock it, keep it awake and run this again." >&2
+  elif grep -q 'Developer Mode disabled' "$work/build.log"; then
+    echo "Developer Mode is off on $name. Turn it on in Settings > Privacy & Security >" >&2
+    echo "Developer Mode, let the device restart, confirm, then run this again." >&2
   else
     grep -E 'error:' "$work/build.log" | sort -u | head -20 >&2 || true
     echo "The build failed. The full log is $work/build.log" >&2
