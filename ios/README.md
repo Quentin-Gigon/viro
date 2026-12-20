@@ -6,6 +6,30 @@ The app rides on its own. It carries the web app (`studio/`) inside it and serve
 
 To get the Mac app without building it, see [Download the app](../README.md#download-the-app). [docs/release.md](../docs/release.md) covers how releases, TestFlight and the App Store work.
 
+## Install on your own iPhone or iPad
+
+Until Viro is on TestFlight, the only way onto an iPhone or iPad is from a Mac with Xcode. A free Apple Account is enough.
+
+1. In Xcode, open **Settings → Accounts**, press **+** and sign in with your Apple Account. Xcode creates a free **Personal Team**.
+2. Connect the iPhone or iPad to the Mac with a cable, unlock it and tap **Trust**.
+3. On the device, open **Settings → Privacy & Security → Developer Mode**, turn it on and let the device restart.
+4. From the project root, run:
+
+   ```sh
+   ios/install.sh                 # the one device that is connected
+   ios/install.sh "Anna’s iPad"   # a device by name, when several are connected
+   ```
+
+5. The first time, the device refuses to open the app until you trust yourself as its developer: **Settings → General → VPN & Device Management →** your Apple Account **→ Trust**. The device needs an internet connection for this step.
+
+Limits of a free Apple Account:
+
+- **The app runs for 7 days.** After that it no longer opens. Run `ios/install.sh` again to renew it. Your rides stay on the device as long as you do not delete the app.
+- A free account allows three such apps on one device and ten new app IDs a week.
+- The script gives the app an ID of your own (`viro.own.t` plus your team ID). Set `VIRO_BUNDLE_ID` to choose another. Use the same ID every time, or the device treats the new build as a separate app with no rides.
+
+With a paid Apple Developer account the installed app lasts a year, and TestFlight removes the need for a Mac altogether. See [docs/release.md](../docs/release.md).
+
 ## Mac
 
 With Xcode installed, run `macos/build_rider.sh` from the project root and open `~/Applications/Viro Rider.app`. It rides on its own. With an existing private Tailscale configuration, `macos/build_rider.sh --personal` makes the app open your server instead. Keep personal builds private. The local Mac app uses ad hoc signing and does not require a development profile. Press Command-comma to reload, or to switch between the rides in the app and your own server. The separate bicycle menu-bar app runs the server.

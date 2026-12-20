@@ -14,7 +14,7 @@ Viro is a plain web app with a small Python server. There is no build step and n
 | `studio/sw.js` | Service worker for offline preview. Its asset list is stamped by `tools/stamp_cache.py`. |
 | `Start Viro.command` | Mac double-click launcher. |
 | `macos/` | `build.sh` builds the bicycle menu-bar host (`~/Applications/Viro.app`), which starts and stops the server. `build_rider.sh` builds Viro Rider, a local Mac build of the app. `release.sh` builds the Mac app people download. See [release.md](release.md). |
-| `ios/` | The Viro app for iPhone, iPad and Mac (Mac Catalyst). It carries `studio/` inside it and serves it at `viro://app/` (`LocalSite.swift`), with its own ride log (`RideStore.swift`) that follows `bridge/store.py`. It can also show your own server. See [ios/README.md](../ios/README.md). |
+| `ios/` | The Viro app for iPhone, iPad and Mac (Mac Catalyst). It carries `studio/` inside it and serves it at `viro://app/` (`LocalSite.swift`), with its own ride log (`RideStore.swift`) that follows `bridge/store.py`. It can also show your own server. `install.sh` puts it on your own iPhone or iPad, and `release.sh` uploads it to TestFlight. See [ios/README.md](../ios/README.md). |
 | `tests/` | Python and Node unit tests, Playwright browser tests and a simulated trainer (`fake-bluetooth.js`). |
 | `tools/` | Course and scenery builders, poster illustrations and cache stamping. |
 

@@ -2,6 +2,12 @@
 
 All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
+## Unreleased
+
+### The Viro app
+
+- `ios/install.sh` puts Viro on your own iPhone or iPad from a Mac with Xcode, with a free Apple Account. The app then runs for 7 days. See [ios/README.md](ios/README.md#install-on-your-own-iphone-or-ipad).
+
 ## 2026-12-20: Viro 0.1.0, the first app
 
 ### The Viro app

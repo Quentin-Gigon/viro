@@ -100,7 +100,7 @@ jobs:
             echo
             echo "**Mac** (macOS 14 or newer, Apple silicon and Intel): download \`Viro-$VERSION-mac.dmg\` below. $open"
             echo
-            echo "**iPhone and iPad:** see the [README](https://github.com/$GITHUB_REPOSITORY#download)."
+            echo "**iPhone and iPad:** see the [README](https://github.com/$GITHUB_REPOSITORY#download-the-app)."
             echo
             echo "The app rides on its own: pair your trainer over Bluetooth and go. Your rides stay on your device."
           } > "$RUNNER_TEMP/notes.md"
