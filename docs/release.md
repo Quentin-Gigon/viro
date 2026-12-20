@@ -32,7 +32,7 @@ The version is the tag without the `v`. The build number is the number of commit
 
 The Mac app is signed ad hoc. macOS cannot tell who made it, so the first time a rider opens it, macOS says it could not verify the app. The rider chooses **Done**, opens **System Settings → Privacy & Security** and chooses **Open Anyway**. The README and the release notes explain this. After that the app opens normally.
 
-There is no way to offer an iPhone or iPad app without an account. Apple only installs apps from TestFlight, the App Store or Xcode.
+There is no way to offer an iPhone or iPad app for download without a paid account. Apple only installs apps from TestFlight, the App Store or Xcode. With a free Apple Account, `ios/install.sh` puts the app on a device connected to your own Mac. That app runs for 7 days and suits testing, not riders. See [ios/README.md](../ios/README.md#install-on-your-own-iphone-or-ipad).
 
 ## Join the Apple Developer Program
 
