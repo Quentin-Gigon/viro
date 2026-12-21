@@ -1,5 +1,6 @@
 // Offline check of the copy of Viro inside the app: the real studio/ pages served at viro://app/ by
-// LocalSite, the app's content rules and Bluetooth shim, and a ride saved to a temporary ride log.
+// LocalSite, the app's content rules and Bluetooth shim, a ride saved to a temporary ride log and a preview ride
+// opened from the home screen.
 // This target has no Bluetooth manager. A request to open hardware fails the check.
 import AppKit
 import Foundation
@@ -39,7 +40,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
     private func finish(_ failure: String?) -> Never {
         try? FileManager.default.removeItem(at: log)
         if let failure { print("App check failed:", failure); exit(1) }
-        print("PASS  Viro inside the app: pages, four courses, artwork, Bluetooth surface, ride log and no network")
+        print("PASS  Viro inside the app: pages, four courses, artwork, Bluetooth surface, ride log, no network and a preview ride")
         exit(0)
     }
 
@@ -95,11 +96,23 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         // The content rules and the page's own policy both keep the app off the network.
         const outside = await fetch('https://example.com/', {mode:'no-cors'}).then(() => true, () => false);
         check(!outside, 'A request left the app');
+        // Open a ride. Preview needs no trainer. A ride that fails to open goes back to the home screen with a message.
+        const shown = id => !document.getElementById(id).hidden;
+        document.querySelector('[data-action=demo]').click();
+        for (let i=0; i<20 && !(shown('ride') && document.getElementById('gear')); i++) await new Promise(r=>setTimeout(r,100));
+        await new Promise(r=>setTimeout(r,300));
+        check(shown('ride') && !shown('site') && !shown('toast') && document.body.classList.contains('riding'),
+          'A preview ride did not open: ' + (document.getElementById('toast').textContent || 'no message'));
+        check(document.querySelector('#ride [data-action=pause]') && !document.querySelector('#ride [data-action=erg]')?.hidden,
+          'The ride opened without its controls');
         return true;
         """, arguments: [:], in: nil, in: .page) { result in
             switch result {
             case .success(let value) where value as? Bool == true: self.finish(nil)
-            case .failure(let error): self.finish(error.localizedDescription)
+            case .failure(let error):
+                // WebKit's own description only says that an exception occurred. Its message names the failed check.
+                let why = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+                self.finish(why ?? error.localizedDescription)
             default: self.finish("no result")
             }
         }
