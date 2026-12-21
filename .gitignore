@@ -22,3 +22,4 @@ private.json
 *.xcarchive/
 dist/
 .ruff_cache/
+site/app/

@@ -772,6 +772,12 @@ async function init() {
   setInterval(() => {
     if (!active && !stopRemote && !document.hidden && !$('sheet').open) refresh(false, true);
   }, 45000);
+  const showcase = new URLSearchParams(location.search).get('showcase');
+  if (showcase !== null) {
+    // The website embeds a demo ride: no service worker, no coach, no Strava.
+    import('./showcase.mjs').then((m) => m.run({ s, start, getActive: () => active, course: showcase }));
+    return;
+  }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 init().catch((e) => {

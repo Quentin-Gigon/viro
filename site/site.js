@@ -151,3 +151,70 @@
     io.observe(panel);
   }
 })();
+
+// Live hero: the real Viro app, running a fictional climb of the Furka Pass.
+(() => {
+  const box = document.getElementById('livebox'), frame = document.getElementById('liveframe');
+  const play = document.getElementById('playlive'), badge = document.getElementById('badge');
+  const btns = ['ctl-down', 'ctl-up', 'ctl-cam'].map((id) => document.getElementById(id));
+  const gearOut = document.getElementById('ctl-gear');
+  const SRC = 'app/?showcase=alpine&at=3500';
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const saver = navigator.connection && navigator.connection.saveData;
+  const small = matchMedia('(max-width: 720px)').matches;
+  let api = null, started = false;
+  const off = (v) => btns.forEach((b) => (b.disabled = v));
+  off(true);
+
+  function load() {
+    if (started) return;
+    started = true;
+    play.hidden = true;
+    badge.textContent = 'Starting the demo…';
+    frame.hidden = false;
+    frame.src = SRC;
+    const t0 = performance.now();
+    const poll = setInterval(() => {
+      let a = null;
+      try { a = frame.contentWindow && frame.contentWindow.viroShowcase; } catch (e) {}
+      if (a && a.ready()) {
+        clearInterval(poll);
+        api = a;
+        setTimeout(() => { box.classList.add('live'); badge.textContent = 'Live demo'; badge.classList.add('on'); off(false); }, 700);
+        watch();
+      } else if (performance.now() - t0 > 40000) {
+        clearInterval(poll);
+        frame.hidden = true;
+        badge.textContent = 'Screenshot';
+        play.hidden = true;
+      }
+    }, 300);
+  }
+
+  function watch() {
+    setInterval(() => {
+      const s = api && api.state();
+      if (s) gearOut.textContent = 'Gear ' + s.gear;
+    }, 500);
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver((es) => {
+        if (!api) return;
+        es[0].isIntersecting ? api.resume() : api.suspend();
+      }, { threshold: 0.15 }).observe(box);
+    }
+  }
+
+  document.getElementById('ctl-down').addEventListener('click', () => api && api.shift(-1));
+  document.getElementById('ctl-up').addEventListener('click', () => api && api.shift(1));
+  document.getElementById('ctl-cam').addEventListener('click', () => api && api.camera());
+  play.addEventListener('click', load);
+
+  if (calm || saver || small) {
+    badge.textContent = 'Screenshot';
+    play.hidden = false;
+  } else if ('requestIdleCallback' in window) {
+    addEventListener('load', () => requestIdleCallback(load, { timeout: 1500 }));
+  } else {
+    addEventListener('load', () => setTimeout(load, 300));
+  }
+})();

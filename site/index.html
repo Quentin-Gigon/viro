@@ -32,18 +32,33 @@
 <main>
 
 <section class="hero" aria-labelledby="h1">
-  <picture class="hero-art">
-    <source media="(max-width: 720px)" srcset="img/zurich-small.webp">
-    <img src="img/zurich.webp" alt="" width="1600" height="970" fetchpriority="high">
-  </picture>
-  <div class="hero-copy">
-    <h1 id="h1">Ride anywhere from your living room</h1>
-    <p class="lede">Viro is a free, open-source indoor cycling app for Bluetooth smart trainers. Real roads, any route you import, structured workouts and a phone remote. No account and no subscription.</p>
-    <div class="cta">
-      <a class="btn" href="#download">Download for Mac</a>
-      <a class="btn btn-ghost" href="#browser">Run it in your browser</a>
+  <div class="hero-grid">
+    <div class="hero-copy">
+      <h1 id="h1">Ride anywhere from your living room</h1>
+      <p class="lede">Viro is a free, open-source indoor cycling app for Bluetooth smart trainers. Real roads, any route you import, structured workouts and a phone remote. No account and no subscription.</p>
+      <div class="cta">
+        <a class="btn" href="#download">Download for Mac</a>
+        <a class="btn btn-ghost" href="#browser">Run it in your browser</a>
+      </div>
+      <p class="fine">Version 0.1.0. MIT licence. Your rides stay on your device.</p>
     </div>
-    <p class="fine">Version 0.1.0. MIT licence. Your rides stay on your device.</p>
+
+    <div class="live" id="live">
+      <div class="livebox" id="livebox">
+        <img class="poster" src="img/ride-furka.webp" alt="Viro climbing the Furka Pass: power, cadence and speed along the bottom, the climb profile top right" width="1280" height="800" fetchpriority="high">
+        <iframe id="liveframe" title="Live demo: a fictional rider climbing the Furka Pass in Viro" tabindex="-1" hidden></iframe>
+        <button class="playlive" id="playlive" type="button" hidden>Play the live demo</button>
+      </div>
+      <div class="livebar">
+        <p><span class="badge" id="badge">Live demo</span> The real Viro app, with a fictional rider on the Furka Pass. Shift gears to change your power, or change the view.</p>
+        <div class="livectl" role="group" aria-label="Demo controls">
+          <button type="button" id="ctl-down" aria-label="Shift easier">Easier</button>
+          <output id="ctl-gear" aria-live="off">Gear 6</output>
+          <button type="button" id="ctl-up" aria-label="Shift harder">Harder</button>
+          <button type="button" id="ctl-cam">Change view</button>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
