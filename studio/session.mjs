@@ -253,7 +253,12 @@ export class Session {
           target + 3 * Math.sin(this.elapsed / 2.4) + 4 * Math.sin(this.elapsed * 1.13),
         ),
       );
-    return { watts, rpm: watts > 0 ? Math.round(87 + 3 * Math.cos(this.elapsed * 0.7)) : 0, hr: null };
+    return {
+      watts,
+      rpm: watts > 0 ? Math.round(87 + 3 * Math.cos(this.elapsed * 0.7)) : 0,
+      // Only the website's demo rider has a heart rate (see showcase.mjs).
+      hr: this.fakeHr ? this.fakeHr(watts) : null,
+    };
   }
   get warning() {
     const s = this.current;

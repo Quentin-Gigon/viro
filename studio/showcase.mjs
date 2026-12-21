@@ -15,6 +15,16 @@ export async function run({ s, start, getActive, course }) {
   s.settings = { ...s.settings, ftp: 300, kg: 72, hills: 60, sounds: false, voice: false, ghost: false, mirror: false };
   s.showcaseStart = +new URLSearchParams(location.search).get('at') || 0;
   await start(true);
+  // A fictional heart rate: it follows power with a lag, so it climbs slowly after a harder gear.
+  let hr = 128;
+  const run = getActive()?.run;
+  if (run) {
+    run.fakeHr = (watts) => {
+      const target = 78 + watts * 0.42 + 1.5 * Math.sin(run.elapsed / 7);
+      hr += (target - hr) * 0.02;
+      return Math.round(hr);
+    };
+  }
   let kept = null;
   const ride = () => getActive();
   const dom = (sel) => document.querySelector(sel);
