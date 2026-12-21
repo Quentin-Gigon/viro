@@ -138,7 +138,7 @@ The **Workouts** tab has a library of rides, from a 20-minute easy spin to longe
 
 ![Viro's phone layout and the phone remote](docs/images/phone.webp)
 
-The phone remote shows your power, heart rate, cadence and time, and lets you shift, pause, switch ERG on or off, or change the view. Click **Phone remote** on the home screen. A second window on the same computer works straight away. A real phone needs a free private link with Tailscale, which takes some setup in Terminal: see [Phone remote](docs/phone-remote.md).
+The phone remote shows your power, heart rate, cadence and time, and lets you shift, pause, resume, switch ERG on or off, or change the view. Click **Phone remote** on the home screen. A second window on the same computer works straight away. A real phone needs a free private link with Tailscale, which takes some setup in Terminal: see [Phone remote](docs/phone-remote.md).
 
 ### If you have a coach
 

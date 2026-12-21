@@ -182,7 +182,7 @@ export class RideView {
     this.last = performance.now();
     this.armAt = this.last;
     this.loop = setInterval(() => this.tick(), 200);
-    if (run.settings.mirror && !s.agenda.app) {
+    if (run.settings.mirror && !this.s.agenda.app) {
       this.remote();
       this.relay = setInterval(() => this.remote(), 750);
     }
@@ -367,13 +367,14 @@ export class RideView {
     // A gap while the page stayed visible is our own doing (building scenery,
     // loading the next stretch of terrain), so the rider keeps their time.
     if (dt > 3 && dt < 30 && !away) dt = 3;
+    if (r.phase === 'paused' && !this.finishing) this.autoResume(now);
     if (r.phase === 'paused' || this.finishing) return;
     const values = this.trainer.read(now);
     if (r.phase === 'waiting' && this.trainer.lastPower <= this.armAt) values.watts = null;
     values.hr = this.s.strap.read(now) ?? values.hr;
     r.tick(dt, Date.now(), values);
     if (r.phase === 'paused') {
-      this.pause(r.endMessage);
+      this.pause(r.endMessage, r.autoPaused);
       return;
     }
     if (r.done) {
@@ -514,10 +515,11 @@ export class RideView {
     this.draw();
     this.command();
   }
-  pause(reason = 'Paused') {
+  pause(reason = 'Paused', auto = false) {
     if (this.stopped || this.finishing || this.run.done) return;
     const r = this.run;
-    r.pause(reason);
+    r.pause(reason, auto);
+    this.pausedAt = performance.now();
     this.motion.reset(r);
     this.requestFrame();
     if (!r.demo) {
@@ -536,8 +538,23 @@ export class RideView {
     }
     this.pauseUI();
   }
+  // Pedalling again after an auto-pause restarts the ride, so the rider never has to reach a screen.
+  // A pause the rider chose, a lost signal and an open "Finish ride?" question all wait for Resume.
+  autoResume(now) {
+    const r = this.run;
+    if (!r.autoPaused || r.demo || r.settings.autoResume === false) return;
+    if (this.confirming || this.releaseWarning || this.controlIssue || !this.trainer.connected) return;
+    if (now - this.pausedAt < 1500 || this.trainer.lastPower <= this.pausedAt) return;
+    const v = this.trainer.read(now);
+    if (!(v.watts > 2) || v.rpm === 0) return;
+    // ERG paused for a slow cadence: wait until the legs are spinning before it takes hold again.
+    if (r.isErg && v.rpm != null && v.rpm < 50) return;
+    r.autoPaused = false;
+    this.resume();
+  }
   pauseUI(confirm = false) {
     const r = this.run;
+    this.confirming = confirm;
     const disconnected = !r.demo && !this.trainer.connected;
     $('ride').classList.remove('clean');
     $('hold').hidden = false;
@@ -736,6 +753,7 @@ export class RideView {
             bias: r.bias,
             demo: r.demo,
             phase: r.phase,
+            message: r.phase === 'paused' ? r.endMessage : '',
             title: r.plan.title,
             course: r.route.name,
             step: r.step?.label || 'Free ride',
@@ -766,6 +784,10 @@ export class RideView {
       for (const c of packet.commands) {
         if (c.n <= this.ack) continue;
         this.ack = c.n;
+        if (c.action === 'resume') {
+          if (r.phase === 'paused') await this.resume();
+          continue;
+        }
         if (!r.active) continue;
         if (c.action === 'pause') this.pause('Paused from your other screen.');
         else if (c.action === 'up' || c.action === 'down') this.shift(c.action === 'up' ? 1 : -1);
@@ -794,8 +816,9 @@ export function openRemote(exit) {
       <div class="remote-actions"><button id="remDown" aria-label="Easier">${icon('minus', 48)}</button><div id="remoteGear"></div><button id="remUp" aria-label="Harder">${icon('plus', 48)}</button></div>
       <button id="remErg" class="soft" aria-pressed="false">ERG <b id="remErgState">off</b></button>
       <button id="remPause" class="primary">${icon('pause')} Pause ride</button>
+      <button id="remResume" class="primary" hidden>${icon('play')} Resume ride</button>
       <button id="remCamera" class="soft">${icon('camera')} Change view</button>
-      <p class="sub">Resume or finish on the rider screen.</p>
+      <p class="sub">Finish on the rider screen.</p>
     </div>
   </section>`;
   let last,
@@ -820,6 +843,7 @@ export function openRemote(exit) {
   $('remDown').onclick = () => press('down');
   $('remUp').onclick = () => press('up');
   $('remPause').onclick = () => press('pause');
+  $('remResume').onclick = () => press('resume');
   $('remCamera').onclick = () => press('camera');
   $('remErg').onclick = () => press('erg');
   async function update() {
@@ -844,7 +868,7 @@ export function openRemote(exit) {
       v.phase !== 'active'
         ? v.phase === 'waiting'
           ? 'Pedal to start'
-          : 'Paused'
+          : v.message || 'Paused'
         : v.warning || (v.remaining != null ? timeText(v.remaining) + ' left' : 'Free ride'),
     );
     text('remoteWatts', num(v.watts));
@@ -868,6 +892,8 @@ export function openRemote(exit) {
     $('remErg').disabled = v.phase !== 'active';
     $('remDown').disabled = $('remUp').disabled = v.phase !== 'active' || v.mode === 'observe';
     $('remPause').disabled = $('remCamera').disabled = v.phase !== 'active';
+    $('remPause').hidden = v.phase === 'paused';
+    $('remResume').hidden = v.phase !== 'paused';
   }
   update();
   const timer = setInterval(update, 850);

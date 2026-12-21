@@ -8,6 +8,8 @@ export const MAX_RIDE = 43200;
 export const ERG_FLOOR = 100;
 // The most ERG will hold. A coach's power ceiling is advice shown as an alert, never a clamp.
 export const MAX_WATTS = 800;
+// Seconds after the first pedal stroke, at the start or after a resume, in which the ride cannot auto-pause.
+export const RESTART_GRACE = 10;
 const r2 = (n) => Math.round(n * 100) / 100;
 // The checkpoint contains recorded samples and a revision, never an executable exercise plan.
 export function canRecover(saved, plan, day, settings, now = Date.now()) {
@@ -126,6 +128,8 @@ export class Session {
     this.virtual = false;
     this.still = 0;
     this.lowCadence = 0;
+    this.grace = 0;
+    this.autoPaused = false;
     this.planned = total(plan);
     this.position = locate(route, 0);
     this.nextSample = 1;
@@ -274,9 +278,11 @@ export class Session {
       );
     } else this.gear = clamp(this.gear + amount, 1, this.topGear);
   }
-  pause(message) {
+  // auto: the ride paused itself because the rider stopped pedalling, so pedalling may restart it.
+  pause(message, auto = false) {
     if (this.done) return;
     this.phase = 'paused';
+    this.autoPaused = auto;
     this.speed = 0;
     this.still = 0;
     this.lowCadence = 0;
@@ -285,6 +291,8 @@ export class Session {
   arm() {
     if (this.done) return;
     this.phase = 'waiting';
+    this.autoPaused = false;
+    this.grace = 0;
     this.still = 0;
     this.lowCadence = 0;
     this.endMessage = '';
@@ -319,18 +327,31 @@ export class Session {
       this.phase = 'active';
       this.startedAt ??= now;
       dt = Math.min(dt, 0.1);
+      // Starting from rest, give the rider time to get up to cadence before auto-pause can fire again.
+      this.grace = RESTART_GRACE;
     }
     if (input.watts == null) {
       this.pause('Power signal lost. Check the connection and resume.');
       return;
     }
-    this.still = input.watts <= 2 ? this.still + dt : 0;
-    this.lowCadence = this.isErg && input.rpm != null && input.rpm < 50 ? this.lowCadence + dt : 0;
+    if (this.grace > 0) {
+      this.grace = Math.max(0, this.grace - dt);
+      this.still = this.lowCadence = 0;
+    } else {
+      this.still = input.watts <= 2 ? this.still + dt : 0;
+      this.lowCadence = this.isErg && input.rpm != null && input.rpm < 50 ? this.lowCadence + dt : 0;
+    }
     if (this.lowCadence > 2 || this.still >= (this.isErg ? 2 : 6)) {
+      const carryOn = this.settings.autoResume !== false;
       this.pause(
         this.lowCadence > 2
-          ? 'Cadence dropped. Spin freely before you restart.'
-          : 'Auto-paused. Start pedalling and resume when ready.',
+          ? carryOn
+            ? 'Cadence dropped. Spin freely above 50 rpm to carry on.'
+            : 'Cadence dropped. Spin freely before you restart.'
+          : carryOn
+            ? 'Auto-paused. Start pedalling to carry on.'
+            : 'Auto-paused. Start pedalling and resume when ready.',
+        true,
       );
       return;
     }

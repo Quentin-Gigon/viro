@@ -12,7 +12,7 @@ import {
   Trainer,
 } from '../studio/bluetooth.mjs';
 import { buttonBits, Bars } from '../studio/controls.mjs';
-import { Session, coachAdvice, pressure, summarize, canRecover } from '../studio/session.mjs';
+import { Session, RESTART_GRACE, coachAdvice, pressure, summarize, canRecover } from '../studio/session.mjs';
 import { course, locate, advance } from '../studio/routes.mjs';
 import { total, library, stepAt, buildZwo } from '../studio/workouts.mjs';
 const data = (...b) => new DataView(Uint8Array.from(b).buffer);
@@ -198,17 +198,37 @@ test('pause, clocks, lost signal, low cadence and coasting', () => {
   r.tick(0.1, time + 5000, pedal);
   r.tick(0.4, time + 5400, { watts: null });
   assert.equal(r.phase, 'paused');
+  assert.equal(r.autoPaused, false);
   r.arm();
   r.tick(0.1, time + 6000, pedal);
-  for (let n = 1; n <= 6; n++) r.tick(1, time + 6000 + n * 1000, { watts: 0 });
+  // The first seconds after a restart are a grace period: the rider is still getting going.
+  for (let n = 1; n <= RESTART_GRACE; n++) r.tick(1, time + 6000 + n * 1000, { watts: 0 });
+  assert.equal(r.phase, 'active');
+  for (let n = 1; n <= 5; n++) r.tick(1, time + 16000 + n * 1000, { watts: 0 });
+  assert.equal(r.phase, 'active');
+  r.tick(1, time + 22000, { watts: 0 });
   assert.equal(r.phase, 'paused');
+  assert.equal(r.autoPaused, true);
+  assert.match(r.endMessage, /pedalling to carry on/);
+  r.arm();
+  assert.equal(r.autoPaused, false);
   const erg = new Session({ ...p, limited: false }, city, 'erg', 'trainer', settings);
-  for (let n = 0; n < 5; n++) erg.tick(1, time + n * 1000, { ...pedal, rpm: 42 });
+  for (let n = 0; n <= RESTART_GRACE; n++) erg.tick(1, time + n * 1000, { ...pedal, rpm: 42 });
+  assert.equal(erg.phase, 'active');
+  for (let n = 1; n <= 3; n++) erg.tick(1, time + 10000 + n * 1000, { ...pedal, rpm: 42 });
   assert.equal(erg.phase, 'paused');
+  assert.equal(erg.autoPaused, true);
   assert.match(erg.endMessage, /Cadence/);
   erg.arm();
-  erg.tick(4, time + 9000, pedal);
+  erg.tick(4, time + 19000, pedal);
   assert.equal(erg.phase, 'paused');
+  assert.equal(erg.autoPaused, false);
+  // With carrying on by pedalling switched off, the message asks for Resume.
+  const manual = new Session(p, city, 'guided', 'trainer', { ...settings, autoResume: false });
+  manual.tick(0.1, time, pedal);
+  for (let n = 1; n <= RESTART_GRACE + 6; n++) manual.tick(1, time + n * 1000, { watts: 0 });
+  assert.equal(manual.phase, 'paused');
+  assert.match(manual.endMessage, /resume when ready/);
 });
 test('coach limits are advice: every mode, full gears, skipping, no power clamp', () => {
   // A coach-limited plan rides in any mode the rider picks.

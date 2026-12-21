@@ -25,7 +25,7 @@ export function phonePanel(s) {
         ? 'Scan with your phone or iPad. Keep both devices on the same private network.'
         : 'This server is local to your computer. To connect a second device, set up private HTTPS first.') +
       '</p>' +
-      '<p>Start the ride on your Mac. Your second screen shows live numbers, gear controls and pause. Resume and finish on the Mac.</p>' +
+      '<p>Start the ride on your Mac. Your second screen shows live numbers, gear controls and pause and resume. Finish on the Mac.</p>' +
       (!s.settings.mirror
         ? '<p class="notice">Enable the phone remote in Ride settings first.</p>'
         : '') +

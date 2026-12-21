@@ -73,7 +73,7 @@ For a custom data directory change the config path as well. The menu-bar host re
 tailscale serve --bg --https=9443 127.0.0.1:8791
 ```
 
-Open the address printed by the helper. Use **Phone remote** to scan a locally generated QR code on another device signed into the same personal account. Safari works as a remote. The Mac or a [native rider](../ios/README.md) owns Bluetooth. Only the rider can resume or end a workout. The remote supports shifting and pause. Its live state is in memory, with commands expiring after four seconds and inactive rides disappearing after nine. You can turn mirroring off in Ride settings.
+Open the address printed by the helper. Use **Phone remote** to scan a locally generated QR code on another device signed into the same personal account. Safari works as a remote. The Mac or a [native rider](../ios/README.md) owns Bluetooth. Only the rider screen can end a workout. The remote supports shifting, pause and resume. Its live state is in memory, with commands expiring after four seconds and inactive rides disappearing after nine. You can turn mirroring off in Ride settings.
 
 Use Tailscale Serve with its authenticated user headers. Keep Funnel and public forwarding off. To stop this particular listener later, use `tailscale serve --https=9443 off`. Check existing services and preserve unrelated ports.
 

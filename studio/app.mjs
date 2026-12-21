@@ -38,6 +38,7 @@ const defaults = {
   ghost: true,
   mirror: true,
   simulatedGears: false,
+  autoResume: true,
 };
 const s = {
   page: 'home',
@@ -665,7 +666,7 @@ document.addEventListener('submit', async (e) => {
     if (form.id === 'settingsForm') {
       const data = new FormData(form);
       for (const key of ['ftp', 'kg', 'hills']) s.settings[key] = +data.get(key);
-      for (const key of ['sounds', 'voice', 'ghost', 'mirror', 'positions', 'simulatedGears'])
+      for (const key of ['sounds', 'voice', 'ghost', 'mirror', 'positions', 'simulatedGears', 'autoResume'])
         s.settings[key] = data.has(key);
       s.trainer.simulatedGears = s.settings.simulatedGears;
       s.settings.quality = data.get('quality');

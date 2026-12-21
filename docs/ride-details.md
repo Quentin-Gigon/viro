@@ -54,6 +54,8 @@ The browser stores an interrupted ride in IndexedDB roughly every ten active sec
 
 **Delete ride**, on the ride summary and on a ride opened from **History**, removes a saved ride from the server’s log and the coach’s history, and drops any local copy. Rides already on Strava stay there. If a finish happens while the server is unreachable, the browser retries when it reconnects or when you next open the app. A fresh live start checks the server. The optional service worker stores only public app assets for offline preview.
 
+Viro pauses a ride by itself when you stop pedalling: after 6 seconds without power, or 2 seconds in ERG, where a cadence under 50 rpm also pauses it. It cannot do so in the first 10 seconds after you start or restart. Start pedalling again and the ride carries on; in ERG, spin above 50 rpm first. You can also press **Resume** on the rider screen or the phone remote. To always resume by hand, switch off **Carry on by pedalling after an auto-pause** in **Ride settings**. A pause you chose, a lost power signal and the **Finish ride?** question always wait for **Resume**.
+
 Hiding the page (switching tabs, minimising, closing the laptop lid) pauses a live ride. Leaving the page asks for confirmation and releases the trainer.
 
 ## Ride data and files
