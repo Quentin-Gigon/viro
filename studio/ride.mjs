@@ -150,6 +150,11 @@ export class RideView {
     this.onFinish = onFinish;
     this.run = new Session(s.plan, s.route, s.mode, demo ? 'demo' : 'trainer', s.settings);
     if (recovery) this.run.recover(recovery, s.agenda.date);
+    // The website's live demo starts partway up the climb instead of at the foot.
+    if (demo && s.showcaseStart) {
+      this.run.distance = s.showcaseStart;
+      this.run.position = locate(this.run.route, s.showcaseStart);
+    }
     this.motion = new RideMotion(this.run);
     this.guide = audioGuide(s.settings.sounds, s.settings.voice);
     this.ack = 0;
