@@ -1,6 +1,6 @@
 # Viro
 
-Viro is a free indoor cycling app for your smart trainer. You ride real Swiss roads, or a fantasy valley, with workouts and gears. [Download the Mac app](#download-the-app), or run Viro in your web browser to add a phone remote and a coach. No account, no subscription, and your rides stay on your own computer.
+Viro is a free indoor cycling app for your smart trainer. You ride real roads, a fantasy valley or any GPX route you import, with workouts and gears. Three Swiss courses come built in. [Download the Mac app](#download-the-app), or run Viro in your web browser to add a phone remote and a coach. No account, no subscription, and your rides stay on your own computer.
 
 ![Riding along Lake Zürich: the rider from behind, live power, cadence, speed and gear at the bottom, the road profile at the top right](docs/images/ride-zurich.webp)
 
@@ -150,7 +150,7 @@ Viro can show a dated session that a coach (or you, wearing your coach hat) publ
 - **Buchenegg** (3.8 km, 290 m up) and **Furka Pass** (12.3 km, 890 m up): one-way climbs.
 - **Aurora Valley** (10 km): a fictional loop under the northern lights.
 
-The Swiss roads, distances and climbs come from OpenStreetMap and swisstopo data. The scenery is an artistic illustration, not a photo, and courses repeat from the start when you reach the end.
+The built-in Swiss roads, distances and climbs come from OpenStreetMap and swisstopo data. The scenery is an artistic illustration, not a photo, and courses repeat from the start when you reach the end.
 
 **Your own route:** click **Import GPX** on the home screen and choose a `.gpx` file (for example exported from Strava, Komoot or Garmin). It must be one continuous track between 100 m and 600 km. If the file has no elevations, the route is flat. The route stays in that browser tab and is not uploaded anywhere.
 

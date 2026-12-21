@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Viro: free indoor cycling, ride anywhere</title>
+<meta name="description" content="Viro is a free, open-source indoor cycling app for Bluetooth smart trainers. Ride real roads built from map data, import any GPX route, follow ERG workouts and shift from your phone. No account, no subscription.">
+<meta property="og:title" content="Viro: free indoor cycling, ride anywhere">
+<meta property="og:description" content="Real roads, any GPX route, ERG workouts and a phone remote for your smart trainer. Free and open source.">
+<meta property="og:image" content="https://quentin-gigon.github.io/viro/img/zurich.webp">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0d2a33">
+<link rel="icon" href="img/icon-512.png" type="image/png">
+<link rel="preload" href="fonts/barlow-condensed-800i.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <a class="brand" href="#top" aria-label="Viro, top of page"><img src="img/icon-512.png" alt="" width="32" height="32"><span>Viro</span></a>
+  <nav aria-label="Main">
+    <a href="#roads">Roads</a>
+    <a href="#riding">Riding</a>
+    <a href="#workouts">Workouts</a>
+    <a href="#phone">Phone</a>
+    <a href="#gear">Works with</a>
+    <a href="#honest">Before you start</a>
+  </nav>
+  <a class="btn btn-small" href="#download">Download</a>
+</header>
+
+<main>
+
+<section class="hero" aria-labelledby="h1">
+  <picture class="hero-art">
+    <source media="(max-width: 720px)" srcset="img/zurich-small.webp">
+    <img src="img/zurich.webp" alt="" width="1600" height="970" fetchpriority="high">
+  </picture>
+  <div class="hero-copy">
+    <h1 id="h1">Ride anywhere from your living room</h1>
+    <p class="lede">Viro is a free, open-source indoor cycling app for Bluetooth smart trainers. Real roads, any route you import, structured workouts and a phone remote. No account and no subscription.</p>
+    <div class="cta">
+      <a class="btn" href="#download">Download for Mac</a>
+      <a class="btn btn-ghost" href="#browser">Run it in your browser</a>
+    </div>
+    <p class="fine">Version 0.1.0. MIT licence. Your rides stay on your device.</p>
+  </div>
+</section>
+
+<section class="roads" id="roads" aria-labelledby="h-roads">
+  <div class="wrap">
+    <h2 id="h-roads">Pick your road</h2>
+    <p class="section-lede">Courses are built from OpenStreetMap roads and surveyed elevation, so the climbs are the real climbs. Three Swiss roads come with Viro today, Lanzarote is next, and any GPX route works too. Pick one and watch the rider follow its profile.</p>
+
+    <div class="roadpicker">
+      <div class="roadlist" role="tablist" aria-label="Courses">
+        <button role="tab" aria-selected="true" aria-controls="roadpanel" id="tab-zurich" data-road="zurich">
+          <strong>Zürich Lakefront</strong><span>Bürkliplatz to Küsnacht and back</span>
+        </button>
+        <button role="tab" aria-selected="false" aria-controls="roadpanel" id="tab-buchenegg" data-road="buchenegg" tabindex="-1">
+          <strong>Buchenegg</strong><span>A short climb above the city</span>
+        </button>
+        <button role="tab" aria-selected="false" aria-controls="roadpanel" id="tab-alpine" data-road="alpine" tabindex="-1">
+          <strong>Furka Pass</strong><span>12 km up to the high Alps</span>
+        </button>
+        <button role="tab" aria-selected="false" aria-controls="roadpanel" id="tab-aurora" data-road="aurora" tabindex="-1">
+          <strong>Aurora Valley</strong><span>Fictional loop under the northern lights</span>
+        </button>
+      </div>
+
+      <div class="roadpanel" id="roadpanel" role="tabpanel" aria-labelledby="tab-zurich" tabindex="0">
+        <div class="roadimg">
+          <img id="roadimg" src="img/zurich.webp" alt="Illustration of the Zürich Lakefront course" width="1600" height="970">
+        </div>
+        <div class="roadmeta">
+          <div class="stats">
+            <div><b id="st-km">12.9</b><span>km</span></div>
+            <div><b id="st-up">36</b><span>m climbing</span></div>
+            <div><b id="st-max">+0.5</b><span>% steepest 100 m</span></div>
+          </div>
+          <p id="road-desc"></p>
+        </div>
+        <figure class="profile">
+          <svg id="profile" viewBox="0 0 800 220" preserveAspectRatio="none" role="img" aria-label="Elevation profile of the selected course">
+            <defs>
+              <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stop-color="#6fc3c8" stop-opacity=".55"/>
+                <stop offset="1" stop-color="#6fc3c8" stop-opacity=".04"/>
+              </linearGradient>
+            </defs>
+            <path id="area" fill="url(#fill)"/>
+            <path id="line" fill="none" stroke="#0d2a33" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+            <line id="cursor" y1="0" y2="220" stroke="#d52b1e" stroke-width="2" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="dot" id="dot" aria-hidden="true"></div>
+          <figcaption>
+            <span id="pf-lo">407 m</span>
+            <span id="pf-now" aria-live="off">Move over the profile to ride it</span>
+            <span id="pf-hi">418 m</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="riding" id="riding" aria-labelledby="h-riding">
+  <div class="wrap split">
+    <div class="split-copy">
+      <h2 id="h-riding">Ride it your way</h2>
+      <p class="section-lede">A smart trainer can behave in four ways. Viro lets you switch between them whenever you want, even in the middle of a ride.</p>
+      <dl class="modes">
+        <dt>Flat road</dt>
+        <dd>Resistance stays the same. You shift gears to follow targets, and the road only moves the scenery. The best first test.</dd>
+        <dt>Terrain</dt>
+        <dd>A share of the road gradient reaches the trainer. You choose how hard the hills feel, from −5% up to +8%.</dd>
+        <dt>ERG</dt>
+        <dd>The trainer holds a power target for a workout block. Power ramps in gently, and the ride pauses if you stop pedalling.</dd>
+        <dt>Sensors only</dt>
+        <dd>Viro records power and cadence and never touches resistance.</dd>
+      </dl>
+      <p>Trainers that speak Zwift’s Bluetooth service, such as the Zwift Hub and KICKR CORE with a Zwift Cog, get 24 virtual gears. Every other trainer gets 18 simulated ones.</p>
+    </div>
+    <figure class="shot shot-wide">
+      <img src="img/ride-furka.webp" alt="Viro rider screen on the Furka Pass: power, heart rate, cadence, speed and distance along the bottom, a climb profile top right" width="1280" height="800" loading="lazy">
+      <figcaption>Furka Pass at +10.1%. The panel top right shows the road ahead.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="cams" aria-labelledby="h-cams">
+  <div class="wrap">
+    <h2 id="h-cams">Five ways to watch</h2>
+    <p class="section-lede">Behind the rider, through their eyes, from the side, from the front or from a drone. Press <kbd>C</kbd> or <kbd>1</kbd> to <kbd>5</kbd> to change the view, or use the button on your phone. The rider’s legs follow your real cadence.</p>
+    <figure class="shot">
+      <img src="img/cameras.webp" alt="The five camera views side by side: behind the rider, rider's eyes, side, front and drone" width="1936" height="400" loading="lazy">
+    </figure>
+  </div>
+</section>
+
+<section class="workouts" id="workouts" aria-labelledby="h-work">
+  <div class="wrap split">
+    <div class="split-copy">
+      <h2 id="h-work">Workouts, and a coach that only suggests</h2>
+      <p>Browse a library, build your own in the block editor or import a ZWO file. Warm-ups, steady power, ramps, repeated intervals, free riding and cool-downs are all supported, and anything unsupported is reported rather than dropped.</p>
+      <p>If you work with a coach, a local coach can put a dated session on your home screen. It never blocks or limits anything. Every road, mode and gear stays open, and the rider has the last say.</p>
+      <p>Finish a ride and you get a power trace and step averages. Download it as a FIT or TCX file, or send it to Strava as a Virtual Ride. Rides on the built-in courses carry the course map, so Strava and Garmin draw the route.</p>
+    </div>
+    <figure class="shot">
+      <img src="img/home.webp" alt="Viro home screen with a workout, the Zürich Lakefront illustration and a row of four courses" width="1280" height="800" loading="lazy">
+    </figure>
+  </div>
+</section>
+
+<section class="phone" id="phone" aria-labelledby="h-phone">
+  <div class="wrap split split-flip">
+    <figure class="shot shot-phone">
+      <img src="img/phone.webp" alt="A phone showing the ride on the left and the remote control screen on the right, with big gear buttons and a pause button" width="804" height="844" loading="lazy">
+    </figure>
+    <div class="split-copy">
+      <h2 id="h-phone">Your phone is the remote</h2>
+      <p>Prop it on the handlebars or the desk. Shift, pause, switch ERG on or off and change the camera without reaching for the keyboard.</p>
+      <p>On a phone, Viro picks lighter 3D by itself, so the scenery never competes with the trainer for attention.</p>
+    </div>
+  </div>
+</section>
+
+<section class="gear" id="gear" aria-labelledby="h-gear">
+  <div class="wrap">
+    <h2 id="h-gear">Works with the kit you have</h2>
+    <div class="gearlist">
+      <div>
+        <h3>Trainers</h3>
+        <p>Any Bluetooth trainer that speaks FTMS, such as a KICKR. A trainer with only Cycling Power runs in Sensors only mode.</p>
+      </div>
+      <div>
+        <h3>Heart rate</h3>
+        <p>An optional Bluetooth heart-rate strap.</p>
+      </div>
+      <div>
+        <h3>Shifters and buttons</h3>
+        <p>Zwift Ride bars and controllers that use the open <a href="https://github.com/OpenBikeControl/openbikecontrol-protocol">OpenBikeControl</a> protocol.</p>
+      </div>
+      <div>
+        <h3>Your own routes</h3>
+        <p>Import a GPX track from 100 m to 600 km and ride it, wherever in the world it is. The coordinates never leave the tab.</p>
+      </div>
+      <div>
+        <h3>Ride files</h3>
+        <p>FIT and TCX downloads, plus Send to Strava. Hardware serials are left out.</p>
+      </div>
+      <div>
+        <h3>Your data</h3>
+        <p>Rides are stored on your own computer. There is no account, no tracking and no AI key.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="honest" id="honest" aria-labelledby="h-honest">
+  <div class="wrap">
+    <h2 id="h-honest">Before you start</h2>
+    <p class="section-lede">Viro is new, and we would rather you hear the limits from us.</p>
+    <ul class="notes">
+      <li><b>Nobody has ridden a real trainer with the downloaded Mac app yet.</b> The tests pass, but your first ride is the real test. Start on Flat road, pedal gently and stop if resistance feels wrong.</li>
+      <li><b>The 24 gears use an unofficial protocol.</b> Zwift’s Bluetooth service is reverse engineered. If your trainer stops answering, Viro drops to simulated gears without pausing.</li>
+      <li><b>The Mac app is not signed with an Apple certificate yet.</b> macOS asks you to approve it once in System Settings.</li>
+      <li><b>iPhone and iPad are not in the App Store yet.</b> With a Mac and Xcode you can install it on your own device with a free Apple Account, and it runs for 7 days at a time.</li>
+      <li><b>The phone remote, coach sessions and Send to Strava need Viro’s server.</b> The Mac app leaves them out. Run Viro in your browser to use them.</li>
+      <li><b>The scenery is an illustration.</b> Roads and elevation are real, but buildings and bends are approximate. It is not for outdoor navigation.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="download" id="download" aria-labelledby="h-dl">
+  <div class="wrap">
+    <h2 id="h-dl">Get Viro</h2>
+    <div class="dlgrid">
+      <div class="dlcard">
+        <h3>Mac app</h3>
+        <p>macOS 14 or newer, Apple silicon or Intel. Open the disk image, drag Viro to Applications and approve it once under Privacy &amp; Security.</p>
+        <a class="btn" href="https://github.com/Quentin-Gigon/viro/releases/latest">Download Viro 0.1.0</a>
+      </div>
+      <div class="dlcard" id="browser">
+        <h3>In your browser</h3>
+        <p>Works on any computer with Python 3.9 or newer, and Chrome or Edge for Bluetooth. Start the server, then open <code>localhost:8791</code>.</p>
+        <pre><code>git clone https://github.com/Quentin-Gigon/viro
+cd viro
+python3 bridge/server.py</code></pre>
+      </div>
+    </div>
+    <p class="fine">Found a bug, or rode a real trainer? <a href="https://github.com/Quentin-Gigon/viro/issues">Tell us how it went</a>. Want a course in your own country? Ask for it there too.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <p><b>Viro</b> is free software under the <a href="https://github.com/Quentin-Gigon/viro/blob/main/LICENSE">MIT licence</a>. <a href="https://github.com/Quentin-Gigon/viro">Source on GitHub</a>.</p>
+    <p>Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Elevation for the Swiss courses © <a href="https://www.swisstopo.admin.ch/">swisstopo</a>. Scenery drawn with Three.js. Type: Barlow, SIL Open Font Licence.</p>
+    <p>Viro is not affiliated with Zwift, Wahoo, Strava, Garmin or any trainer maker. Those names belong to their owners.</p>
+  </div>
+</footer>
+
+<script src="routes.js"></script>
+<script src="site.js"></script>
+</body>
+</html>
