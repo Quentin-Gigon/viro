@@ -313,6 +313,7 @@ export function settings(s) {
       ['sounds', 'Interval chimes'],
       ['voice', 'Spoken cues'],
       ['ghost', 'Show previous ride gap'],
+      ['autoResume', 'Carry on by pedalling after an auto-pause'],
       // The phone remote reaches a Viro server. The Viro app rides on its own and has none.
       ...(s.agenda.app ? [] : [['mirror', 'Allow phone remote during rides']]),
       ['positions', 'Add the Swiss course map to ride files and Strava'],

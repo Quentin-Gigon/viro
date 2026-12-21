@@ -197,9 +197,10 @@ class Live:
     def press(self, data):
         with self.lock:
             store.require(not self.expired() and data.get("id") == self.value["id"], "Ride ended")
-            store.require(data["action"] in ("up", "down", "pause", "ease", "camera", "erg"), "Invalid button")
-            store.require(self.value["phase"] == "active", "Ride not active")
-            if data["action"] == "pause":
+            store.require(data["action"] in ("up", "down", "pause", "resume", "ease", "camera", "erg"), "Invalid button")
+            # A paused ride can only be resumed; everything else needs a ride in progress.
+            store.require(self.value["phase"] == ("paused" if data["action"] == "resume" else "active"), "Ride not active")
+            if data["action"] in ("pause", "resume"):
                 self.commands.clear()
             else:
                 store.require(len(self.commands) < 4, "Wait for the rider screen")

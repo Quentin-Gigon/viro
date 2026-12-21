@@ -4,8 +4,18 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+## 2026-12-21: Viro 0.1.1
+
+### On the bike
+
+- **A ride that paused itself carries on when you pedal again.** Stop pedalling and Viro still pauses, but you no longer have to reach the screen: start pedalling and the ride restarts. A pause you chose, a lost signal and the **Finish ride?** question still wait for **Resume**. To go back to resuming by hand, switch off **Carry on by pedalling after an auto-pause** in **Ride settings**.
+- **Resume from the phone remote.** When the ride is paused, the phone shows why and a **Resume ride** button.
+- Viro cannot auto-pause in the first 10 seconds after you start or restart, so you have time to get pedalling.
+- **Fixed: no ride opened in the 0.1.0 app.** **Start ride** and **Preview** went back to the home screen with “Can’t find variable: s”. The same happened in the browser with **Allow phone remote during rides** on. If you stay on 0.1.0, open **Ride settings** and choose **Save settings** once.
+
 ### The Viro app
 
+- The checks that run before every release now open a preview ride inside the app.
 - `ios/install.sh` puts Viro on your own iPhone or iPad from a Mac with Xcode, with a free Apple Account. The app then runs for 7 days. See [ios/README.md](ios/README.md#install-on-your-own-iphone-or-ipad).
 
 ## 2026-12-20: Viro 0.1.0, the first app

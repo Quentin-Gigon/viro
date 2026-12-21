@@ -1,6 +1,8 @@
 # Phone remote
 
-The phone remote shows power, heart rate, cadence and time, and lets you shift, pause, switch ERG on or off, or change the camera view from a second screen. The ERG button is hidden in Sensors only mode. Only the rider screen can resume or finish a ride.
+The phone remote shows power, heart rate, cadence and time, and lets you shift, pause, resume, switch ERG on or off, or change the camera view from a second screen. The ERG button is hidden in Sensors only mode. Only the rider screen can finish a ride.
+
+When the ride is paused, the phone shows why and a **Resume ride** button. If the ride paused itself because you stopped pedalling, you can also just start pedalling again: see [Ride details](ride-details.md).
 
 ![The phone layout and the phone remote](images/phone.webp)
 
