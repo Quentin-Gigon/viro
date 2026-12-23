@@ -9,6 +9,7 @@ from pathlib import Path
 STUDIO = Path(__file__).resolve().parents[1] / "studio"
 STATIC = (
     "index.html",
+    "remote.html",
     "app.webmanifest",
     "mark.svg",
     "*.css",

@@ -12,19 +12,20 @@
 		1BDAC0287C410E376C36F5F6 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = DB09BDBAABEA2D07C20F980B /* PrivacyInfo.xcprivacy */; };
 		3A5BE248949D6F1C7BD84FF1 /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 360CBEA433A0C3299BE4B13D /* Settings.bundle */; };
 		3A7BB39F4F59596F0F21B7DE /* RideController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D302D01E392AE9B3A9AC6CD0 /* RideController.swift */; };
-		3ACAE9F6B1595F32F543E492 /* studio in Resources */ = {isa = PBXBuildFile; fileRef = 2F440505BC5783B4DA35C436 /* studio */; };
 		4554CC1504FF55D5F5B98293 /* TrustedSite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57EB5DAD24D75C2082584EE1 /* TrustedSite.swift */; };
 		68D77D4758B476DFC7B4A9EC /* DevicePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55636A1D40278914475DD226 /* DevicePicker.swift */; };
 		69F181DD2361C8B7037879CC /* LocalSite.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9409B15526CA5BD3463FDB1 /* LocalSite.swift */; };
 		7BCA504018B9832ADDDA4381 /* DeviceLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F1B76EB28DB3A332672029E /* DeviceLink.swift */; };
+		886D2C5CA19A817A7F7D8510 /* PhoneRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBF11985DCF0B3B1A69999DC /* PhoneRemote.swift */; };
 		90B08003BE08CEB254BA25ED /* DeviceRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA53AB533B735288864340FF /* DeviceRequest.swift */; };
 		CC162BE5C244E5442080DBF5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 59D649A7E4290D218881B57D /* Assets.xcassets */; };
 		DDCC346E25B09E8E85DE685D /* Bluetooth.js in Resources */ = {isa = PBXBuildFile; fileRef = 55D68A40EE521B363A5B1CED /* Bluetooth.js */; };
 		F4EC4A8295038CDFDAD76BDA /* RideStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDB69EB2873D0493CE4A49A5 /* RideStore.swift */; };
+		FF57DDD5BA0BF04518FD7540 /* studio in Resources */ = {isa = PBXBuildFile; fileRef = 1FA92D18A1ABFB658BF1FD48 /* studio */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		2F440505BC5783B4DA35C436 /* studio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = studio; path = ../studio; sourceTree = SOURCE_ROOT; };
+		1FA92D18A1ABFB658BF1FD48 /* studio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = studio; path = ../studio; sourceTree = SOURCE_ROOT; };
 		3377FF3C55C2AE605ACC28FB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		360CBEA433A0C3299BE4B13D /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Settings.bundle; path = Ride/Settings.bundle; sourceTree = SOURCE_ROOT; };
 		55636A1D40278914475DD226 /* DevicePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicePicker.swift; sourceTree = "<group>"; };
@@ -37,21 +38,13 @@
 		D302D01E392AE9B3A9AC6CD0 /* RideController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideController.swift; sourceTree = "<group>"; };
 		DB09BDBAABEA2D07C20F980B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		EA53AB533B735288864340FF /* DeviceRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceRequest.swift; sourceTree = "<group>"; };
+		EBF11985DCF0B3B1A69999DC /* PhoneRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRemote.swift; sourceTree = "<group>"; };
 		F871E30A22171BD8B3E25358 /* BluetoothHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothHub.swift; sourceTree = "<group>"; };
 		F9409B15526CA5BD3463FDB1 /* LocalSite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSite.swift; sourceTree = "<group>"; };
 		FDB69EB2873D0493CE4A49A5 /* RideStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
-		15E770E346774D9C021B96CC /* standalone-apps */ = {
-			isa = PBXGroup;
-			children = (
-				2F440505BC5783B4DA35C436 /* studio */,
-			);
-			name = "standalone-apps";
-			path = ..;
-			sourceTree = "<group>";
-		};
 		22372DD5FDEB979E86DF0237 /* Ride */ = {
 			isa = PBXGroup;
 			children = (
@@ -64,6 +57,7 @@
 				EA53AB533B735288864340FF /* DeviceRequest.swift */,
 				3377FF3C55C2AE605ACC28FB /* Info.plist */,
 				F9409B15526CA5BD3463FDB1 /* LocalSite.swift */,
+				EBF11985DCF0B3B1A69999DC /* PhoneRemote.swift */,
 				DB09BDBAABEA2D07C20F980B /* PrivacyInfo.xcprivacy */,
 				D302D01E392AE9B3A9AC6CD0 /* RideController.swift */,
 				FDB69EB2873D0493CE4A49A5 /* RideStore.swift */,
@@ -73,11 +67,20 @@
 			path = Ride;
 			sourceTree = "<group>";
 		};
+		9D82058F14AEC8A64A15A313 /* app-phone-remote */ = {
+			isa = PBXGroup;
+			children = (
+				1FA92D18A1ABFB658BF1FD48 /* studio */,
+			);
+			name = "app-phone-remote";
+			path = ..;
+			sourceTree = "<group>";
+		};
 		B3ADFA3E256901B95BAA3642 = {
 			isa = PBXGroup;
 			children = (
+				9D82058F14AEC8A64A15A313 /* app-phone-remote */,
 				22372DD5FDEB979E86DF0237 /* Ride */,
-				15E770E346774D9C021B96CC /* standalone-apps */,
 				D59D9766BE858F16DFF54031 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -150,7 +153,7 @@
 				DDCC346E25B09E8E85DE685D /* Bluetooth.js in Resources */,
 				1BDAC0287C410E376C36F5F6 /* PrivacyInfo.xcprivacy in Resources */,
 				3A5BE248949D6F1C7BD84FF1 /* Settings.bundle in Resources */,
-				3ACAE9F6B1595F32F543E492 /* studio in Resources */,
+				FF57DDD5BA0BF04518FD7540 /* studio in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -167,6 +170,7 @@
 				68D77D4758B476DFC7B4A9EC /* DevicePicker.swift in Sources */,
 				90B08003BE08CEB254BA25ED /* DeviceRequest.swift in Sources */,
 				69F181DD2361C8B7037879CC /* LocalSite.swift in Sources */,
+				886D2C5CA19A817A7F7D8510 /* PhoneRemote.swift in Sources */,
 				3A7BB39F4F59596F0F21B7DE /* RideController.swift in Sources */,
 				F4EC4A8295038CDFDAD76BDA /* RideStore.swift in Sources */,
 				4554CC1504FF55D5F5B98293 /* TrustedSite.swift in Sources */,
