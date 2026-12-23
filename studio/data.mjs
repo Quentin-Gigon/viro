@@ -13,6 +13,8 @@ export const writeLocal = (key, value) => {
     return false;
   }
 };
+// A phone that scanned the app's code sends that code's key with every request (remote-page.mjs).
+export const access = { key: '' };
 export async function api(path, body, timeout = 9000) {
   const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), timeout);
@@ -20,13 +22,11 @@ export async function api(path, body, timeout = 9000) {
     const response = await fetch('/api/' + path, {
       cache: 'no-store',
       signal: controller.signal,
-      ...(body === undefined
-        ? {}
-        : {
-            method: 'POST',
-            body: JSON.stringify(body),
-            headers: { 'Content-Type': 'application/json' },
-          }),
+      headers: {
+        ...(access.key ? { 'X-Viro-Key': access.key } : {}),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
     });
     if (!response.ok) {
       let message = 'Could not reach the ride server.';

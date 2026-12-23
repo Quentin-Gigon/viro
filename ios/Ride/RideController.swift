@@ -211,7 +211,7 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
             guard let pages = LocalSite.bundled() else { return setup("This build has no rides inside. Enter your own server’s address.") }
             configuration.setURLSchemeHandler(pages, forURLScheme: TrustedSite.builtInScheme)
             local = pages
-        }
+        } else { PhoneRemote.shared.close() } // Your own server has its own phone remote.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.allowsInlineMediaPlayback = true
         configuration.allowsAirPlayForMediaPlayback = false

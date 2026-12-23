@@ -42,7 +42,7 @@ jobs:
           cd ios && mkdir -p .build
           xcrun swiftc -swift-version 5 Ride/TrustedSite.swift Ride/DeviceRequest.swift Tests/PolicyChecks.swift -o .build/policy-checks
           .build/policy-checks
-          xcrun swiftc -swift-version 5 Ride/TrustedSite.swift Ride/RideStore.swift Ride/LocalSite.swift Tests/AppChecks.swift -o .build/app-checks
+          xcrun swiftc -swift-version 5 Ride/TrustedSite.swift Ride/RideStore.swift Ride/LocalSite.swift Ride/PhoneRemote.swift Tests/AppChecks.swift -o .build/app-checks
           .build/app-checks
 
       - name: Signing keys

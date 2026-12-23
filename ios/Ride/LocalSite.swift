@@ -3,7 +3,8 @@ import WebKit
 
 /// Serves the copy of Viro inside the app at viro://app/, so the app rides with no server.
 /// It answers the same `/api/` paths as `bridge/server.py`. Rides stay in the app's own folder.
-/// A coach, the phone remote and Send to Strava need a Viro server and report as not set up here.
+/// `PhoneRemote` lets a phone on the same Wi-Fi follow the ride. A coach and Send to Strava need a Viro
+/// server and report as not set up here.
 final class LocalSite: NSObject, WKURLSchemeHandler {
     private static let types = [
         "html": "text/html", "mjs": "text/javascript", "js": "text/javascript", "css": "text/css",
@@ -18,11 +19,15 @@ final class LocalSite: NSObject, WKURLSchemeHandler {
 
     private let root: URL
     private let store: RideStore?
+    private let remote: PhoneRemote
 
     /// `root` is the folder holding index.html. A store that cannot open leaves preview rides working.
-    init(root: URL, store: RideStore?) {
+    init(root: URL, store: RideStore?, remote: PhoneRemote) {
         self.root = root.resolvingSymlinksInPath()
         self.store = store
+        self.remote = remote
+        super.init()
+        remote.page = { [weak self] path in self?.file(path) }
     }
 
     static func bundled() -> LocalSite? {
@@ -30,7 +35,7 @@ final class LocalSite: NSObject, WKURLSchemeHandler {
               FileManager.default.fileExists(atPath: root.appendingPathComponent("index.html").path) else {
             return nil
         }
-        return LocalSite(root: root, store: try? RideStore.standard())
+        return LocalSite(root: root, store: try? RideStore.standard(), remote: .shared)
     }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
@@ -84,26 +89,28 @@ final class LocalSite: NSObject, WKURLSchemeHandler {
             agenda["remoteBase"] = NSNull()
             agenda["app"] = true
             return json(200, agenda)
-        case "/api/live": return json(200, NSNull())
+        case "/api/live": return json(200, remote.live.read() ?? NSNull())
         case "/api/health": return json(200, ["app": "Viro", "ok": true])
         case "/api/strava/config": return json(200, ["ready": false])
         default: break
         }
         if path.hasPrefix("/api/ride/"), let ride = store?.ride(String(path.dropFirst(10))) { return json(200, ride) }
         if ["/", "/ride", "/remote"].contains(path) { path = "/index.html" }
+        guard let (mime, data) = file(path) else { return json(404, ["error": "Not found"]) }
+        return (200, mime, data)
+    }
+
+    /// One of the pages inside the app, or nil.
+    private func file(_ path: String) -> (String, Data)? {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
         guard !path.contains("\0"), !path.contains(".."), !path.contains("\\"), !parts.isEmpty,
-              parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }) else {
-            return json(404, ["error": "Not found"])
-        }
+              parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }) else { return nil }
         let file = root.appendingPathComponent(String(path.dropFirst())).resolvingSymlinksInPath()
         var folder: ObjCBool = false
         guard file.path.hasPrefix(root.path + "/"), let mime = Self.types[file.pathExtension],
               FileManager.default.fileExists(atPath: file.path, isDirectory: &folder), !folder.boolValue,
-              let data = try? Data(contentsOf: file) else {
-            return json(404, ["error": "Not found"])
-        }
-        return (200, mime, data)
+              let data = try? Data(contentsOf: file) else { return nil }
+        return (mime, data)
     }
 
     private func post(_ path: String, _ body: Data?) -> (Int, String, Data) {
@@ -115,15 +122,17 @@ final class LocalSite: NSObject, WKURLSchemeHandler {
         }
         do {
             switch path {
-            case "/api/live":
-                // No second screen can reach the app, so there is never a button press to hand back.
-                return json(200, data["close"] != nil ? [String: Any]() : ["key": "app", "commands": [Any]()])
-            case "/api/press": return json(400, ["error": "Ride ended"])
+            case "/api/live": return json(200, try remote.live.pulse(data))
+            case "/api/remote": return json(200, remote.open())
             case "/api/strava/token": return json(200, ["ok": false, "error": "not_set_up"])
             case "/api/strava/report": return json(200, ["ok": true])
             case "/api/ride", "/api/ride/delete", "/api/feedback":
                 guard let store else { return json(400, ["error": "This device could not open its ride log."]) }
-                if path == "/api/ride" { return json(200, try store.save(data)) }
+                if path == "/api/ride" {
+                    let saved = try store.save(data)
+                    remote.live.recorded(saved["id"] as? String)
+                    return json(200, saved)
+                }
                 if path == "/api/ride/delete" { return json(200, try store.delete(data["id"])) }
                 return json(200, try store.annotate(data["id"], data))
             default: return json(404, ["error": "Not found"])

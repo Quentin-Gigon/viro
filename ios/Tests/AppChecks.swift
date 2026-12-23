@@ -9,6 +9,7 @@ import WebKit
 final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     private let site = TrustedSite.builtIn
     private var web: WKWebView!
+    private var phone: WKWebView?
     private var timeout: Timer?
     private let log = FileManager.default.temporaryDirectory.appendingPathComponent("viro-app-check-" + UUID().uuidString)
 
@@ -21,7 +22,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.setURLSchemeHandler(LocalSite(root: URL(fileURLWithPath: "../studio", isDirectory: true),
-                                             store: try RideStore(folder: log)),
+                                             store: try RideStore(folder: log), remote: .shared),
                                    forURLScheme: TrustedSite.builtInScheme)
         let content = config.userContentController
         content.add(rules)
@@ -39,12 +40,13 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
     private func finish(_ failure: String?) -> Never {
         try? FileManager.default.removeItem(at: log)
         if let failure { print("App check failed:", failure); exit(1) }
-        print("PASS  Viro inside the app: pages, four courses, artwork, Bluetooth surface, ride log and no network")
+        print("PASS  Viro inside the app: pages, four courses, artwork, Bluetooth surface, ride log, no network, and a phone remote")
         exit(0)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if webView === phone { return decisionHandler(.allow) }
         decisionHandler(site.accepts(action.request.url) && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(error.localizedDescription) }
@@ -52,6 +54,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         finish(error.localizedDescription)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === web else { return }
         webView.callAsyncJavaScript("""
         const check = (ok, why) => { if (!ok) throw Error(why); };
         for(let i=0; i<80 && document.querySelectorAll('.route-card').length<4; i++) await new Promise(r=>setTimeout(r,120));
@@ -59,7 +62,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         check(location.origin==='viro://app' && isSecureContext, 'Wrong origin');
         check(typeof navigator.bluetooth?.requestDevice==='function', 'Native bridge unavailable');
         check(!document.querySelector('.pill.warning'), 'The page reports itself offline');
-        check(!document.querySelector('[data-action=remote]'), 'The phone remote is offered without a server');
+        check(document.querySelector('.under-hero [data-action=remote]'), 'The phone remote is missing');
         check([...document.querySelectorAll('.hero img, .thumb img')].every(img=>img.naturalWidth), 'Artwork missing');
         const get = async path => { const r = await fetch('/api/'+path,{cache:'no-store'}); check(r.ok, 'GET '+path); return r.json(); };
         const post = async (path, body) => {
@@ -70,7 +73,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         check(agenda.app===true && agenda.linked===false && agenda.today===null && agenda.history.length===0, 'Unexpected first agenda');
         check(/^\\d{4}-\\d\\d-\\d\\d$/.test(agenda.date), 'Bad date');
         check((await get('strava/config')).ready===false, 'Strava reported ready');
-        check((await get('live'))===null, 'Live ride without a server');
+        check((await get('live'))===null, 'Live ride before one started');
         const start = Date.now() - 120000, samples = [];
         for (let i = 0; i < 90; i++) samples.push({ t: i + 1, at: start + (i + 1) * 1000, distance: (i + 1) * 8, speed: 8,
           altitude: 410, hr: 120 + i % 5, rpm: 88, watts: 150 + i % 7, target: 150 });
@@ -98,10 +101,86 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         return true;
         """, arguments: [:], in: nil, in: .page) { result in
             switch result {
-            case .success(let value) where value as? Bool == true: self.finish(nil)
+            case .success(let value) where value as? Bool == true: self.checkPhone()
             case .failure(let error): self.finish(error.localizedDescription)
             default: self.finish("no result")
             }
+        }
+    }
+    /// Open the panel in the app, then the scanned address in a second, ordinary web view.
+    private func checkPhone() {
+        Task { @MainActor in
+            do {
+                let found = try await web.callAsyncJavaScript("""
+                document.querySelector('.under-hero [data-action=remote]').click();
+                for (let i=0; i<60 && !document.querySelector('.remote-code img')?.naturalWidth; i++) await new Promise(r=>setTimeout(r,100));
+                if (!document.querySelector('.remote-code img')?.naturalWidth) throw Error('No code: ' + document.querySelector('#phoneState')?.textContent);
+                const r = await fetch('/api/remote', {method:'POST', body:'{}', headers:{'Content-Type':'application/json'}});
+                return (await r.json()).url;
+                """, arguments: [:], in: nil, contentWorld: .page) as? String
+                guard let found, let url = URL(string: found), let key = url.fragment, key.count == 40 else { finish("no address for the phone") }
+                // The same listener, over loopback, so the check does not depend on this Mac's network.
+                let base = "http://127.0.0.1:\(url.port ?? 0)"
+                func ask(_ method: String, _ path: String, key: String? = nil, body: String? = nil) async throws -> (Int, String) {
+                    var request = URLRequest(url: URL(string: base + path)!, timeoutInterval: 5)
+                    request.httpMethod = method
+                    request.httpBody = body.map { Data($0.utf8) }
+                    if let key { request.setValue(key, forHTTPHeaderField: "X-Viro-Key") }
+                    let (data, response) = try await URLSession.shared.data(for: request)
+                    return ((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))
+                }
+                @MainActor func expect(_ ok: Bool, _ why: String) { if !ok { finish("phone remote: " + why) } }
+                for path in ["/api/live", "/api/agenda", "/api/press"] {
+                    expect(try await ask("GET", path).0 == 403, "no key was needed for " + path)
+                    expect(try await ask("GET", path, key: String(repeating: "0", count: 40)).0 == 403, "a wrong key opened " + path)
+                }
+                for path in ["/api/agenda", "/api/remote", "/api/ride/anything", "/index.html", "/app.mjs", "/../Ride/Info.plist", "/fonts/../app.mjs"] {
+                    expect(try await ask("GET", path, key: key).0 == 404, "served " + path)
+                }
+                expect(try await ask("POST", "/api/ride", key: key, body: "{}").0 == 404, "a phone could save a ride")
+                expect(try await ask("GET", "/api/live", key: key).1 == "null", "a ride before one started")
+                expect(try await ask("POST", "/api/press", key: key, body: #"{"id":"phone-check","action":"up"}"#).0 == 400, "a press without a ride")
+
+                let view = WKWebView(frame: .init(x: 0, y: 0, width: 390, height: 844))
+                phone = view
+                view.navigationDelegate = self
+                view.load(URLRequest(url: URL(string: base + "/#" + key)!))
+                func rider(_ phase: String, ack: Int = 0) async throws -> [String: Any] {
+                    try await web.callAsyncJavaScript("""
+                    const r = await fetch('/api/live', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+                      key: window.liveKey, ack, value: {id:'phone-check', demo:false, phase, title:'Check', course:'Zürich', step:'Steady', mode:'erg',
+                      erg:true, canErg:true, adjust:'150 W', watts:151, rpm:88, hr:130, target:150, elapsed:61, remaining:30}})});
+                    const packet = await r.json(); window.liveKey = packet.key; return packet;
+                    """, arguments: ["phase": phase, "ack": ack], in: nil, contentWorld: .page) as? [String: Any] ?? [:]
+                }
+                func onPhone(_ script: String) async throws -> Bool {
+                    try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? Bool ?? false
+                }
+                _ = try await rider("active")
+                var shown = false
+                for _ in 0..<40 where !shown {
+                    try await Task.sleep(nanoseconds: 150_000_000)
+                    shown = (try? await onPhone("return document.getElementById('remoteWatts')?.textContent === '151' && !document.getElementById('remoteNow').hidden")) == true
+                }
+                expect(shown, "the phone never showed the ride")
+                expect(try await onPhone("document.getElementById('remUp').click(); return true"), "no button")
+                var packet: [String: Any] = [:]
+                for _ in 0..<20 where (packet["commands"] as? [Any] ?? []).isEmpty {
+                    try await Task.sleep(nanoseconds: 100_000_000)
+                    packet = try await rider("active")
+                }
+                let press = (packet["commands"] as? [[String: Any]])?.first
+                expect(press?["action"] as? String == "up", "the press never reached the ride")
+                packet = try await rider("paused", ack: press?["n"] as? Int ?? 0)
+                expect((packet["commands"] as? [Any])?.isEmpty == true, "a handled press came back")
+                expect(try await ask("POST", "/api/press", key: key, body: #"{"id":"phone-check","action":"up"}"#).0 == 400, "a press while paused")
+                let connected = try await web.callAsyncJavaScript("""
+                for (let i=0; i<30 && !/connected/.test(document.querySelector('#phoneState').textContent); i++) await new Promise(r=>setTimeout(r,100));
+                return document.querySelector('#phoneState').textContent;
+                """, arguments: [:], in: nil, contentWorld: .page) as? String
+                expect(connected == "Phone connected. Start your ride.", "the app never saw the phone")
+                finish(nil)
+            } catch { finish("phone remote: \(error)") }
         }
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,

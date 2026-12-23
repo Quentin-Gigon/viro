@@ -4,8 +4,12 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+## 2026-12-23: Viro 0.2.0
+
 ### The Viro app
 
+- **Rides open again.** In 0.1.0, starting a ride or a preview could fail with an error and return to the home screen.
+- **The phone remote works in the app.** Choose **Phone remote** on the home screen and scan the code with a phone on the same Wi-Fi. It needs no server, account or install. See [Phone remote](docs/phone-remote.md).
 - `ios/install.sh` puts Viro on your own iPhone or iPad from a Mac with Xcode, with a free Apple Account. The app then runs for 7 days. See [ios/README.md](ios/README.md#install-on-your-own-iphone-or-ipad).
 
 ## 2026-12-20: Viro 0.1.0, the first app

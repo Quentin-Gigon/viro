@@ -2,7 +2,7 @@
 
 This iOS 17+ and Mac Catalyst app shows Viro in WKWebView. CoreBluetooth connects directly to the trainer, sensors and optional handlebars. There are no third-party app dependencies, server addresses or signing credentials in the project.
 
-The app rides on its own. It carries the web app (`studio/`) inside it and serves it at `viro://app/`, with no server and no network. Rides are saved in the app’s own folder (`Application Support/Viro/rides`). A coach’s sessions, the phone remote and Send to Strava need a Viro server, so the app hides them. The app can instead show your own Viro server: open the menu (Command-comma on a Mac, a two-finger double-tap on iPhone and iPad) and choose **Use my own server…**. **Ride on this device** goes back.
+The app rides on its own. It carries the web app (`studio/`) inside it and serves it at `viro://app/`, with no server and no network. Rides are saved in the app’s own folder (`Application Support/Viro/rides`). A coach’s sessions and Send to Strava need a Viro server, so the app hides them. `PhoneRemote.swift` lets a phone on the same Wi-Fi be the remote: it listens only after the rider opens **Phone remote**, serves only the remote’s page, and wants the random key from the QR code for live numbers and buttons. The app can instead show your own Viro server: open the menu (Command-comma on a Mac, a two-finger double-tap on iPhone and iPad) and choose **Use my own server…**. **Ride on this device** goes back.
 
 To get the Mac app without building it, see [Download the app](../README.md#download-the-app). [docs/release.md](../docs/release.md) covers how releases, TestFlight and the App Store work.
 
@@ -102,6 +102,7 @@ xcrun swiftc -swift-version 5 Ride/TrustedSite.swift Ride/DeviceRequest.swift \
 .build/webkit-checks
 .build/webkit-checks --custom-port
 xcrun swiftc -swift-version 5 Ride/TrustedSite.swift Ride/RideStore.swift Ride/LocalSite.swift \
+  Ride/PhoneRemote.swift \
   Tests/AppChecks.swift -o .build/app-checks
 .build/app-checks
 node --test Tests/Bridge.test.mjs

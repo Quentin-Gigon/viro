@@ -8,6 +8,8 @@
   <key>com.apple.security.device.bluetooth</key><true/>
   <!-- Reach the rider's own Viro server when they choose one. The built-in rides use no network. -->
   <key>com.apple.security.network.client</key><true/>
+  <!-- Let a phone on the same Wi-Fi be the remote, once the rider opens Phone remote. -->
+  <key>com.apple.security.network.server</key><true/>
   <!-- Import GPX and ZWO files, and save FIT, TCX and ZWO files where the rider chooses. -->
   <key>com.apple.security.files.user-selected.read-write</key><true/>
 </dict>

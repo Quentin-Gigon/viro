@@ -40,7 +40,7 @@ The Viro app is the quickest way to ride. It needs no Chrome, no Terminal and no
 
 **iPhone and iPad:** not available to download yet. Apple only lets apps onto iPhone and iPad through TestFlight and the App Store, and Viro is not there yet. It is [planned](#roadmap-feedback-and-contributing). If you have a Mac with Xcode, you can already [put the app on your own device](ios/README.md#install-on-your-own-iphone-or-ipad) with a free Apple Account. Such an app runs for 7 days, then you install it again.
 
-**What the app does and does not do.** The app holds the whole of Viro: the courses, workouts, gears, ERG, ride history and FIT, TCX and ZWO files. Your rides are saved inside the app on your device, and the app sends nothing anywhere. Three things need Viro’s own server and are missing from the app: the [phone remote](#phone-remote), [sessions from a coach](#if-you-have-a-coach) and **Send to Strava**. To put a ride on Strava from the app, download its FIT file and upload it at strava.com. For those three, [run Viro in your browser](#getting-started-on-a-mac) instead. The app can also show your own Viro server: press **Command-comma** on a Mac (or double-tap with two fingers on iPhone and iPad) and choose **Use my own server…**.
+**What the app does and does not do.** The app holds the whole of Viro: the courses, workouts, gears, ERG, ride history and FIT, TCX and ZWO files. Your rides are saved inside the app on your device, and the app sends nothing to the internet. A phone on the same Wi-Fi can be the [remote](#phone-remote). Two things need Viro’s own server and are missing from the app: [sessions from a coach](#if-you-have-a-coach) and **Send to Strava**. To put a ride on Strava from the app, download its FIT file and upload it at strava.com. For those two, [run Viro in your browser](#getting-started-on-a-mac) instead. The app can also show your own Viro server: press **Command-comma** on a Mac (or double-tap with two fingers on iPhone and iPad) and choose **Use my own server…**.
 
 The app is new. It has passed the automated tests, but nobody has ridden a real trainer with the downloaded app yet. Please [say how it went](#roadmap-feedback-and-contributing).
 
@@ -138,7 +138,7 @@ The **Workouts** tab has a library of rides, from a 20-minute easy spin to longe
 
 ![Viro's phone layout and the phone remote](docs/images/phone.webp)
 
-The phone remote shows your power, heart rate, cadence and time, and lets you shift, pause, switch ERG on or off, or change the view. Click **Phone remote** on the home screen. A second window on the same computer works straight away. A real phone needs a free private link with Tailscale, which takes some setup in Terminal: see [Phone remote](docs/phone-remote.md).
+The phone remote shows your power, heart rate, cadence and time, and lets you shift, pause, switch ERG on or off, or change the view. Click **Phone remote** on the home screen. In the Viro app, scan the code with your phone on the same Wi-Fi and start riding: no account and nothing to install. If you run Viro in your browser instead, a second window on the same computer works straight away, and a real phone needs a free private link with Tailscale: see [Phone remote](docs/phone-remote.md).
 
 ### If you have a coach
 
@@ -193,7 +193,7 @@ Still stuck? [Report a problem](https://github.com/Quentin-Gigon/viro/issues/new
 
 ## Roadmap, feedback and contributing
 
-**Next up:** a signed Mac app that opens without the security step, Viro for iPhone and iPad on TestFlight and then the App Store, testing on more trainers, an easier phone remote, a start button for Windows and Linux, making Zwift-style virtual shifting reliable on real trainers, and [courses beyond Switzerland that you can add and keep](https://github.com/Quentin-Gigon/viro/issues/3), starting with the Ironman Lanzarote bike course.
+**Next up:** a signed Mac app that opens without the security step, Viro for iPhone and iPad on TestFlight and then the App Store, testing on more trainers, a start button for Windows and Linux, making Zwift-style virtual shifting reliable on real trainers, and [courses beyond Switzerland that you can add and keep](https://github.com/Quentin-Gigon/viro/issues/3), starting with the Ironman Lanzarote bike course.
 
 **Found a problem or have an idea?** [Open an issue](https://github.com/Quentin-Gigon/viro/issues/new/choose). The forms ask what you did, what you expected and which trainer and computer you use. You do not need to be technical.
 

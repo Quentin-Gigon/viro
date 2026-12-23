@@ -14,7 +14,8 @@ import {
   backup,
 } from './data.mjs';
 import { summarize, canRecover } from './session.mjs';
-import { RideView, openRemote } from './ride.mjs';
+import { RideView } from './ride.mjs';
+import { openRemote } from './remote.mjs';
 import { viewForKey } from './camera.mjs';
 import { buildFit, buildTcx } from './export.mjs';
 import { stravaReady, sendToStrava, connectStrava, disconnectStrava } from './strava.mjs';
@@ -453,7 +454,8 @@ async function act(a, id, el) {
       ui.settings(s);
       break;
     case 'remote':
-      if (!navigator.bluetooth?.requestDevice || matchMedia('(max-width: 700px)').matches) remotePage();
+      if (s.agenda.app) (await import('./phone.mjs')).appPhonePanel(s);
+      else if (!navigator.bluetooth?.requestDevice || matchMedia('(max-width: 700px)').matches) remotePage();
       else (await import('./phone.mjs')).phonePanel(s);
       break;
     case 'useRemote':
