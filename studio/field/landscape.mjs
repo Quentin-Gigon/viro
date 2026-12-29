@@ -1,5 +1,5 @@
 /**
- * A distance-driven, rider-height view of the three bundled Swiss courses.
+ * A distance-driven, rider-height view of the three surveyed Swiss courses.
  * No telemetry, workout state or trainer commands are handled here.
  */
 import * as THREE from '../vendor/three.module.js';

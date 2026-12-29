@@ -11,7 +11,7 @@ from scipy.interpolate import CubicHermiteSpline, PchipInterpolator
 from scipy.ndimage import gaussian_filter, gaussian_filter1d
 from scipy.spatial import cKDTree, Delaunay
 
-from build_swiss_routes import ROADS, decode_line
+from build_routes import ROADS, decode_line
 from field_sources import Aerial, COURSES, Ground, ORIGIN, ROOT, line
 
 DEST = ROOT / "studio/field"

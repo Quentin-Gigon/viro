@@ -15,7 +15,7 @@ from struct import pack
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from build_swiss_routes import ROADS, decode_line
+from build_routes import ROADS, decode_line
 
 DEST = Path(__file__).resolve().parents[1] / "studio" / "field"
 COURSES = {

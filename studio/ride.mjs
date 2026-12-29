@@ -13,6 +13,7 @@ import {
   toast,
   close,
   mark,
+  liveCredit,
 } from './ui.mjs';
 import { timeText, total } from './workouts.mjs';
 import { Session, summarize, MAX_WATTS } from './session.mjs';
@@ -91,7 +92,7 @@ function markup(run) {
             ${control('pause', 'pause', 'Pause ride') + control('finish', 'stop', 'Finish ride', 'finish')}
           </div>
         </div>
-        <div class="live-credit">${r.id === 'aurora' ? 'Aurora Valley · Viro' : r.id === 'custom' ? 'Local GPX · Viro' : '© OpenStreetMap contributors · ©swisstopo'}</div>
+        <div class="live-credit">${liveCredit(r)}</div>
       </div>
       <div class="pause-screen" hidden id="hold"></div>
       <button id="unfocus" class="glass" data-action="focus" aria-label="Show panels">${icon('focus')}</button>
@@ -244,7 +245,7 @@ export class RideView {
         },
         { once: true },
       );
-      // Swiss courses ride the surveyed terrain, roads, buildings and trees.
+      // Three Swiss courses ride the surveyed terrain, roads, buildings and trees.
       // Anything else, or a failed survey load, keeps the stylised scenery.
       let scene = null;
       if (['alpine', 'buchenegg', 'zurich'].includes(route.id) && settings.scenery !== 'stylised') {
@@ -262,7 +263,7 @@ export class RideView {
       this.scene =
         scene ||
         createScenery(canvas, {
-          theme: route.id === 'custom' ? 'alpine' : route.id,
+          theme: route.id === 'custom' ? 'alpine' : route.scenery || route.id,
           quality,
           profile: route,
         });

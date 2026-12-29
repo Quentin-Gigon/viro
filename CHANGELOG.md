@@ -4,6 +4,13 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+### Courses
+
+- **Five new Swiss courses, on real roads.** Two by the water: **Lake Geneva** from the Château de Chillon to Lausanne (28.9 km), and **Lake Biel** all the way round (40.9 km). Three climbs: the **Chasseral** (18.5 km, 1,119 m up), the **Grosse Scheidegg** (17.8 km, 1,374 m up) and the Gotthard Pass on the cobbles of the old **Tremola** road (12.4 km, 936 m up).
+- **Lanzarote.** 175 km round the volcanic island with 2,480 m of climbing, on the bike course of its Ironman triathlon as mapped in 2020. It has a landscape of its own: lava and volcanoes, white houses and palms, the vines of La Geria in their pits of black ash, and the Atlantic.
+- **The new scenery follows the real road.** Vineyards, villages, woods, lava and the sea lie beside the road where they really do. The bends, the houses and the mountains are made up. Zürich, Buchenegg and the Furka Pass keep their landscape built from survey data.
+- **Imported GPX courses stay on the home screen** until you remove them, as many as you like. They used to be gone when you closed the tab. They are kept in the browser or in the app, and are not uploaded.
+
 ### Riding
 
 - **Keep riding without getting off the bike.** When a ride pauses by itself, because you stopped pedalling, the signal dropped or Viro was hidden, just pedal and it carries on from a light load. A pause you choose yourself still waits for you, and **Ride settings** can switch carrying on by pedalling off. Slow legs in the first 10 seconds after a start or a pause no longer pause the ride again, which used to trap riders in a loop of pausing and resuming.
@@ -47,7 +54,7 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 - In a ramp test, the ERG target goes up by 6% of your FTP every minute. When your legs give up, it drops to 65 W at once and climbs to the cool-down as you spin again.
 - On the way back from a climb in **Terrain**, the trainer gets the slope of the descent, at half strength like every descent.
 - When you leave the page, Viro now waits for the release before it drops the connection.
-- The limits are the same as before: slopes from −5% to +8%, and at most 800 W in ERG.
+- The limits are the same as before, also on the steeper new courses: slopes from −5% to +8%, and at most 800 W in ERG.
 
 All of this has been tested against a simulated trainer, heart-rate strap and handlebars, not yet on a real bike.
 

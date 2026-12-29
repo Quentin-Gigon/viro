@@ -6,10 +6,11 @@ import { locked, total } from './workouts.mjs';
 import { coachAdvice } from './session.mjs';
 import { range, workouts } from './home.mjs';
 
-// Both servers refuse a home screen of 7000 characters, and Python counts "ü" as the six of its escape.
-const MOST = 6500,
+// Both servers refuse a home screen of 7000 characters. Python counts "ü" as the six of its escape, and puts a space
+// after each comma and colon.
+const MOST = 6900,
   OWN = 40;
-const size = (value) => JSON.stringify(value).replace(/[^ -~]/g, '\\u0000').length;
+const size = (value) => JSON.stringify(value).replace(/[^ -~]/g, '\\u0000').replace(/[,:]/g, '$& ').length;
 const short = (text, most = 60) => String(text ?? '').slice(0, most);
 
 /** Names to choose from and what is chosen now. The phone gets no history, no settings and no workout steps. */
@@ -23,6 +24,11 @@ export function lobby(s, id, { message = '', busy = false, done = '' } = {}) {
       time: total(p) ? sec(total(p)) : '',
       from: ['coach', 'library'].includes(p.source) ? p.source : 'own',
     }));
+  const courses = s.courses.map((c) => ({
+    id: c.key,
+    name: short(c.name),
+    facts: km(c.length) + ' km, ' + Math.round(c.up) + ' m up',
+  }));
   const value = {
     id,
     demo: false,
@@ -36,19 +42,19 @@ export function lobby(s, id, { message = '', busy = false, done = '' } = {}) {
     advice: short(coachAdvice(s.agenda), 240),
     workout: plan.id,
     range: range(plan),
-    course: route.id,
+    course: route.key,
     mode: s.mode,
     modes: Object.keys(modes).filter((mode) => !locked(mode, plan, trainer)),
-    courses: s.courses.map((c) => ({
-      id: c.id,
-      name: short(c.name),
-      facts: km(c.length) + ' km, ' + Math.round(c.up) + ' m up',
-    })),
+    courses,
     workouts: list,
   };
-  // The rider's oldest own workouts make way if it gets too long. The chosen one never does.
+  // If it gets too long the rider's oldest own workouts make way, then the oldest imported courses. What is chosen
+  // always stays.
   for (let i = list.length - 1; i >= 0 && size(value) > MOST; i--)
     if (list[i].from === 'own' && list[i].id !== plan.id) list.splice(i, 1);
+  for (const c of s.courses)
+    if (c.id === 'custom' && c.key !== route.key && size(value) > MOST)
+      courses.splice(courses.findIndex(({ id }) => id === c.key), 1);
   return value;
 }
 

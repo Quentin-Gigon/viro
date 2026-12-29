@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Lobby, lobby } from '../studio/lobby.mjs';
 import { library, locked } from '../studio/workouts.mjs';
+import { ROADS } from '../studio/routes.mjs';
 
 const own = (n, title = 'Ride ' + n) => ({
   id: 'own-' + String(n).padStart(5, '0'),
@@ -18,10 +19,10 @@ const home = (over = {}) => {
     settings: { ftp: 220, kg: 71 },
     trainer: { connected: true, control: true, known: false, name: 'KICKR CORE' },
     courses: [
-      { id: 'zurich', name: 'Zürich Lakefront', length: 12900, up: 36 },
-      { id: 'custom', name: 'My loop', length: 5000, up: 80.4 },
+      { id: 'zurich', key: 'zurich', name: 'Zürich Lakefront', length: 12900, up: 36 },
+      { id: 'custom', key: 'gpx-1', name: 'My loop', length: 5000, up: 80.4 },
     ],
-    route: { id: 'zurich' },
+    route: { id: 'zurich', key: 'zurich' },
     plan: plans[0],
     mode: 'terrain',
     ...over,
@@ -66,6 +67,25 @@ test('a long list of own workouts always fits, newest first, and keeps the chose
   const w = lobby(home({ custom: plain, plan: plain[290] }), 'home-12345678');
   assert.ok(python(w) < 7000, String(python(w)));
   assert.equal(w.workouts.filter((p) => p.from === 'own').length, 41);
+});
+test('built-in courses always fit on the phone, imported ones newest first, and the chosen one stays', () => {
+  const roads = [...ROADS, 'aurora'].map((id) => ({ id, key: id, name: 'Aurora Valley', length: 175244.8, up: 2480 }));
+  const gpx = Array.from({ length: 80 }, (_, n) => ({ id: 'custom', key: 'gpx-' + n, name: 'My ride home ' + n, length: 40000, up: 300 }));
+  // Own workouts with names of every length: the most commas and colons that fit, which Python spaces out.
+  for (let wide = 5; wide <= 60; wide += 5) {
+    const custom = Array.from({ length: 60 }, (_, n) => own(n, 'x'.repeat(wide)));
+    const v = lobby(home({ courses: roads, custom, plan: custom[50] }), 'home-12345678', { message: 'é'.repeat(200) });
+    assert.ok(python(v) < 7000, wide + ': ' + python(v));
+    assert.equal(v.courses.length, roads.length);
+  }
+  const v = lobby(home({ courses: [...roads, ...gpx], route: gpx[3] }), 'home-12345678');
+  assert.ok(python(v) < 7000, String(python(v)));
+  const keys = v.courses.map((c) => c.id);
+  assert.deepEqual(keys.slice(0, roads.length), roads.map((r) => r.id));
+  assert.equal(v.course, 'gpx-3');
+  assert.equal(keys[roads.length], 'gpx-3');
+  assert.equal(keys.at(-1), 'gpx-79');
+  assert.ok(keys.length > roads.length + 25, String(keys.length));
 });
 test('the lobby handles each press once, starts a new count with a new key, and says goodbye', async () => {
   const sent = [],

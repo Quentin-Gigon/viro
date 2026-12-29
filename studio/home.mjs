@@ -27,6 +27,8 @@ import { strava, sentActivity, activityUrl, stravaAccount, UPLOAD_PAGE, APPS_PAG
 export const picture = (r) => (r.id === 'custom' ? 'alpine' : r.id);
 const about = (r) => esc(r.description) + (r.oneWay ? ' At the end you turn round and ride back.' : '');
 const actions = (id) => 'data-id="' + esc(id) + '"';
+// Only the rider's own courses can go.
+const removal = (r) => (r.id === 'custom' ? ' · ' + button('removeCourse', 'Remove this course', 'inline', actions(r.key)) : '');
 const btn = (act, text, iconName, style = 'soft', ex = '') =>
   button(act, (iconName ? icon(iconName) : '') + text, style, ex);
 const tiny = (name, label) => '<span>' + icon(name, 16) + label + '</span>';
@@ -136,9 +138,9 @@ export function home(s) {
       .map(
         (
           c,
-        ) => `<button type="button" data-action="route" data-id="${c.id}" class="route-card" aria-pressed="${c === r}">
+        ) => `<button type="button" data-action="route" data-id="${c.key}" class="route-card" aria-pressed="${c === r}">
       <div class="thumb"><img src="./art/${picture(c)}-small.webp" alt="">
-        ${c.id === 'custom' || c.id === 'aurora' ? keyPill(themes[c.id], 'tag') : flag()}
+        ${themes[c.id] ? keyPill(themes[c.id], 'tag') : flag()}
         ${c === r ? '<i class="selected">' + icon('check', 16) + '</i>' : ''}
       </div>
       <div class="caption"><strong>${esc(c.name)}</strong><div class="facts">${tiny('route', km(c.length) + ' km')}${tiny('mountain', Math.round(c.up) + ' m')}</div></div>
@@ -147,7 +149,7 @@ export function home(s) {
       .join('')}</div>
     <div class="route-panel">
       <div>${miniMap(r)}</div>
-      <div><h3>${esc(r.subtitle)}</h3><p>${about(r)}</p><small>${p.limited ? 'Coach suggests a flat road for this session. ' : ''}${routeCredit(r)}</small></div>
+      <div><h3>${esc(r.subtitle)}</h3><p>${about(r)}</p><small>${p.limited ? 'Coach suggests a flat road for this session. ' : ''}${routeCredit(r)}${removal(r)}</small></div>
       <div class="profile-cell">${profile(r)}<div class="facts"><span>${Math.round(r.low)} m low</span><span>${Math.round(r.peak)} m high</span></div></div>
     </div>
     ${agenda.upcoming?.length ? '<div class="section-head"><h2>From your coach</h2></div><div class="list">' + agenda.upcoming.map((u) => '<div class="line-item"><b>' + dateText(u.date, { weekday: 'short', day: 'numeric', month: 'short' }) + '</b><div>' + esc(u.title) + '<small>' + esc(u.note) + '</small></div><b>' + (u.steps ? sec(total(u)) : '') + '</b></div>').join('') + '</div>' : ''}
@@ -162,7 +164,7 @@ export function routeDetails(s) {
     <div class="summary-metrics">${detail('Distance', km(r.length) + ' km')}${detail('Climbing', num(r.up) + ' m')}${detail('Max grade', r.maxSlope.toFixed(1) + '%')}</div>
     <div class="map-pair">${miniMap(r)}${profile(r)}</div>
     <p>${r.id === 'aurora' ? 'An imagined course.' : r.id === 'custom' ? 'The track and elevation come from your GPX.' : 'The map and elevation use road data. The moving landscape is an illustration.'} ${s.mode === 'terrain' ? 'Hill feel is set to ' + s.settings.hills + '%.' : 'The slope changes your virtual speed. It does not change your resistance.'} </p>
-    <small>${routeCredit(r)}</small>`,
+    <small>${routeCredit(r)}${removal(r)}</small>`,
   );
 }
 export function steps(s, plan = s.plan) {
@@ -316,7 +318,7 @@ export function settings(s) {
       ['ghost', 'Show your best ride on the course as a ghost'],
       ['autoResume', 'Carry on by pedalling after an automatic pause'],
       ['mirror', 'Allow phone remote'],
-      ['positions', 'Add the Swiss course map to ride files and Strava'],
+      ['positions', 'Add the course map to ride files and Strava'],
       ['simulatedGears', 'Simulated gears only. Ignore Zwift virtual shifting on the trainer.'],
     ]
       .map(

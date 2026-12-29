@@ -290,13 +290,36 @@ def test_all(playwright, folder):
     press(p, "close")
     press(p, "home")
     gpx = b'<gpx><trk><name>Lake &lt;img&gt;</name><trkseg><trkpt lat="47.1" lon="8.1"><ele>500</ele></trkpt><trkpt lat="47.11" lon="8.11"><ele>510</ele></trkpt></trkseg></trk></gpx>'
-    p.locator("#gpxFile").set_input_files(
-        dict(name="Lake.gpx", mimeType="application/gpx+xml", buffer=gpx)
-    )
-    expect(p.locator("#dialogTitle")).to_have_text("Lake <img>")
-    assert p.locator("#dialogTitle img").count() == 0
+    # An imported course stays until the rider removes it. The same track twice is one course.
+    for name, buffer in ((b"Lake &lt;img&gt;", gpx), (b"Hill", gpx.replace(b"510", b"560")), (b"Hill", gpx.replace(b"510", b"560"))):
+        p.locator("#gpxFile").set_input_files(
+            dict(name="Lake.gpx", mimeType="application/gpx+xml", buffer=buffer.replace(b"Lake &lt;img&gt;", name))
+        )
+        expect(p.locator("#dialogTitle")).to_have_text(name.decode().replace("&lt;", "<").replace("&gt;", ">"))
+        assert p.locator("#dialogTitle img").count() == 0
+        press(p, "close")
+    own = p.locator(".route-card").filter(has_text="Your GPX").locator("strong")
+    expect(own).to_have_text(["Lake <img>", "Hill"])
+    p.reload()
+    expect(own).to_have_text(["Lake <img>", "Hill"])
+    expect(p.locator(".route-card[aria-pressed=true] strong")).to_have_text("Hill")
+    press(p, "removeCourse")
     press(p, "close")
-    print("PASS QR, review timeline, GPX import, ZWO round-trip and XML escaping", flush=True)
+    expect(own).to_have_count(2)
+    press(p, "removeCourse")
+    press(p, "dropCourse")
+    expect(own).to_have_text(["Lake <img>"])
+    expect(p.locator(".route-card[aria-pressed=true] strong")).to_have_text("Zürich Lakefront")
+    assert action(p, "removeCourse").count() == 0
+    p.reload()
+    expect(own).to_have_text(["Lake <img>"])
+    own.click()
+    own.click()
+    press(p, "removeCourse")
+    expect(p.locator("#sheet")).to_contain_text("Remove Lake <img> from this browser?")
+    press(p, "dropCourse")
+    expect(own).to_have_count(0)
+    print("PASS QR, review timeline, GPX courses kept until removed, ZWO round-trip and XML escaping", flush=True)
     coach("ride", "today", "Connection test", "120@95/Spin", "--slot", "3")
     p.reload()
     press(p, "beginPair")

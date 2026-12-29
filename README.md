@@ -1,6 +1,6 @@
 # Viro
 
-Viro is a free indoor cycling app for your smart trainer. You ride real roads, a fantasy valley or any GPX route you import, with workouts and gears. Three Swiss courses come built in. [Download the Mac app](#download-the-app), or run Viro in your web browser to add a phone remote and a coach. No account, no subscription, and your rides stay on your own computer.
+Viro is a free indoor cycling app for your smart trainer. You ride real roads, a fantasy valley or any GPX route you import, with workouts and gears. Nine real roads come built in, from Swiss lakes and passes to a lap of Lanzarote. [Download the Mac app](#download-the-app), or run Viro in your web browser to add a phone remote and a coach. No account, no subscription, and your rides stay on your own computer.
 
 ![Riding along Lake Zürich: the rider from behind, live power, heart rate, cadence, speed and gear at the bottom, the road profile at the top right](docs/images/ride-zurich.webp)
 
@@ -8,8 +8,10 @@ Viro is a free indoor cycling app for your smart trainer. You ride real roads, a
 | --- | --- |
 | ![Climbing the Furka Pass](docs/images/ride-furka.webp) | ![Aurora Valley, a fictional loop under the northern lights](docs/images/ride-aurora.webp) |
 | The Furka Pass, built from Swiss survey data | Aurora Valley, a fictional night loop |
+| ![Riding between lava and the sea on Lanzarote, with volcanoes ahead](docs/images/ride-lanzarote.webp) | ![Riding between Lake Geneva and the terraced vineyards of Lavaux](docs/images/ride-leman.webp) |
+| Lanzarote, a 175 km lap of the island | Lake Geneva, past the vineyards of Lavaux |
 
-![The home screen: today's workout, a Connect trainer button and four routes to choose from](docs/images/home.webp)
+![The home screen: today's workout, a Connect trainer button and ten courses to choose from](docs/images/home.webp)
 
 > **Status: beta.** Viro is young and still changing, so expect rough edges. It is one person’s project, shared in the hope that it is useful. Read [What you need](#what-you-need) to see what has been tested.
 
@@ -182,13 +184,24 @@ Viro can show a dated session that a coach (or you, wearing your coach hat) publ
 
 ### Courses and your own routes
 
-- **Zürich Lakefront** (12.9 km, mostly flat): from Bürkliplatz along the lake to Küsnacht and back.
-- **Buchenegg** (3.8 km, 290 m up) and **Furka Pass** (12.3 km, 890 m up): one-way climbs. At the top you turn round and ride back down.
-- **Aurora Valley** (10 km): a fictional loop under the northern lights.
+| Course | Distance | Climbing | The road |
+| --- | ---: | ---: | --- |
+| **Zürich Lakefront** | 12.9 km | 36 m | From Bürkliplatz along the lake to Küsnacht and back |
+| **Lake Geneva** | 28.9 km | 185 m | From the Château de Chillon below the vineyards of Lavaux to Lausanne |
+| **Lake Biel** | 40.9 km | 223 m | A lap of the lake, by La Neuveville and Erlach |
+| **Buchenegg** | 3.8 km | 290 m | From Adliswil, the short climb above Zürich |
+| **Chasseral** | 18.5 km | 1,119 m | From La Neuveville on Lake Biel to the hotel near the top |
+| **Grosse Scheidegg** | 17.8 km | 1,374 m | From Meiringen past Rosenlaui, with ramps of up to 17% |
+| **Gotthard Tremola** | 12.4 km | 936 m | From Airolo, over the cobbles and hairpins of the old pass road |
+| **Furka Pass** | 12.3 km | 890 m | From Realp |
+| **Lanzarote** | 175.2 km | 2,480 m | A lap of the volcanic island, on the bike course of its Ironman triathlon |
+| **Aurora Valley** | 10 km | 98 m | A fictional loop under the northern lights |
 
-The built-in Swiss roads, distances and climbs come from OpenStreetMap and swisstopo data. The scenery is an artistic illustration, not a photo.
+The climbs and Lake Geneva are one-way. At the end you turn round and ride back.
 
-**Your own route:** click **Import GPX** on the home screen and choose a `.gpx` file (for example exported from Strava, Komoot or Garmin). It must be one continuous track between 100 m and 600 km. If the file has no elevations, the route is flat. The route stays in that browser tab and is not uploaded anywhere.
+The roads, distances and climbs come from OpenStreetMap and from the height models of Switzerland and Spain. The scenery is an artistic illustration, not a photo. On Zürich, Buchenegg and the Furka Pass it is built from Swiss survey data. On the other courses it is drawn: vineyards, villages, woods, lava and the sea are where they really are, but the bends, the houses and the mountains are made up.
+
+**Your own route:** click **Import GPX** on the home screen and choose a `.gpx` file (for example exported from Strava, Komoot or Garmin). It must be one continuous track between 100 m and 600 km. If the file has no elevations, the route is flat. The course stays on your home screen until you press **Remove this course**. It is kept in that browser and not uploaded anywhere.
 
 More detail on modes, gears, scenery and recording: [How Viro rides, saves and records](docs/ride-details.md).
 
@@ -198,7 +211,7 @@ More detail on modes, gears, scenery and recording: [How Viro rides, saves and r
 
 - **Download the ride file.** The summary has **Download FIT**. You can also open any ride later from the **History** tab. FIT is the file Strava, Garmin Connect and most training apps accept. TCX is there for older tools.
 - **Delete a ride** you don’t want to keep, such as a false start: **Delete ride** is on the ride summary and on each ride in **History**. It removes the ride from your log and, if you use a coach, from the coach’s history. A copy already on Strava stays there.
-- **Upload to Strava by hand.** Go to [strava.com/upload/select](https://www.strava.com/upload/select) and choose the FIT file. Strava files it as a Virtual Ride. Rides on the Swiss courses include the course map, so Strava draws the route. You can turn that off in **Ride settings**.
+- **Upload to Strava by hand.** Go to [strava.com/upload/select](https://www.strava.com/upload/select) and choose the FIT file. Strava files it as a Virtual Ride. Rides on the built-in roads include the course map, so Strava draws the route. You can turn that off in **Ride settings**.
 - **Optional: Send to Strava.** With a one-time setup, a **Send to Strava** button uploads the ride for you, from the summary or later from **History**. It needs your own free Strava API app and a small settings file, and it works only with the Strava account that created that app. When Strava asks, leave **Upload your activities** ticked. If Strava refuses a ride, Viro shows Strava’s reason and the next step (connect again, try again, or upload the FIT by hand). A ride Strava already has counts as sent. **Ride settings** shows the connected account and can disconnect it or connect again. See [Send to Strava](docs/strava.md).
 
 ## Troubleshooting
@@ -226,12 +239,12 @@ Still stuck? [Report a problem](https://github.com/Quentin-Gigon/viro/issues/new
 - **Your settings and workouts stay in your browser.**
 - **Nothing is uploaded unless you choose to.** Viro only sends a ride to Strava when you press **Send to Strava**, and only if you set that up yourself. Otherwise rides leave your computer only when you download a file and upload it somewhere.
 - **No tracking.** Viro has no analytics, ads or telemetry. The app only connects to your own computer and, if you set it up, Strava. Spoken workout cues use your browser’s speech voices, and some voices are an online service, so turn spoken cues off in **Ride settings** if you prefer.
-- **Imported GPX routes** stay in the browser tab.
+- **Imported GPX routes** stay in your browser until you remove them.
 - The Viro server only accepts connections from the same computer, unless you set up the private Tailscale link for the phone remote.
 
 ## Roadmap, feedback and contributing
 
-**Next up:** a signed Mac app that opens without the security step, Viro for iPhone and iPad on TestFlight and then the App Store, testing on more trainers, a start button for Windows and Linux, making Zwift-style virtual shifting reliable on real trainers, and [courses beyond Switzerland that you can add and keep](https://github.com/Quentin-Gigon/viro/issues/3), starting with the Ironman Lanzarote bike course.
+**Next up:** a signed Mac app that opens without the security step, Viro for iPhone and iPad on TestFlight and then the App Store, testing on more trainers, a start button for Windows and Linux, and making Zwift-style virtual shifting reliable on real trainers.
 
 **Found a problem or have an idea?** [Open an issue](https://github.com/Quentin-Gigon/viro/issues/new/choose). The forms ask what you did, what you expected and which trainer and computer you use. You do not need to be technical.
 
@@ -239,6 +252,6 @@ Still stuck? [Report a problem](https://github.com/Quentin-Gigon/viro/issues/new
 
 ## Credits and licence
 
-Viro builds on [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride) by Jamie Marsland. It uses [Three.js](https://threejs.org), the Barlow typeface, Poly Haven surface textures, and map data from [OpenStreetMap contributors and swisstopo](studio/routes/SOURCES.md). Full attributions are in [credits.txt](studio/credits.txt).
+Viro builds on [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride) by Jamie Marsland. It uses [Three.js](https://threejs.org), the Barlow typeface, Poly Haven surface textures, and map and height data from [OpenStreetMap contributors, swisstopo and Spain’s national mapping agency](studio/routes/SOURCES.md). Full attributions are in [credits.txt](studio/credits.txt).
 
-Viro is free software under the [MIT licence](LICENSE). Keep the [attributions](studio/credits.txt), included dependency licences and [course data terms](studio/routes/SOURCES.md) with copies. Product names such as Zwift, Wahoo, KICKR, Strava and Garmin only identify compatible equipment and services. Viro is an independent project, not affiliated with them.
+Viro is free software under the [MIT licence](LICENSE). Keep the [attributions](studio/credits.txt), included dependency licences and [course data terms](studio/routes/SOURCES.md) with copies. Product names such as Zwift, Wahoo, KICKR, Strava and Garmin only identify compatible equipment and services, and Ironman only names the race whose course Lanzarote follows. Viro is an independent project, not affiliated with any of them.

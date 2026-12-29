@@ -42,8 +42,8 @@ final class HostedCheck: NSObject, WKScriptMessageHandlerWithReply, WKNavigation
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webView.callAsyncJavaScript("""
-        for(let i=0; i<50 && document.querySelectorAll('.route-card').length<4; i++) await new Promise(r=>setTimeout(r,120));
-        if(document.querySelectorAll('.route-card').length!==4)throw Error('Courses failed to load');
+        for(let i=0; i<50 && document.querySelectorAll('.route-card').length<10; i++) await new Promise(r=>setTimeout(r,120));
+        if(document.querySelectorAll('.route-card').length<10)throw Error('Courses failed to load');
         if(typeof navigator.bluetooth?.requestDevice!=='function')throw Error('Native bridge unavailable');
         if(document.querySelector('.pill.warning'))throw Error('API unavailable');
         const response=await fetch('/api/agenda',{cache:'no-store'});
@@ -58,7 +58,7 @@ final class HostedCheck: NSObject, WKScriptMessageHandlerWithReply, WKNavigation
         """, arguments: [:], in: nil, in: .page) { result in
             switch result {
             case .success(let value) where value as? Bool == true:
-                print("PASS  Hosted WebKit, personal agenda, four courses, artwork and native Bluetooth surface")
+                print("PASS  Hosted WebKit, personal agenda, ten courses, artwork and native Bluetooth surface")
                 exit(0)
             case .failure(let error): print("Hosted check failed", error.localizedDescription)
             default: print("Hosted check failed")

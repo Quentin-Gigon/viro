@@ -16,13 +16,8 @@ export const sec = (s) =>
 export const km = (m) => (m / 1000).toFixed(m < 1000 ? 2 : 1);
 export const num = (x) => (Number.isFinite(x) ? Math.round(x) : '–');
 export const modes = { guided: 'Flat road', erg: 'ERG', terrain: 'Terrain', observe: 'Sensors only' };
-export const themes = {
-  zurich: 'Lakeside',
-  buchenegg: 'Foothills',
-  alpine: 'High Alps',
-  aurora: 'Fantasy',
-  custom: 'Your GPX',
-};
+// What a course's picture says in its corner. The others have a Swiss cross.
+export const themes = { aurora: 'Fantasy', custom: 'Your GPX', lanzarote: 'Canary Islands' };
 const paths = {
   bluetooth: 'm7 7 10 10-5 5V2l5 5L7 17',
   clock: 'M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM12 6v6l4 2',
@@ -98,11 +93,29 @@ export const tool = (a, shape, title, cls = '') =>
   );
 export const mark = () =>
   '<img class="mark" src="./mark.svg" alt=""><span class="wordmark">Viro</span>';
+// Spain asks for exactly this sentence (routes/SOURCES.md).
+export const SPAIN = 'Obra derivada de MDT05-cob1 2008-2015 CC-BY 4.0 scne.es';
+const link = (url, text) => '<a target="_blank" rel="noopener" href="' + url + '">' + text + '</a>';
 export function routeCredit(r) {
-  return r.id === 'aurora' || r.id === 'custom'
-    ? esc(r.source)
-    : 'Roads © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) via BRouter · Elevation © <a target="_blank" rel="noopener" href="https://www.swisstopo.admin.ch/en/height-model-swissalti3d">swisstopo</a> · <a target="_blank" rel="noopener" href="./routes/SOURCES.md">Credits</a>';
+  if (r.id === 'aurora' || r.id === 'custom') return esc(r.source);
+  return (
+    'Roads © ' +
+    link('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors') +
+    ' (ODbL) via BRouter · Elevation: ' +
+    (r.id === 'lanzarote'
+      ? link('https://www.scne.es/', SPAIN)
+      : '© ' + link('https://www.swisstopo.admin.ch/en/height-model-swissalti3d', 'swisstopo')) +
+    ' · ' +
+    link('./routes/SOURCES.md', 'Credits')
+  );
 }
+// The same on the ride screen, in short.
+export const liveCredit = (r) =>
+  r.id === 'aurora'
+    ? 'Aurora Valley · Viro'
+    : r.id === 'custom'
+      ? 'Local GPX · Viro'
+      : '© OpenStreetMap contributors · ' + (r.id === 'lanzarote' ? SPAIN : '©swisstopo');
 export function profile(r, interactive = false) {
   return (
     '<svg class="profile" viewBox="0 0 500 57" preserveAspectRatio="none" aria-label="Elevation profile" role="img"><path fill="currentColor" opacity=".17" d="' +
