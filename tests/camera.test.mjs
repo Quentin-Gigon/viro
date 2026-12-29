@@ -102,3 +102,40 @@ test('chase camera sits behind and above the rider; Reduce Motion cuts between v
   const d = rig.place('side', rider, eye, { dt: 0.016, reduced: true, floor });
   assert.ok(d.position.y >= 50.7, 'camera never goes under the terrain');
 });
+
+test('the camera ducks under a bridge with the rider and goes back up after it, without a jump', () => {
+  // A bridge across the road, 50 m on: 5 to 8 m high and 3 m deep.
+  const low = [-20, 5, -53], high = [20, 8, -50];
+  const clear = (from, to) => {
+    let enter = 0, leave = 1;
+    [from.x, from.y, from.z].forEach((start, i) => {
+      const way = [to.x, to.y, to.z][i] - start;
+      const [a, b] = way ? [(low[i] - start) / way, (high[i] - start) / way].sort((p, q) => p - q) : start > low[i] && start < high[i] ? [0, 1] : [2, -1];
+      enter = Math.max(enter, a);
+      leave = Math.min(leave, b);
+    });
+    return enter < leave ? enter * 0.97 : 1;
+  };
+  const eye = { position: { x: 0, y: 1.6, z: 0 }, target: { x: 0, y: 1.6, z: -1 }, roll: 0 };
+  for (const speed of [3, 8, 14]) {
+    const rig = createRig(), free = createRig();
+    let nearest = Infinity, last = null, usual, away;
+    for (let z = 0; z > -110; z -= speed / 60) {
+      const rider = { x: 0, y: 0, z, heading: { x: 0, z: -1 } };
+      const { position: p } = rig.place('drone', rider, eye, { dt: 1 / 60, clear });
+      const inside = p.y > low[1] && p.y < high[1] && p.z > low[2] && p.z < high[2];
+      assert.ok(!inside, `inside the bridge with the rider at ${z.toFixed(1)}`);
+      assert.equal(clear({ x: 0, y: 1.3, z }, p), 1, `behind the bridge with the rider at ${z.toFixed(1)}`);
+      away = p.z - z;
+      if (last != null) assert.ok(Math.abs(away - last) < 0.035 * speed, `${(away - last).toFixed(2)} m in a frame at ${speed} m/s`);
+      last = away;
+      nearest = Math.min(nearest, away);
+      usual = free.place('drone', rider, eye, { dt: 1 / 60 }).position.z - z;
+    }
+    assert.ok(nearest < 6.5 && nearest > 2, `came as close as ${nearest.toFixed(1)} m`);
+    assert.ok(Math.abs(away - usual) < 1e-9, 'back in its usual place');
+  }
+  // The rider's own eyes are never moved.
+  const rig = createRig();
+  assert.equal(rig.place('first', { x: 0, y: 0, z: 0, heading: { x: 0, z: -1 } }, eye, { dt: 0.016, clear: () => 0 }), eye);
+});

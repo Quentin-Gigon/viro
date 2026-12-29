@@ -4,6 +4,40 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+### Riding
+
+- **Keep riding without getting off the bike.** When a ride pauses by itself, because you stopped pedalling, the signal dropped or Viro was hidden, just pedal and it carries on from a light load. A pause you choose yourself still waits for you, and **Ride settings** can switch carrying on by pedalling off. Slow legs in the first 10 seconds after a start or a pause no longer pause the ride again, which used to trap riders in a loop of pausing and resuming.
+- **A trainer that drops out comes back by itself.** Viro keeps calling it for up to 10 minutes, eases the resistance as soon as it answers, and then waits for you to pedal. You no longer have to pair it again in the middle of a ride. The pause screen says what is going on and when to stop pedalling. A heart-rate strap and handlebars come back too, without a pause.
+- **Every button on Zwift Ride handlebars now has a job:** pause and carry on, ERG, target up and down, next step, view, panels, cues and finish. Finishing and skipping need a second press. A new **Controls** screen (under **Devices**, or **?** in a ride) lists every button, key and phone control, and lights up the button you press. The same list is in the [README](README.md#controls).
+- **New keys:** **,** and **.** for the target, **N** for the next step, **M** for cues, **Q** to finish and **?** for the list. The up and down arrows shift too.
+- **Choose and start your ride on the phone.** Before a ride the phone remote shows your workouts, the courses and the trainer modes, and has a **Start ride** button. After a ride it shows the result, and you can start the next one from the bike. After opening Viro, you connect the trainer once on the rider screen.
+- **The phone remote can do everything a ride needs.** It now resumes, goes to the next step, hides the panels, switches the cues and finishes the ride, as well as pausing, shifting, ERG and the view. It also says why a ride is paused, or why one did not start.
+- **Find your FTP with a ramp test.** The new **Ramp test** in the workout library raises the power every minute until you cannot hold it, then takes the load off and cools you down. One click puts the result into **Ride settings**, so that every library workout fits you.
+- **The climbs no longer end in a jump.** At the top of Buchenegg and the Furka Pass you now turn round and ride back down, where Viro used to put you back at the start. The map in Strava and Garmin follows the road back too, without a straight line across it. Imported routes that do not return to their start work the same way, and at the end of a lap on the Zürich lakefront you turn round instead of flipping over.
+- **Rest your legs on a descent.** On a free ride, rolling downhill without pedalling no longer pauses the ride.
+- **Ride against your best ride.** On a course you have ridden before, your best ride comes along as a pale ghost, with a blue mark above its head when it is further away and on the road profile and the map. The panel still says how far you are ahead or behind, now to the metre. Your best ride is the quickest over the whole course. Until now a short sprint could count as the best.
+- **Watts per kilogram** next to your power, from the weight in **Ride settings**.
+- **Between two rides**, **Reconnect trainer** on the home screen calls the trainer you used last, without the browser’s list of devices. A heart-rate strap or handlebars that went to sleep come back when the next ride starts.
+- You can raise the target above a coach’s power ceiling by hand. The ceiling limits the coach’s plan, not you.
+- Your power, cadence and heart rate stay live while a ride is paused, so you can see that the trainer hears you.
+- The camera stays out of buildings. In the drone view it no longer flies through a footbridge on the Zürich lakefront, and in the front view no longer into a house on Buchenegg. It comes closer to you there and goes back afterwards.
+- The ride panel fits every screen. It no longer runs off the side of wide ones, the step keeps its name on long rides, and on phones the buttons stay round, on the panel and within reach in the map view too. Messages appear above it, so “Press again” no longer hides the button you should press.
+
+### On the Mac
+
+- The bicycle menu-bar app has the Viro icon again, instead of a blank one. Build it again with `macos/build.sh` to get it.
+
+### What Viro sends to the trainer
+
+- After a dropout under load, Viro takes control, sends a level road and the standard pause command, and counts the trainer as back only when it confirms. A trainer that was not loaded gets no command at all, and neither does a first pairing.
+- In ERG, slow legs in the first 10 seconds bring the target back to the light load of 65 W instead of pausing the ride.
+- In a ramp test, the ERG target goes up by 6% of your FTP every minute. When your legs give up, it drops to 65 W at once and climbs to the cool-down as you spin again.
+- On the way back from a climb in **Terrain**, the trainer gets the slope of the descent, at half strength like every descent.
+- When you leave the page, Viro now waits for the release before it drops the connection.
+- The limits are the same as before: slopes from −5% to +8%, and at most 800 W in ERG.
+
+All of this has been tested against a simulated trainer, heart-rate strap and handlebars, not yet on a real bike.
+
 ## 2026-12-23: Viro 0.2.0
 
 ### The Viro app

@@ -678,6 +678,21 @@ footer {
 .notice .inline {
   margin-left: auto;
 }
+.test-result span {
+  flex: 1 1 180px;
+}
+.test-result .primary {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .test-result {
+    flex-wrap: wrap;
+  }
+  .test-result .primary {
+    flex: 1 1 100%;
+  }
+}
 .sub {
   display: block;
 }
@@ -1070,16 +1085,43 @@ input[type='range'] {
   font: 500 32px/1.1 var(--sans);
 }
 #remPause,
-#remCamera,
-#remErg {
+#remResume,
+#homeStart {
   width: 100%;
-  min-height: 58px;
+  min-height: 64px;
+  font-size: 18px;
 }
-#remCamera {
+.remote-home {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.remote-home .origin {
+  margin-bottom: 0;
+}
+.remote-home small {
+  font-weight: 500;
+}
+#homeStart {
+  margin-top: 8px;
+}
+.remote-more,
+.remote-ask {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
   margin-top: 10px;
 }
-#remErg {
-  margin-bottom: 10px;
+.remote-more button,
+.remote-ask button {
+  min-height: 56px;
+}
+.remote-ask p {
+  grid-column: 1 / -1;
+  margin: 8px 0 2px;
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
 }
 #remErg[aria-pressed='true'] {
   background: var(--ink);
@@ -1485,6 +1527,9 @@ input[type='range'] {
     padding: 18px;
     margin: 12px auto;
   }
+  .remote .origin {
+    margin: 22px 0 10px;
+  }
   .remote .brand {
     font-size: 20px;
   }
@@ -1497,6 +1542,7 @@ input[type='range'] {
   }
   .remote-actions {
     gap: 4px;
+    margin: 18px 0;
   }
   #remoteGear {
     font-size: 24px;
@@ -1676,6 +1722,64 @@ input#scrub {
 .split-detail th:first-child {
   text-align: left;
   padding-left: 0;
+}
+
+/* The Controls screen: every button, key and phone button. A pressed handlebar button lights up its row. */
+.controls {
+  width: 100%;
+  margin-top: 14px;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.controls th,
+.controls td {
+  padding: 8px 12px 8px 0;
+  border-top: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+.controls thead th {
+  border-top: 0;
+  padding-top: 0;
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 600;
+}
+.controls tbody th {
+  font-weight: 600;
+}
+.controls tr > :first-child {
+  padding-left: 8px;
+}
+.controls tr > :last-child {
+  padding-right: 8px;
+}
+.controls tr.heard {
+  background: var(--ink);
+  color: #fff;
+}
+.controls kbd {
+  white-space: nowrap;
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 6px;
+  border: 1px solid #c9c9c9;
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--ink);
+  font: 600 13px/1.5 var(--sans);
+  text-align: center;
+}
+.controls + .sub {
+  margin-top: 14px;
+}
+/* No room and hardly a keyboard on a phone: leave out the keys and what only a key does. */
+@media (max-width: 700px) {
+  .controls :is(td, th):nth-child(3),
+  .controls .keys-only {
+    display: none;
+  }
 }
 
 /* Workout shape in one neutral tone: height carries the intensity. */

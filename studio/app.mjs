@@ -1,8 +1,8 @@
-import { $, button, icon, tool, modal, close, toast, esc, download, mark } from './ui.mjs';
+import { $, button, icon, tool, modal, close, toast, esc, download, mark, modes, km, num } from './ui.mjs';
 import { Trainer, HeartStrap, bluetoothError } from './bluetooth.mjs';
 import { Bars } from './controls.mjs';
 import { getCourses, parseGpx } from './routes.mjs';
-import { library, parseZwo, buildZwo, validateSteps } from './workouts.mjs';
+import { library, locked, parseZwo, buildZwo, timeText, validateSteps } from './workouts.mjs';
 import {
   api,
   readLocal,
@@ -13,10 +13,13 @@ import {
   dropLocal,
   backup,
 } from './data.mjs';
-import { summarize, canRecover } from './session.mjs';
+import { summarize, canRecover, rampResult } from './session.mjs';
 import { RideView } from './ride.mjs';
 import { openRemote } from './remote.mjs';
+import { Lobby, lobby } from './lobby.mjs';
 import { viewForKey } from './camera.mjs';
+import { actionForKey } from './actions.mjs';
+import { showControls, heard } from './manual.mjs';
 import { buildFit, buildTcx } from './export.mjs';
 import { stravaReady, sendToStrava, connectStrava, disconnectStrava } from './strava.mjs';
 import * as ui from './home.mjs';
@@ -27,6 +30,7 @@ let active = null,
   pairing = false,
   opening = false,
   refreshing = false,
+  done = '', // how the last ride ended, for the phone, while its summary is open
   lastShift = 0;
 const defaults = {
   ftp: 220,
@@ -39,6 +43,7 @@ const defaults = {
   ghost: true,
   mirror: true,
   simulatedGears: false,
+  autoResume: true,
 };
 const s = {
   page: 'home',
@@ -57,23 +62,30 @@ function updateDevice() {
   if ($('sheet').open) ui.deviceStatus(s);
 }
 s.trainer = new Trainer(updateDevice, (reason) => {
-  if (active && !active.run.demo) active.pause(reason);
+  if (active && !active.run.demo) active.dropped();
   else if (!active && s.agenda) {
     paint();
     toast(reason);
   }
 });
 s.trainer.simulatedGears = !!s.settings.simulatedGears;
-s.strap = new HeartStrap(updateDevice);
-s.bars = new Bars((dir) => {
-  if (performance.now() - lastShift < 180) return;
-  lastShift = performance.now();
-  if (active) active.shift(dir);
-  else if ($('sheet').open) toast(dir > 0 ? 'Right shifter detected' : 'Left shifter detected');
-}, updateDevice, () => {
-  if (active) active.action('camera').catch((error) => toast(error.message));
-  else if ($('sheet').open) toast('Y button detected: it changes the camera view');
-});
+const say = (news) => {
+  if (active) toast(news);
+};
+s.strap = new HeartStrap(updateDevice, say);
+s.bars = new Bars(
+  ({ button, action }) => {
+    if (action === 'up' || action === 'down') {
+      // Both shifters of one side, or a bouncing contact, are one shift.
+      if (performance.now() - lastShift < 180) return;
+      lastShift = performance.now();
+    }
+    heard(button, action);
+    if (active && action) active.action(action).catch((error) => toast(error.message));
+  },
+  updateDevice,
+  say,
+);
 function paint() {
   if (active || stopRemote || !s.agenda) return;
   ui.header(s);
@@ -100,6 +112,13 @@ function loadDefault() {
   setPlan(p?.steps ? p : library(s.settings.ftp)[0]);
 }
 const getPlan = (id) => ui.workouts(s).find((p) => p.id === id);
+function saveSettings(changes) {
+  Object.assign(s.settings, changes);
+  s.trainer.simulatedGears = s.settings.simulatedGears;
+  writeLocal('settings', s.settings);
+  if (s.plan.source === 'library') s.plan = getPlan(s.plan.id);
+  paint();
+}
 function select(plan) {
   if (!plan) return;
   setPlan(plan, true);
@@ -229,6 +248,7 @@ async function start(demo, recovery = null) {
         );
         if (match) {
           await openSaved(match.id);
+          toast('You started this session earlier. Resume that ride or save it first.', 7000);
           return;
         }
       }
@@ -254,7 +274,15 @@ async function finished(ride, released, discarded = false) {
       const { samples, ...summary } = ride;
       s.agenda.history.unshift(summary);
     }
-    ui.summaryPanel(ride, s.agenda.linked, true);
+    ui.summaryPanel(ride, s.agenda.linked, true, false, s.settings.ftp);
+    const test = rampResult(ride);
+    done =
+      ride.source === 'demo'
+        ? 'Preview only. Nothing was saved.'
+        : ride.state === 'unsaved'
+          ? 'It could not be saved. Look at the rider screen before you close it.'
+          : `${ride.state ? 'Kept on the rider screen until the server is back' : 'Saved'}: ${timeText(ride.elapsed)}, ${km(ride.distance)} km, ${num(ride.avgPower)} W.` +
+            (test ? ` Your FTP comes out at ${test.ftp} W. Take it over on the rider screen.` : '');
   }
   paint();
   if (!released) toast('Resistance release unconfirmed. Stop pedalling and check the KICKR.', 9000);
@@ -282,11 +310,12 @@ async function pair(which) {
       await device.disconnect();
       if (device === s.trainer) s.mode = s.plan.mode;
     } else {
-      const promise = device.pair(useExisting);
+      const again = which === 'beginPair' && device.known;
+      const promise = again ? device.rejoin() : device.pair(useExisting);
       const target = document.querySelector('[data-action="' + which + '"]');
       if (target) {
         target.disabled = true;
-        target.textContent = 'Pairing…';
+        target.textContent = again ? 'Reconnecting…' : 'Pairing…';
       }
       await promise;
       if (device === s.trainer) {
@@ -382,6 +411,7 @@ async function openSaved(id) {
     s.agenda.linked,
     false,
     !!recoveryPlan(data) && !!navigator.bluetooth?.requestDevice,
+    s.settings.ftp,
   );
 }
 async function feedback(form) {
@@ -417,7 +447,7 @@ function about() {
   modal(
     'About Viro',
     `<div class="brand">${mark()}</div><p>A private cycling studio for your trainer. Pair in Viro Rider on Mac, the native iOS app, or Chrome or Edge on Mac. Your phone can also serve as a remote.</p>
-   <h3>On the bike</h3><p>Use ← and → to shift, Space to pause, H to hide panels and F for full screen. C cycles the camera, and 1 to 5 pick behind, rider’s eyes, side, front or drone. E switches ERG on or off for the ride; in ERG, shifting changes the target by 5 W. Stop if anything hurts.</p>
+   <h3>On the bike</h3><p>${button('controls', 'See what every handlebar button, key and phone button does', 'inline')}. If the ride pauses because you stopped pedalling, pedal again to carry on. Stop if anything hurts.</p>
    <h3>Data & accuracy</h3><p>Power comes from the trainer. Heart rate and cadence need sensor data. Speed, distance and ascent are virtual. Average power includes coasting. Target time counts readings within 10% or 10 W, whichever is larger.</p>
    <p>Your coach only suggests. Coach power and heart-rate limits are alerts, never locks: you always have the last say. Gear changes use Zwift virtual gears on trainers that support them, otherwise simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this tab. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
    <h3>Credits</h3><p>Built on Jamie Marsland’s Golden Hour Ride. Three.js, Barlow by Jeremy Tribby, Poly Haven surface textures. <a href="./credits.txt" target="_blank" rel="noopener">Licences and credits</a>.</p>
@@ -429,6 +459,40 @@ function about() {
 // its coordinates in the tab, so those rides never carry a map.
 const exportCourse = (ride) =>
   s.settings.positions ? s.courses.find((c) => c.id === ride.route && c.surveyed) : undefined;
+function chooseRoute(id) {
+  s.route = s.courses.find((c) => c.id === id);
+  writeLocal('route', id === 'custom' ? null : id);
+  paint();
+}
+// Before a ride the phone shows this home screen, and can choose and start there too. What it asks for goes through
+// the same checks as a click here. Any refusal is a toast, which the phone shows as well.
+const phone = new Lobby(
+  (id) =>
+    !active && !stopRemote && !document.hidden && !s.offline && s.agenda && s.settings.mirror && navigator.bluetooth?.requestDevice
+      ? lobby(s, id, { message: $('toast').hidden ? '' : $('toast').textContent, busy: pairing || opening, done })
+      : null,
+  (action, pick) => {
+    if (pairing || opening) return;
+    if ($('sheet').open && $('sheet').querySelector('form[data-typed]')) {
+      toast('Save or close what is open on the rider screen first.');
+      return;
+    }
+    navigate();
+    if (action === 'workout' && pick !== s.plan.id) select(getPlan(pick));
+    if (action === 'course' && s.courses.some((c) => c.id === pick)) chooseRoute(pick);
+    if (action === 'mode' && Object.hasOwn(modes, pick) && !locked(pick, s.plan, s.trainer)) {
+      s.mode = pick;
+      paint();
+    }
+    if (action === 'start') {
+      // The same two buttons as on the home screen. Choosing a trainer for the first time takes a click here: the
+      // browser insists.
+      if (s.trainer.connected) start(false);
+      else if (s.trainer.known) pair('beginPair');
+      else toast('Connect the trainer on the rider screen first.');
+    }
+  },
+);
 async function act(a, id, el) {
   if (active) {
     await active.action(a);
@@ -450,8 +514,17 @@ async function act(a, id, el) {
     case 'devices':
       ui.devicePanel(s);
       break;
+    case 'controls':
+      showControls(s.bars);
+      break;
     case 'settings':
       ui.settings(s);
+      break;
+    case 'useFtp':
+      // The result of a ramp test. The summary stays open: a note may be half typed in it.
+      saveSettings({ ftp: +id });
+      el.replaceWith('In use now.');
+      toast('FTP set to ' + id + ' W. The library workouts use it from now on.');
       break;
     case 'remote':
       if (s.agenda.app) (await import('./phone.mjs')).appPhonePanel(s);
@@ -506,9 +579,7 @@ async function act(a, id, el) {
         ui.routeDetails(s);
         break;
       }
-      s.route = route;
-      writeLocal('route', route.id === 'custom' ? null : id);
-      paint();
+      chooseRoute(id);
       document.querySelector('.hero')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       break;
     }
@@ -651,6 +722,12 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (el && !el.disabled) act(el.dataset.action, el.dataset.id, el).catch((e) => toast(e.message, 6000));
 });
+// Something typed and not saved yet. The phone must not throw it away.
+$('sheet').addEventListener('input', (e) => {
+  const form = e.target.closest('form');
+  if (form) form.dataset.typed = '';
+});
+$('sheet').addEventListener('close', () => (done = ''));
 $('sheet').addEventListener('click', (e) => {
   if (e.target === $('sheet')) {
     const box = e.target.getBoundingClientRect();
@@ -665,16 +742,13 @@ document.addEventListener('submit', async (e) => {
   if (submit) submit.disabled = true;
   try {
     if (form.id === 'settingsForm') {
-      const data = new FormData(form);
-      for (const key of ['ftp', 'kg', 'hills']) s.settings[key] = +data.get(key);
-      for (const key of ['sounds', 'voice', 'ghost', 'mirror', 'positions', 'simulatedGears'])
-        s.settings[key] = data.has(key);
-      s.trainer.simulatedGears = s.settings.simulatedGears;
-      s.settings.quality = data.get('quality');
-      writeLocal('settings', s.settings);
-      if (s.plan.source === 'library') s.plan = getPlan(s.plan.id);
+      const data = new FormData(form),
+        changes = { quality: data.get('quality') };
+      for (const key of ['ftp', 'kg', 'hills']) changes[key] = +data.get(key);
+      for (const key of ['sounds', 'voice', 'ghost', 'mirror', 'positions', 'simulatedGears', 'autoResume'])
+        changes[key] = data.has(key);
       close();
-      paint();
+      saveSettings(changes);
       toast('Settings saved on this device.');
     }
     if (form.id === 'builder') saveBuilder(form);
@@ -707,51 +781,28 @@ for (const id of ['gpxFile', 'zwoFile']) {
     }
   };
 }
+// What each key does is in actions.mjs. 1 to 5 pick a camera view.
 document.addEventListener('keydown', (e) => {
   if (!active || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-  const a = {
-    ArrowUp: 'up',
-    ArrowRight: 'up',
-    ArrowDown: 'down',
-    ArrowLeft: 'down',
-    ' ': 'pause',
-    h: 'focus',
-    f: 'fullscreen',
-    e: 'erg',
-    E: 'erg',
-    Escape: 'pause',
-  }[e.key];
-  if (a) {
-    e.preventDefault();
-    if (a === 'pause' && active.run.phase === 'paused') return;
-    active.action(a).catch((error) => toast(error.message));
-  }
-});
-// Camera views: C cycles, 1 to 5 pick one.
-document.addEventListener('keydown', (e) => {
-  if (!active || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-  const view = e.key.toLowerCase() === 'c' ? 'camera' : viewForKey(e.key) && 'view:' + viewForKey(e.key);
-  if (!view) return;
+  if ($('sheet').open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  // A button on the pause card that has the focus takes its own Space.
+  if (e.key === ' ' && e.target.closest?.('.pause-card button')) return;
+  const view = viewForKey(e.key),
+    a = view ? 'view:' + view : actionForKey(e.key);
+  if (!a) return;
   e.preventDefault();
-  active.action(view).catch((error) => toast(error.message));
+  active.action(a).catch((error) => toast(error.message));
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    if (active && !active.stopped && active.run.phase !== 'paused')
-      active.pause('Screen hidden. Check your trainer to resume.');
-  } else if (active) active.wake();
+  if (document.hidden) active?.interrupt(active.run.demo ? 'The preview was hidden.' : 'Viro was hidden.');
+  else if (active) active.wake();
   else if (!stopRemote) refresh(false, true);
 });
-window.addEventListener('pagehide', () => {
-  if (active && !active.run.demo) {
-    active.pause();
-    s.trainer.dev?.gatt.disconnect();
-  }
-});
+window.addEventListener('pagehide', () => (active ? active.leave() : phone.leave(true)));
 window.addEventListener('beforeunload', (e) => {
   if (active && !active.run.demo && !active.stopped) {
+    // Let the trainer go before the browser asks. A rider who stays carries on by pedalling.
+    active.interrupt('You were about to leave Viro.');
     e.preventDefault();
     e.returnValue = '';
   }
@@ -780,6 +831,7 @@ async function init() {
     import('./showcase.mjs').then((m) => m.run({ s, start, getActive: () => active, course: showcase }));
     return;
   }
+  setInterval(() => phone.pulse(), 1000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 init().catch((e) => {

@@ -15,12 +15,14 @@ export const writeLocal = (key, value) => {
 };
 // A phone that scanned the app's code sends that code's key with every request (remote-page.mjs).
 export const access = { key: '' };
-export async function api(path, body, timeout = 9000) {
+// last: the page is going away, and would take an ordinary request with it.
+export async function api(path, body, timeout = 9000, last = false) {
   const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), timeout);
   try {
     const response = await fetch('/api/' + path, {
       cache: 'no-store',
+      keepalive: last,
       signal: controller.signal,
       headers: {
         ...(access.key ? { 'X-Viro-Key': access.key } : {}),

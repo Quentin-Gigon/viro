@@ -1,5 +1,6 @@
 // Viro. FTMS, Cycling Power, CSC and Heart Rate from the Bluetooth SIG profiles.
-// Every write goes through one serialized control point. Pairing itself never changes resistance.
+// Every write goes through one serialized control point. Pairing never changes resistance, with one exception:
+// a trainer that dropped while Viro was loading it is eased as soon as it is back (Trainer.settle).
 // Trainers with Zwift's own service also get virtual gears through it (zwift.mjs); FTMS stays the fallback.
 import { ZwiftHub, ZWIFT_SERVICES, RATIOS } from './zwift.mjs';
 export const UUID = {
@@ -179,8 +180,11 @@ export class ControlPoint {
   }
 }
 
+/** The iPhone and iPad app lets nothing through while something covers it, such as Control Center. That passes. */
+export const covered = (e) => e?.name === 'SecurityError' && /inactive|no longer active/.test(e.message);
 export function bluetoothError(e) {
   if (e?.name === 'NotFoundError') return 'Nothing paired. Wake the device and select it from the list.';
+  if (covered(e)) return 'Viro has to be in front to reach the trainer.';
   if (e?.name === 'SecurityError' || e?.name === 'NotAllowedError')
     return 'Allow Bluetooth for this site and for Chrome in System Settings.';
   if (e?.name === 'NetworkError')
@@ -204,6 +208,35 @@ export async function subscribe(service, uuid, callback, cleanups) {
 }
 const optional = (p) => within(p, 3500).catch(() => null);
 
+const WAITS = [500, 1500, 3000, 6000, 10000];
+/**
+ * Keep asking a device that dropped, a little less often each time, until it is back or no longer wanted.
+ * The rider chose it earlier on this page, so there is no chooser and no new permission.
+ */
+export async function comeBack(join, wanted, failed = () => {}, waits = WAITS) {
+  for (let n = 0; ; n++) {
+    await new Promise((resolve) => setTimeout(resolve, waits[Math.min(n, waits.length - 1)]));
+    if (!wanted()) return false;
+    try {
+      await join();
+      return true;
+    } catch (e) {
+      failed(e);
+    }
+  }
+}
+// Connect, but never hold on to a device that answers after everyone stopped waiting for it.
+function link(device, ms, wanted) {
+  const connecting = device.gatt.connect();
+  connecting.then(
+    () => {
+      if (!wanted()) device.gatt.disconnect();
+    },
+    () => {},
+  );
+  return within(connecting, ms);
+}
+
 export class Trainer {
   constructor(onChange = () => {}, onDrop = () => {}) {
     this.onChange = onChange;
@@ -214,6 +247,11 @@ export class Trainer {
     this.generation = 0;
     this.controlEpoch = 0;
     this.simulatedGears = false; // the rider's setting: never use virtual shifting
+    // A trainer that dropped: { device, control, held, tries, why }. held is what it was doing if Viro had loaded
+    // it and no release was confirmed, so it may still be holding that resistance.
+    this.lost = null;
+    this.asking = null;
+    this.last = null; // the trainer the rider chose on this page, for rejoin()
   }
   // Virtual gears need the Zwift greeting answered and FTMS control as well, so release and fallback stay possible.
   get virtualGears() {
@@ -229,6 +267,10 @@ export class Trainer {
   }
   get control() {
     return !!this.point && !this.point.closed;
+  }
+  /** Not connected, but chosen earlier on this page: rejoin() reaches it without the chooser. */
+  get known() {
+    return !this.connected && !!this.last;
   }
   get lastPower() {
     return this.times.watts ?? -Infinity;
@@ -284,18 +326,22 @@ export class Trainer {
     this.controlEpoch++;
     this.releaseTask = null;
     this.engaged = false;
+    this.loaded = false; // between taking control and a confirmed release
     this.releaseFailed = false;
     this.hub = null;
     this.gearIssue = '';
     this.sentRatio = null;
     this.sentIncline = null;
   }
+  get held() {
+    return this.loaded ? { mode: this.mode, gear: this.sentRatio !== null } : null;
+  }
   async pair(reconnect = false) {
     if (this.joining) return;
     this.joining = true;
-    let device;
     try {
       const api = bt();
+      let device;
       if (reconnect && api.getDevices) {
         const id = localStorage.getItem('sihl-trainer');
         device = (await api.getDevices()).find((d) => d.id === id);
@@ -310,19 +356,83 @@ export class Trainer {
         ],
         optionalServices: [UUID.ftms, UUID.cp, UUID.csc, ...ZWIFT_SERVICES],
       });
+      this.stopAsking();
       if (this.dev) await this.disconnect();
-      this.reset();
-      this.dev = device;
-      const gen = this.generation;
+      await this.join(device);
+    } finally {
+      this.joining = false;
+    }
+  }
+  /** Connect the trainer chosen earlier once more. The browser asks nothing, so this works from the phone too. */
+  async rejoin() {
+    if (this.joining || !this.known) return;
+    this.joining = true;
+    try {
+      this.stopAsking();
+      await this.join(this.last);
+    } finally {
+      this.joining = false;
+    }
+  }
+  /** The trainer dropped mid-ride: ask the same one until it is back and eased. False once `wanted` says to stop. */
+  async comeBack(wanted, waits) {
+    const lost = this.lost;
+    if (!lost) return false;
+    const turn = (this.asking = {});
+    const back = await comeBack(
+      async () => {
+        await this.join(lost.device);
+        if (!lost.control || this.control) return;
+        this.leave(lost);
+        throw new Error('The trainer is back without resistance control. Close other apps that use it.');
+      },
+      () => this.asking === turn && wanted(),
+      (e) => {
+        lost.tries++;
+        // Out of reach is what the rider already knows. Anything else is worth telling.
+        lost.why = e?.name === 'NetworkError' ? '' : bluetoothError(e);
+      },
+      waits,
+    );
+    if (this.asking === turn) this.asking = null;
+    return back;
+  }
+  // Stop asking for a trainer that dropped. What it may still be holding is remembered until it joins again.
+  stopAsking() {
+    this.asking = null;
+    if (this.lost && !this.ready) this.leave(this.lost);
+  }
+  leave(lost) {
+    this.reset();
+    this.lost = lost;
+    try {
+      lost.device.gatt.disconnect();
+    } catch {}
+  }
+  async join(device) {
+    const held = this.lost?.device === device ? this.lost.held : null;
+    this.reset();
+    this.dev = device;
+    const gen = this.generation;
+    // A newer attempt, a drop or a disconnect ends this one. Nothing it still hears may touch the trainer.
+    const current = () => {
+      if (gen !== this.generation) throw new Error('The trainer disconnected. Try again.');
+    };
+    try {
       const gone = () => {
         if (gen !== this.generation) return;
+        const was = this.ready && { device, control: this.control, held: this.held, tries: 0, why: '' };
         this.reset();
-        this.onDrop('Trainer disconnected. Reconnect before resuming.');
+        if (was) {
+          this.lost = was;
+          this.onDrop('Trainer disconnected.');
+        }
         this.onChange();
       };
       device.addEventListener('gattserverdisconnected', gone);
       this.cleanup.push(() => device.removeEventListener('gattserverdisconnected', gone));
-      const server = await within(device.gatt.connect(), 14000);
+      const server = await link(device, 14000, () => this.dev === device || !!this.asking);
+      current();
       const ftms = await optional(server.getPrimaryService(UUID.ftms));
       let indoor = false,
         cycling = false;
@@ -335,9 +445,11 @@ export class Trainer {
         ));
         const f = await optional(ftms.getCharacteristic(UUID.features));
         const read = f && (await optional(f.readValue()));
+        current();
         if (isData(read, 8)) this.features = read.getUint32(4, true);
         const range = await optional(ftms.getCharacteristic(UUID.range));
         const r = range && (await optional(range.readValue()));
+        current();
         if (isData(r, 6)) {
           const min = r.getInt16(0, true),
             max = r.getInt16(2, true),
@@ -346,8 +458,9 @@ export class Trainer {
             this.range = [Math.max(0, min), max, step];
         }
         const point = await optional(ftms.getCharacteristic(UUID.control));
-        if (point && (await optional(point.startNotifications().then(() => true))))
-          this.point = new ControlPoint(point);
+        const listening = point && (await optional(point.startNotifications().then(() => true)));
+        current();
+        if (listening) this.point = new ControlPoint(point);
       }
       // CORE versions differ in whether FTMS includes instantaneous power and cadence.
       const cp = await optional(server.getPrimaryService(UUID.cp));
@@ -357,6 +470,7 @@ export class Trainer {
           subscribe(cp, UUID.power, (v) => handle(readPower(v, cranks)), this.cleanup),
         ));
       }
+      current();
       if (!indoor && !cycling)
         throw new Error('No power service found. Select the KICKR, not the handlebars.');
       const csc = await optional(server.getPrimaryService(UUID.csc));
@@ -391,24 +505,44 @@ export class Trainer {
           if (gen === this.generation) this.gearIssue = e?.message || 'Zwift greeting failed.';
         }
       }
+      if (held) await this.settle(held);
       if (gen !== this.generation || !device.gatt.connected)
         throw new Error('The trainer disconnected. Try again.');
+      this.lost = null;
+      this.last = device;
       this.ready = true;
       try {
         localStorage.setItem('sihl-trainer', device.id);
       } catch {}
       this.onChange();
     } catch (e) {
-      if (device) {
+      if (gen === this.generation) {
         this.reset();
         try {
           device.gatt.disconnect();
         } catch {}
       }
       throw e;
-    } finally {
-      this.joining = false;
     }
+  }
+  // Viro loaded this trainer and then lost it, so it may still be holding that load. Ease it, and count it as
+  // back only once it has confirmed. The rider can then start pedalling again from a level road.
+  async settle({ mode, gear }) {
+    const point = this.point;
+    let eased = false;
+    if (point) {
+      this.mode = mode;
+      if (gear && this.hub?.ready) this.sentRatio = 0; // makes release() reset the virtual gear too
+      eased = await point.send([0]).then(
+        (ok) => {
+          if (!ok || this.point !== point) return false;
+          this.claimed = this.engaged = true;
+          return this.easy();
+        },
+        () => false,
+      );
+    }
+    if (!eased) throw new Error('The trainer did not confirm that it let go. Stop pedalling and check it.');
   }
   async begin(mode) {
     if (!this.connected) throw new Error('Pair a trainer first.');
@@ -431,7 +565,7 @@ export class Trainer {
         this.claimed = true;
       }
       // Some trainers accept power and grade but do not implement Start/Resume.
-      this.engaged = true;
+      this.engaged = this.loaded = true;
       try {
         await point.send([7]);
       } catch (e) {
@@ -499,13 +633,15 @@ export class Trainer {
     this.active = false;
     const point = this.point;
     if (this.releaseTask) await this.releaseTask;
-    if (!point || this.point !== point || !this.claimed || !this.engaged) return !this.releaseFailed;
+    if (!point || this.point !== point || !this.claimed || !this.engaged)
+      return !this.releaseFailed && !this.lost?.held;
     const task = this.release(point, stop);
     this.releaseTask = task;
     try {
       const ok = await task;
       if (this.point === point) {
         this.releaseFailed = !ok;
+        if (ok) this.loaded = false;
         if (stop && ok) {
           this.engaged = false;
           this.claimed = false;
@@ -549,7 +685,9 @@ export class Trainer {
     try {
       await this.easy(true);
     } finally {
+      const was = { device: dev, control: this.control, held: this.held, tries: 0, why: '' };
       this.reset();
+      this.lost = dev && was.held ? was : null;
       try {
         dev?.gatt.disconnect();
       } catch {}
@@ -558,55 +696,127 @@ export class Trainer {
   }
 }
 
-export class HeartStrap {
-  constructor(change = () => {}) {
+/** A device beside the trainer: a heart strap or handlebars. During a ride, one that dropped is asked back. */
+export class Accessory {
+  // say tells the rider that it dropped and that it is back.
+  constructor(label, change = () => {}, say = () => {}) {
+    this.label = label;
     this.change = change;
+    this.say = say;
     this.cleanup = [];
+    this.keep = false; // a ride is open
+    this.asking = null;
+    this.last = null; // the one the rider chose on this page, until the rider disconnects it
+    this.generation = 0;
+    this.reset();
+  }
+  /** A ride opens. This also brings back a device that dropped since the last one. */
+  hold() {
+    this.keep = true;
+    if (this.last && !this.dev && this.asking !== this.last) this.askBack(this.last);
+  }
+  /** The ride is over: from now on a device that drops is free for other apps. */
+  free() {
+    this.keep = false;
+  }
+  reset() {
+    this.cleanup.splice(0).forEach((fn) => fn());
+    this.generation++;
+    this.dev = null;
+    this.ready = false;
+  }
+  disconnect() {
+    const dev = this.dev;
+    this.asking = this.last = null;
+    this.reset();
+    try {
+      dev?.gatt.disconnect();
+    } catch {}
+    this.change();
+  }
+  async choose(options) {
+    const device = await bt().requestDevice(options);
+    this.disconnect();
+    await this.join(device);
+  }
+  // Subclasses find their service here. current() throws once this attempt is out of date.
+  async setUp() {}
+  async join(device) {
+    this.reset();
+    this.dev = device;
+    const gen = this.generation;
+    const current = () => {
+      if (gen !== this.generation) throw new Error('The device disconnected. Try again.');
+    };
+    const gone = () => {
+      if (gen !== this.generation) return;
+      const ready = this.ready;
+      this.reset();
+      this.change();
+      if (ready && this.keep) this.askBack(device);
+    };
+    device.addEventListener('gattserverdisconnected', gone);
+    this.cleanup.push(() => device.removeEventListener('gattserverdisconnected', gone));
+    try {
+      const server = await link(device, 13000, () => this.dev === device || this.asking === device);
+      current();
+      await this.setUp(server, current);
+      current();
+      this.ready = true;
+      this.last = device;
+      this.change();
+    } catch (e) {
+      if (gen === this.generation) {
+        this.reset();
+        try {
+          device.gatt.disconnect();
+        } catch {}
+        this.change();
+      }
+      throw e;
+    }
+  }
+  async askBack(device, waits) {
+    this.asking = device;
+    this.say(this.label + ' disconnected. Reconnecting…');
+    const back = await comeBack(
+      () => this.join(device),
+      () => this.keep && this.asking === device,
+      undefined,
+      waits,
+    );
+    if (this.asking === device) this.asking = null;
+    if (back) this.say(this.label + ' reconnected.');
+  }
+}
+
+export class HeartStrap extends Accessory {
+  constructor(change, say) {
+    super('Heart-rate strap', change, say);
   }
   read(now = performance.now()) {
     return this.dev?.gatt.connected && now - this.at < 7000 ? this.hr : null;
   }
   reset() {
-    this.cleanup.splice(0).forEach((fn) => fn());
-    this.dev = null;
+    super.reset();
     this.hr = null;
-    this.change();
   }
-  disconnect() {
-    const dev = this.dev;
-    this.reset();
-    try {
-      dev?.gatt.disconnect();
-    } catch {}
+  pair() {
+    return this.choose({ filters: [{ services: [UUID.hr] }], optionalServices: [UUID.hr] });
   }
-  async pair() {
-    const device = await bt().requestDevice({
-      filters: [{ services: [UUID.hr] }],
-      optionalServices: [UUID.hr],
-    });
-    this.disconnect();
-    this.dev = device;
-    const gone = () => this.reset();
-    device.addEventListener('gattserverdisconnected', gone);
-    this.cleanup.push(() => device.removeEventListener('gattserverdisconnected', gone));
-    try {
-      const server = await within(device.gatt.connect(), 12000);
-      const service = await within(server.getPrimaryService(UUID.hr));
-      await subscribe(
-        service,
-        UUID.heart,
-        (v) => {
-          const hr = readHr(v);
-          this.hr = hr >= 20 && hr <= 250 ? hr : null;
-          this.at = performance.now();
-          this.change();
-        },
-        this.cleanup,
-      );
-      this.change();
-    } catch (e) {
-      this.disconnect();
-      throw e;
-    }
+  async setUp(server, current) {
+    const service = await within(server.getPrimaryService(UUID.hr));
+    current();
+    await subscribe(
+      service,
+      UUID.heart,
+      (v) => {
+        const hr = readHr(v);
+        this.hr = hr >= 20 && hr <= 250 ? hr : null;
+        this.at = performance.now();
+        this.change();
+      },
+      this.cleanup,
+    );
   }
 }

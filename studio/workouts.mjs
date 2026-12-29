@@ -10,6 +10,10 @@ export const timeText = (secs) => {
   );
 };
 export const total = (p) => p?.steps?.reduce((sum, s) => sum + s.seconds, 0) || 0;
+/** A mode that cannot work right now: ERG needs a target in every step, and any resistance needs trainer control. */
+export const locked = (mode, plan, trainer) =>
+  (mode === 'erg' && (!total(plan) || plan.steps.some((s) => s.free))) ||
+  (mode !== 'observe' && trainer.connected && !trainer.control);
 export const plannedWork = (p) =>
   p?.steps?.reduce((sum, s) => sum + (s.seconds * (s.from + s.to)) / 2, 0) || 0;
 export function stepAt(plan, elapsed, bias = 0) {
@@ -20,9 +24,9 @@ export function stepAt(plan, elapsed, bias = 0) {
       end = start + s.seconds;
     if (elapsed < end) {
       const progress = clamp((elapsed - start) / s.seconds, 0, 1);
-      const watts = s.free
-        ? null
-        : Math.round(clamp(s.from + (s.to - s.from) * progress + bias, 30, plan.cap || 800));
+      // The coach's ceiling holds for the plan as written. What the rider adds on top is up to the rider.
+      const planned = Math.min(s.from + (s.to - s.from) * progress, plan.cap || 800);
+      const watts = s.free ? null : Math.round(clamp(planned + bias, 30, 800));
       return {
         ...s,
         index: i,
@@ -37,6 +41,10 @@ export function stepAt(plan, elapsed, bias = 0) {
   }
   return null;
 }
+/** The ramp test in the library: the target rises every minute until the rider cannot hold it. */
+export const RAMP = 'ramp';
+/** FTP is taken as this share of the best minute of a ramp test. */
+export const RAMP_SHARE = 0.75;
 export function library(ftp = 220) {
   const step = (label, minutes, start, end = start, cue = '') => ({
     label,
@@ -55,6 +63,17 @@ export function library(ftp = 220) {
     steps,
     cap: Math.ceil(Math.max(...steps.map((s) => Math.max(s.to, s.from)), ftp) * 1.18),
   });
+  // From 46% of FTP in steps of 6%, so up to 190%: enough for an FTP that was set far too low.
+  const ramp = [];
+  for (let i = 0; i < 25; i++) {
+    const watts = Math.max(30, Math.round(((46 + 6 * i) * ftp) / 100));
+    if (watts > 800) break;
+    const cue =
+      watts < ftp
+        ? 'Settle into a cadence you can keep up, about 85 to 95 rpm.'
+        : 'Hold this minute for an FTP of ' + Math.round(watts * RAMP_SHARE) + ' W.';
+    ramp.push({ label: 'Step ' + (i + 1), seconds: 60, from: watts, to: watts, cue, ramp: true });
+  }
   return [
     build(
       'open',
@@ -118,6 +137,17 @@ export function library(ftp = 220) {
       ],
       'guided',
       'alpine',
+    ),
+    build(
+      RAMP,
+      'Ramp test',
+      'Finds your FTP, which sets the targets of every library workout. The power goes up each minute until you cannot hold it, often after about 20 minutes. Then stop pedalling, and Viro moves on to the cool-down. It is an all-out effort: do it healthy and rested.',
+      [
+        step('Warm-up', 5, 0.35, 0.46, 'Spin easily. After this the power goes up every minute.'),
+        ...ramp,
+        step('Cool-down', 5, 0.45, 0.35, 'Test over. Spin easily now.'),
+      ],
+      'erg',
     ),
   ];
 }

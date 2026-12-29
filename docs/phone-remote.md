@@ -1,19 +1,36 @@
 # Phone remote
 
-The phone remote shows power, heart rate, cadence and time, and lets you shift, pause, switch ERG on or off, or change the camera view from a second screen. The ERG button is hidden in Sensors only mode. Only the rider screen can resume or finish a ride.
+With the phone remote you choose a ride, start it and control it from your phone, so you can stay on the bike.
 
-![The phone layout and the phone remote](images/phone.webp)
+**Before a ride**, the phone shows what is chosen on the home screen of Viro. Change the **workout** (from your coach, your own or from the library), the **course** or the **trainer mode**, and the rider screen follows. Then press **Start ride** and pedal. Viro puts no load on the trainer until you do.
+
+Each time you open Viro, connect the trainer once on the rider screen, because the list of Bluetooth devices only opens for a click there. After that the phone is enough, for the next ride too. If the trainer went to sleep in between, the button says **Reconnect and start**. In ERG it says **Reconnect trainer**, and you press **Start ride** once the trainer is back. When Viro cannot start the ride, for example because your coach changed the plan, the phone says why.
+
+**During a ride**, the phone shows power, heart rate, cadence and time, and has the controls you need:
+
+- **Pause ride** and **Resume ride**. While the ride is paused, the phone says why. Resume waits until the trainer is connected.
+- **−** and **+** to shift, or to change the target by 5 W in ERG.
+- **ERG** on or off. Hidden in Sensors only mode.
+- **Next step** in a workout. Tap it twice.
+- **Change view**, **Hide panels** and **Cues**, for the rider screen.
+- **Finish ride**. The phone asks first, then saves the ride and shows the result. You can start the next one straight away. If you are typing a note on the rider screen, save it first: the phone does not throw it away.
+
+Creating and importing workouts, importing a GPX route, **Preview** and **Ride settings** stay on the rider screen.
+
+![Choosing a ride on the phone, the remote during the ride, and Viro itself on a phone](images/phone.webp)
 
 ## In the Viro app
 
 1. Put your phone on the same Wi-Fi as the computer or iPad that runs Viro.
 2. In Viro, choose **Phone remote** on the home screen. If your Mac asks whether Viro may accept incoming connections, choose **Allow**.
 3. Scan the code with your phone’s camera and open the link. Viro then says **Phone connected**.
-4. Start your ride.
+4. Choose your ride and start it, on the phone or in Viro.
+
+The phone shows the home screen only while Viro is in front on the other device. If the page keeps waiting, bring Viro to the front there.
 
 The code changes each time you open Viro, so scan it again after a restart. Your phone may lock its screen as usual; unlock it and the page carries on. To avoid that, set a longer **Auto-Lock** for the ride. Some guest, hotel and gym networks keep devices apart. If the page does not open there, use your phone’s hotspot for both.
 
-The link is plain HTTP inside your own network, and nothing goes over the internet. Viro only listens after you open **Phone remote**, and stops when you quit. The phone gets the remote’s page and the current ride, not your history or settings. Anyone with the code can press the buttons until you quit Viro, so do not share it. On a network you do not trust, someone could read the link’s traffic.
+The link is plain HTTP inside your own network, and nothing goes over the internet. Viro only listens after you open **Phone remote**, and stops when you quit. The phone gets the remote’s page, the names of your workouts and courses, and the current ride, but not your history or settings. Anyone with the code can press the buttons until you quit Viro, so do not share it. On a network you do not trust, someone could read the link’s traffic.
 
 ## In your browser, on the same computer
 
@@ -30,4 +47,4 @@ This setup uses Terminal. The full steps, with the security notes, are in [Coach
 3. Restart Viro, then run `tailscale serve --bg --https=9443 127.0.0.1:8791`.
 4. Open the printed address on the computer, choose **Phone remote** and scan the QR code with your phone.
 
-Turn the remote off any time in **Ride settings → Allow phone remote during rides**. Keep Tailscale Funnel and any public port forwarding off.
+Turn the remote off any time in **Ride settings → Allow phone remote**. Keep Tailscale Funnel and any public port forwarding off.

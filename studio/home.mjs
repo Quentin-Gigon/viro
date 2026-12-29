@@ -20,19 +20,22 @@ import {
   num,
   summaryStats,
 } from './ui.mjs';
-import { total, library, timeText } from './workouts.mjs';
-import { coachAdvice, summarize } from './session.mjs';
+import { total, library, locked, timeText, RAMP } from './workouts.mjs';
+import { coachAdvice, summarize, rampResult } from './session.mjs';
 import { review, attachReview } from './review.mjs';
 import { strava, sentActivity, activityUrl, stravaAccount, UPLOAD_PAGE, APPS_PAGE } from './strava.mjs';
 export const picture = (r) => (r.id === 'custom' ? 'alpine' : r.id);
+const about = (r) => esc(r.description) + (r.oneWay ? ' At the end you turn round and ride back.' : '');
 const actions = (id) => 'data-id="' + esc(id) + '"';
 const btn = (act, text, iconName, style = 'soft', ex = '') =>
   button(act, (iconName ? icon(iconName) : '') + text, style, ex);
 const tiny = (name, label) => '<span>' + icon(name, 16) + label + '</span>';
 const detail = (key, value) => '<div><small>' + key + '</small><strong>' + value + '</strong></div>';
-const range = (p) => {
+export const range = (p) => {
   const ds = p.steps?.filter((s) => !s.free).flatMap((s) => [s.from, s.to]) || [];
-  return ds.length ? Math.min(...ds) + '–' + Math.max(...ds) + ' W' : 'Open effort';
+  const low = Math.min(...ds),
+    high = Math.max(...ds);
+  return ds.length ? (low === high ? '' : low + '–') + high + ' W' : 'Open effort';
 };
 const flag = () => '<span class="swiss" aria-hidden="true"></span>';
 const recorded = (state) =>
@@ -86,7 +89,7 @@ export function home(s) {
   const start = paired
     ? btn('start', 'Start ride', 'play', 'primary')
     : canPair
-      ? btn('beginPair', 'Connect trainer', 'bluetooth', 'primary')
+      ? btn('beginPair', trainer.known ? 'Reconnect trainer' : 'Connect trainer', 'bluetooth', 'primary')
       : btn('remote', 'Ride remote', 'phone', 'primary');
   const preview = btn('demo', 'Preview', 'play', 'textbutton');
   const viewDone = complete ? btn('doneToday', 'View today’s ride', 'check', 'textbutton') : '';
@@ -144,7 +147,7 @@ export function home(s) {
       .join('')}</div>
     <div class="route-panel">
       <div>${miniMap(r)}</div>
-      <div><h3>${esc(r.subtitle)}</h3><p>${esc(r.description)}</p><small>${p.limited ? 'Coach suggests a flat road for this session. ' : ''}${routeCredit(r)}</small></div>
+      <div><h3>${esc(r.subtitle)}</h3><p>${about(r)}</p><small>${p.limited ? 'Coach suggests a flat road for this session. ' : ''}${routeCredit(r)}</small></div>
       <div class="profile-cell">${profile(r)}<div class="facts"><span>${Math.round(r.low)} m low</span><span>${Math.round(r.peak)} m high</span></div></div>
     </div>
     ${agenda.upcoming?.length ? '<div class="section-head"><h2>From your coach</h2></div><div class="list">' + agenda.upcoming.map((u) => '<div class="line-item"><b>' + dateText(u.date, { weekday: 'short', day: 'numeric', month: 'short' }) + '</b><div>' + esc(u.title) + '<small>' + esc(u.note) + '</small></div><b>' + (u.steps ? sec(total(u)) : '') + '</b></div>').join('') + '</div>' : ''}
@@ -155,7 +158,7 @@ export function routeDetails(s) {
   modal(
     r.name,
     `<img class="wide-art" src="./art/${picture(r)}-small.webp" alt="">
-    <h3>${esc(r.subtitle)}</h3><p>${esc(r.description)}</p>
+    <h3>${esc(r.subtitle)}</h3><p>${about(r)}</p>
     <div class="summary-metrics">${detail('Distance', km(r.length) + ' km')}${detail('Climbing', num(r.up) + ' m')}${detail('Max grade', r.maxSlope.toFixed(1) + '%')}</div>
     <div class="map-pair">${miniMap(r)}${profile(r)}</div>
     <p>${r.id === 'aurora' ? 'An imagined course.' : r.id === 'custom' ? 'The track and elevation come from your GPX.' : 'The map and elevation use road data. The moving landscape is an illustration.'} ${s.mode === 'terrain' ? 'Hill feel is set to ' + s.settings.hills + '%.' : 'The slope changes your virtual speed. It does not change your resistance.'} </p>
@@ -191,9 +194,7 @@ export function modePanel(s) {
     'Trainer mode',
     modesList
       .map(([id, title, note]) => {
-        const lock =
-          (id === 'erg' && (!total(p) || p.steps.some((t) => t.free))) ||
-          (s.trainer.connected && !s.trainer.control && id !== 'observe');
+        const lock = locked(id, p, s.trainer);
         return button(
           'selectMode',
           '<div><b>' +
@@ -269,7 +270,7 @@ export function devicePanel(s) {
    ${remembered && !s.trainer.connected ? btn('newTrainer', 'Choose another trainer', 'bluetooth', 'textbutton') : ''}
    ${device('strap', s.strap.dev?.name || 'Heart rate', 'heart', !!s.strap.dev, 'Optional Bluetooth strap')}
    ${device('bars', s.bars.dev?.name || 'Ride handlebars', 'bars', !!s.bars.dev, 'Optional · Zwift Ride or OpenBikeControl')}
-   <p class="sub">When riding, left shifts easier and right shifts harder. Some handlebar firmware does not share button data. You can also use the screen, phone or arrow keys.</p>
+   <p class="sub">Handlebars shift, pause, switch ERG and more: ${button('controls', 'see what each button does', 'inline')}. Some handlebar firmware does not share button data. You can also use the screen, phone or keyboard. If a device drops during a ride, Viro reconnects it.</p>
    <div class="row split">${btn('remote', 'Phone remote', 'phone', 'textbutton')}${btn('close', 'Done', 'check', 'primary')}</div>`,
   );
   deviceStatus(s);
@@ -296,7 +297,7 @@ export function settings(s) {
     `<form id="settingsForm">
     <div class="inputs"><label>FTP (W)<input name="ftp" type="number" required min="50" max="600" value="${v.ftp}"></label>
     <label>Rider mass (kg)<input name="kg" type="number" required min="30" max="200" step=".1" value="${v.kg}"></label></div>
-    <p class="sub">These local estimates set library targets and virtual speed. A coach workout uses fixed watts.</p>
+    <p class="sub">These local estimates set library targets and virtual speed. A coach workout uses fixed watts. Not sure of your FTP? ${button('selectWorkout', 'Take the ramp test', 'inline', actions(RAMP))}</p>
     <label>Hill feel <output id="hillValue">${v.hills}%</output><input type="range" name="hills" id="hillSlider" min="0" max="100" step="5" value="${v.hills}"></label>
     <label>Scenery<select name="quality">${[
       ['auto', 'Automatic'],
@@ -312,8 +313,9 @@ export function settings(s) {
     ${[
       ['sounds', 'Interval chimes'],
       ['voice', 'Spoken cues'],
-      ['ghost', 'Show previous ride gap'],
-      ['mirror', 'Allow phone remote during rides'],
+      ['ghost', 'Show your best ride on the course as a ghost'],
+      ['autoResume', 'Carry on by pedalling after an automatic pause'],
+      ['mirror', 'Allow phone remote'],
       ['positions', 'Add the Swiss course map to ride files and Strava'],
       ['simulatedGears', 'Simulated gears only. Ignore Zwift virtual shifting on the trainer.'],
     ]
@@ -393,18 +395,31 @@ export function stravaAccountLine(note = '') {
     '</div>';
   if (who) el.lastChild.append(link(APPS_PAGE, 'Strava app permissions'));
 }
-export function summaryPanel(ride, linked = false, justFinished = false, resumable = false) {
+// What a ramp test found, with a button that puts it to use. ftp is the setting now.
+function testResult({ ftp: found, best, early, topped }, ftp) {
+  const why = early
+    ? 'That is a rough figure, because the first steps were already hard. Use it, then take the test again.'
+    : topped
+      ? 'You finished every step, so it is probably higher. Use this, then take the test again.'
+      : '75% of your best minute, ' + best + ' W.';
+  return `<div class="notice test-result">${icon('bolt')}<span><b>Your FTP comes out at ${found} W.</b> ${why} ${found === ftp ? 'It is what Viro uses already.' : 'Viro now uses ' + ftp + ' W.'}</span>
+    ${found === ftp ? '' : button('useFtp', 'Use ' + found + ' W', 'primary', actions(found))}</div>`;
+}
+export function summaryPanel(ride, linked = false, justFinished = false, resumable = false, ftp = 0) {
   const demo = ride.source === 'demo',
-    saved = !ride.state;
+    saved = !ride.state,
+    test = demo ? null : rampResult(ride);
   const hasSamples = ride.samples?.length;
   const label = demo
     ? 'Preview complete'
     : justFinished
-      ? partial(ride)
-        ? 'Ride ended early'
-        : 'Ride complete'
+      ? test && !test.early
+        ? 'Test complete'
+        : partial(ride)
+          ? 'Ride ended early'
+          : 'Ride complete'
       : ride.title;
-  const p = ride.planned
+  const p = ride.planned && !test
     ? Math.min(partial(ride) ? 99 : 100, Math.round((ride.elapsed / ride.planned) * 100))
     : null;
   const feedback = `<form id="feedbackForm"><div class="inputs">
@@ -417,6 +432,7 @@ export function summaryPanel(ride, linked = false, justFinished = false, resumab
     `<div class="origin">${esc(ride.courseName)} · ${esc(modes[ride.mode])}</div>
     <p class="tip">${demo ? 'Preview only. No ride was logged or sent to the coach.' : saved ? (linked ? 'Saved to your coach’s ride log.' : 'Saved to your ride log.') : ride.state === 'unsaved' ? 'Save failed. Download the FIT file before leaving this screen.' : ride.state === 'queued' ? 'Saved on this device. Sync will retry when the server is reachable.' : 'Recovered from this device. Review the ride and save it when ready.'}</p>
     ${resumable ? btn('recover', 'Resume interrupted ride', 'play', 'primary') : ''}
+    ${test ? testResult(test, ftp) : ''}
     ${summaryStats(ride)}
     ${review(ride)}
     <p class="sub">${p != null ? p + '% of planned time · ' : ''}${ride.onTarget != null ? ride.onTarget + '% within target · ' : ''}${ride.workKj || 0} kJ · Virtual distance</p>

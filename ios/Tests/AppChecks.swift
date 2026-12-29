@@ -40,7 +40,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
     private func finish(_ failure: String?) -> Never {
         try? FileManager.default.removeItem(at: log)
         if let failure { print("App check failed:", failure); exit(1) }
-        print("PASS  Viro inside the app: pages, four courses, artwork, Bluetooth surface, ride log, no network, and a phone remote")
+        print("PASS  Viro inside the app: pages, four courses, artwork, Bluetooth surface, ride log, no network, and a phone remote that chooses the ride")
         exit(0)
     }
 
@@ -130,39 +130,78 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
                     return ((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))
                 }
                 @MainActor func expect(_ ok: Bool, _ why: String) { if !ok { finish("phone remote: " + why) } }
-                for path in ["/api/live", "/api/agenda", "/api/press"] {
+                for path in ["/api/screen", "/api/agenda", "/api/press"] {
                     expect(try await ask("GET", path).0 == 403, "no key was needed for " + path)
                     expect(try await ask("GET", path, key: String(repeating: "0", count: 40)).0 == 403, "a wrong key opened " + path)
                 }
-                for path in ["/api/agenda", "/api/remote", "/api/ride/anything", "/index.html", "/app.mjs", "/../Ride/Info.plist", "/fonts/../app.mjs"] {
+                for path in ["/api/agenda", "/api/live", "/api/remote", "/api/ride/anything", "/index.html", "/app.mjs", "/../Ride/Info.plist", "/fonts/../app.mjs"] {
                     expect(try await ask("GET", path, key: key).0 == 404, "served " + path)
                 }
                 expect(try await ask("POST", "/api/ride", key: key, body: "{}").0 == 404, "a phone could save a ride")
-                expect(try await ask("GET", "/api/live", key: key).1 == "null", "a ride before one started")
                 expect(try await ask("POST", "/api/press", key: key, body: #"{"id":"phone-check","action":"up"}"#).0 == 400, "a press without a ride")
 
                 let view = WKWebView(frame: .init(x: 0, y: 0, width: 390, height: 844))
                 phone = view
                 view.navigationDelegate = self
                 view.load(URLRequest(url: URL(string: base + "/#" + key)!))
+                func onPhone(_ script: String) async throws -> Bool {
+                    try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? Bool ?? false
+                }
+                func inApp(_ script: String) async throws -> Bool {
+                    try await web.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? Bool ?? false
+                }
+                /// Look again and again, for up to six seconds. A page that is still loading counts as no.
+                @MainActor func wait(_ why: String, _ look: (String) async throws -> Bool, _ script: String) async throws {
+                    for _ in 0..<40 {
+                        if (try? await look(script)) == true { return }
+                        try await Task.sleep(nanoseconds: 150_000_000)
+                    }
+                    expect(false, why)
+                }
+                // A web view outside a window counts as hidden, and a hidden home screen is not offered to the phone.
+                expect(try await inApp("return document.hidden && (await (await fetch('/api/live')).json()) === null"), "expected a hidden page")
+                expect(try await ask("GET", "/api/screen", key: key).1 == "null", "a hidden home screen on the phone")
+                _ = try await inApp("Object.defineProperty(document, 'hidden', { value: false }); return true")
+                // Before a ride the phone shows the app's own home screen. No trainer here, so it cannot start one.
+                try await wait("no home screen on the phone", onPhone, """
+                return !document.getElementById('remoteHome').hidden && document.getElementById('homeTitle').textContent === 'Connect the trainer'
+                  && document.getElementById('homeStart').disabled && document.querySelectorAll('#homeCourse option').length === 4
+                """)
+                try await wait("the app never saw the phone", inApp,
+                               "return document.querySelector('#phoneState').textContent === 'Phone connected. Choose your ride there or here.'")
+                expect(try await inApp("return (await (await fetch('/api/live')).json()) === null"), "the home screen passed for a ride")
+                _ = try await onPhone("""
+                const list = document.getElementById('homeWorkout'); list.value = 'recovery';
+                list.dispatchEvent(new Event('change')); return true
+                """)
+                try await wait("the choice never reached the app", inApp,
+                               "return !document.getElementById('sheet').open && document.querySelector('h1').textContent === 'Easy spin'")
+                try await wait("the phone lost its choice", onPhone, """
+                return document.getElementById('homeWorkout').value === 'recovery' && /^20 min · /.test(document.getElementById('homeAbout').textContent)
+                """)
+                let screen = try JSONSerialization.jsonObject(with: Data(try await ask("GET", "/api/screen", key: key).1.utf8)) as? [String: Any]
+                let home = screen?["id"] as? String ?? ""
+                for (press, status) in [(#""action":"course","pick":"alpine""#, 200), (#""action":"course","pick":"a b""#, 400),
+                                        (#""action":"course""#, 400), (#""action":"mode","pick":7"#, 400), (#""action":"up""#, 400)] {
+                    expect(try await ask("POST", "/api/press", key: key, body: "{\"id\":\"\(home)\",\(press)}").0 == status, "press " + press)
+                }
+                try await wait("the course never reached the app", inApp,
+                               "return document.querySelector('.route-card[aria-pressed=true]').dataset.id === 'alpine'")
                 func rider(_ phase: String, ack: Int = 0) async throws -> [String: Any] {
                     try await web.callAsyncJavaScript("""
                     const r = await fetch('/api/live', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
                       key: window.liveKey, ack, value: {id:'phone-check', demo:false, phase, title:'Check', course:'Zürich', step:'Steady', mode:'erg',
-                      erg:true, canErg:true, adjust:'150 W', watts:151, rpm:88, hr:130, target:150, elapsed:61, remaining:30}})});
+                      erg:true, canErg:true, adjust:'150 W', watts:151, rpm:88, hr:130, target:150, elapsed:61, remaining:30,
+                      message: phase === 'paused' ? 'Pedal to carry on.' : '', ready:true, canSkip:true, panels:true, cues:true}})});
                     const packet = await r.json(); window.liveKey = packet.key; return packet;
                     """, arguments: ["phase": phase, "ack": ack], in: nil, contentWorld: .page) as? [String: Any] ?? [:]
                 }
-                func onPhone(_ script: String) async throws -> Bool {
-                    try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page) as? Bool ?? false
-                }
+                // A ride takes the phone over from the home screen.
                 _ = try await rider("active")
-                var shown = false
-                for _ in 0..<40 where !shown {
-                    try await Task.sleep(nanoseconds: 150_000_000)
-                    shown = (try? await onPhone("return document.getElementById('remoteWatts')?.textContent === '151' && !document.getElementById('remoteNow').hidden")) == true
-                }
-                expect(shown, "the phone never showed the ride")
+                try await wait("the phone never showed the ride", onPhone, """
+                return document.getElementById('remoteWatts').textContent === '151' && !document.getElementById('remoteNow').hidden
+                  && document.getElementById('remoteHome').hidden
+                """)
                 expect(try await onPhone("document.getElementById('remUp').click(); return true"), "no button")
                 var packet: [String: Any] = [:]
                 for _ in 0..<20 where (packet["commands"] as? [Any] ?? []).isEmpty {
@@ -173,12 +212,22 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
                 expect(press?["action"] as? String == "up", "the press never reached the ride")
                 packet = try await rider("paused", ack: press?["n"] as? Int ?? 0)
                 expect((packet["commands"] as? [Any])?.isEmpty == true, "a handled press came back")
-                expect(try await ask("POST", "/api/press", key: key, body: #"{"id":"phone-check","action":"up"}"#).0 == 400, "a press while paused")
-                let connected = try await web.callAsyncJavaScript("""
-                for (let i=0; i<30 && !/connected/.test(document.querySelector('#phoneState').textContent); i++) await new Promise(r=>setTimeout(r,100));
-                return document.querySelector('#phoneState').textContent;
-                """, arguments: [:], in: nil, contentWorld: .page) as? String
-                expect(connected == "Phone connected. Start your ride.", "the app never saw the phone")
+                expect(try await ask("POST", "/api/press", key: key, body: #"{"id":"phone-check","action":"up"}"#).0 == 400, "a shift while paused")
+                // Paused: the phone says why and offers Resume, and the press arrives.
+                var shown = false
+                for _ in 0..<40 where !shown {
+                    try await Task.sleep(nanoseconds: 150_000_000)
+                    _ = try await rider("paused")
+                    shown = try await onPhone("return !document.getElementById('remResume').hidden && document.getElementById('remPause').hidden && document.getElementById('remoteStatus').textContent === 'Pedal to carry on.'")
+                }
+                expect(shown, "no Resume on the phone while paused")
+                _ = try await onPhone("document.getElementById('remResume').click(); return true")
+                packet = [:]
+                for _ in 0..<20 where (packet["commands"] as? [Any] ?? []).isEmpty {
+                    try await Task.sleep(nanoseconds: 100_000_000)
+                    packet = try await rider("paused")
+                }
+                expect(((packet["commands"] as? [[String: Any]])?.first)?["action"] as? String == "resume", "Resume never reached the ride")
                 finish(nil)
             } catch { finish("phone remote: \(error)") }
         }

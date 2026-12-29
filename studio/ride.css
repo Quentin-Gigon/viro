@@ -3,6 +3,10 @@ body.riding {
   overflow: hidden;
   background: #0e1114;
 }
+/* Messages stay clear of the ride panel. On the pause card they keep to the bottom of the screen. */
+body.riding:has(#hold[hidden]) > #toast {
+  bottom: calc(var(--panel-top, 14px) + 8px);
+}
 #ride,
 .scene,
 .scene-shade,
@@ -16,6 +20,7 @@ body.riding {
   --sub: #6b6b6b;
   --line: #e2e2e2;
   --red: #d52b1e;
+  --ghost: #2f8fcb;
   --panel: #fffffff0;
   color: var(--ink);
   font-family:
@@ -71,6 +76,7 @@ body.riding {
   justify-content: space-between;
   align-items: flex-start;
   gap: 10px;
+  min-height: 0; /* a tall map box may run under the panel, but never pushes it off the screen */
 }
 .chip {
   display: inline-flex;
@@ -152,8 +158,17 @@ body.riding {
 #profileMark {
   stroke: var(--red);
 }
+#profileGhost {
+  stroke: var(--ghost);
+  stroke-width: 4px;
+}
 #mapDot {
   fill: var(--red);
+}
+#mapGhost {
+  fill: var(--ghost);
+  stroke: white;
+  stroke-width: 3px;
 }
 .map-stats {
   display: flex;
@@ -181,9 +196,10 @@ body.riding {
 
 /* Bottom: the numbers you ride to, the step you are in, and the controls. */
 .hud-bottom {
+  flex: none;
   margin-top: auto;
   align-self: center;
-  width: min(100%, 1280px);
+  width: min(100%, 1400px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -225,6 +241,15 @@ body.riding {
   font-size: 12px;
   color: var(--sub);
   margin-bottom: 3px;
+}
+.readout.main > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+#wkg {
+  font-style: normal;
+  color: var(--ink);
 }
 .readout > b {
   font-weight: 300;
@@ -274,13 +299,18 @@ body.riding {
   background: var(--red);
 }
 .interval {
-  flex: 1;
-  min-width: 230px;
+  flex: 1 1 230px;
+  min-width: var(--room, 215px); /* the name of the step has to fit beside the clock */
   padding: 11px clamp(12px, 1.4vw, 20px);
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   justify-content: center;
+}
+@media (min-width: 1176px) {
+  .interval.long {
+    --room: 270px;
+  }
 }
 .step-head {
   display: flex;
@@ -387,6 +417,7 @@ body.riding {
   font-variant-numeric: tabular-nums;
 }
 .round {
+  flex: none;
   width: 48px;
   height: 48px;
   border-radius: 50%;
@@ -533,28 +564,43 @@ body.riding {
   height: 58px;
 }
 
-/* Narrower screens drop the secondary numbers first. */
-@media (max-width: 1360px) {
+/* Narrower screens drop the secondary numbers first. RideView.fit() does the same when long numbers need the room. */
+@media (max-width: 1430px) {
   .readout:nth-child(6) {
     display: none;
   }
 }
-@media (max-width: 1200px) {
+@media (max-width: 1290px) {
   .readout:nth-child(5) {
     display: none;
   }
 }
-@media (max-width: 1060px) {
+@media (max-width: 1140px) {
   .readout:nth-child(4) {
     display: none;
   }
+}
+@media (max-width: 1100px) {
   .round {
     width: 44px;
     height: 44px;
   }
   .ride-actions {
-    gap: 8px;
-    padding: 10px 12px;
+    gap: 6px;
+    padding: 10px;
+  }
+  .gear-controls {
+    gap: 6px;
+  }
+  .erg-toggle {
+    height: 44px;
+    padding: 0 11px;
+  }
+  .interval {
+    min-width: 130px;
+  }
+  #totalTime {
+    display: none;
   }
 }
 
@@ -579,6 +625,9 @@ body.riding {
     min-width: 0;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+  #totalTime {
+    display: inline;
   }
   .ride-actions {
     width: 100%;
@@ -618,9 +667,15 @@ body.riding {
     max-width: 100%;
     padding: 7px 12px;
   }
+  .round {
+    width: 40px;
+    height: 40px;
+  }
   .ride-actions {
-    gap: 8px;
-    padding: 9px 10px;
+    padding: 9px 8px;
+  }
+  .gear-controls {
+    gap: 4px;
   }
   .ride-tools .tool {
     width: 34px;
@@ -629,14 +684,35 @@ body.riding {
 }
 @media (max-width: 380px) {
   .round {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
   }
-  .gear-controls {
+  .ride-actions {
     gap: 5px;
+  }
+  .gear-controls b {
+    font-size: 17px;
+  }
+  .readout {
+    padding: 9px 8px;
   }
   .readout > b {
     font-size: 28px;
+  }
+}
+/* On a phone the ERG switch says on or off under its name, like the gear above its number. */
+@media (max-width: 480px), (max-height: 620px) and (orientation: landscape) {
+  .erg-toggle {
+    flex-direction: column;
+    gap: 1px;
+    height: 40px;
+    padding: 0 10px;
+    font-size: 13px;
+    line-height: 1.1;
+  }
+  .erg-toggle b {
+    margin: 0;
+    font-size: 10px;
   }
 }
 
@@ -663,6 +739,12 @@ body.riding {
   }
   .map-box .profile {
     height: 24px;
+  }
+  .flat-view .map-box .profile {
+    height: 34px;
+  }
+  .flat-view .map-box .course-map {
+    height: clamp(48px, 19vh, 150px);
   }
   .eyeline,
   .map-stats {
@@ -702,7 +784,7 @@ body.riding {
   }
   .interval {
     padding: 6px 10px;
-    min-width: 150px;
+    min-width: 135px;
   }
   .step-number,
   .ride-clock,
@@ -737,7 +819,7 @@ body.riding {
     min-width: 36px;
   }
   .gear-controls b {
-    font-size: 19px;
+    font-size: 17px;
   }
   .gear-controls small {
     font-size: 10px;
@@ -761,6 +843,31 @@ body.riding {
   }
   .live-credit {
     font-size: 8px;
+  }
+}
+@media (max-width: 760px) and (max-height: 620px) and (orientation: landscape) {
+  .readout {
+    padding: 6px 8px;
+  }
+  .readout:not(.main) > small {
+    display: none;
+  }
+  .interval {
+    min-width: 112px;
+  }
+  .round {
+    width: 36px;
+    height: 36px;
+  }
+  .ride-actions {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .gear-controls {
+    gap: 4px;
+  }
+  .gear-controls b {
+    font-size: 16px;
   }
 }
 @media (max-width: 700px) and (orientation: landscape) {

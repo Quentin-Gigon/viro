@@ -105,7 +105,7 @@ test('low climbing power converges to the physical speed and zero power still st
   }
 });
 
-test('easy power makes continuous progress over both complete Swiss climbs', () => {
+test('easy power makes continuous progress over both complete Swiss climbs and back down', () => {
   for (const [id, source] of [
     ['buchenegg', 'demo'],
     ['alpine', 'trainer'],

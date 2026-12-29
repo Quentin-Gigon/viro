@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -266,8 +267,6 @@ class BridgeTests(unittest.TestCase):
             self.assertTrue(live.pulse(dict(value=value))["busy"])
             live.pulse(dict(close=True, key=preview["key"]))
             self.assertEqual(live.read(), real)
-            with self.assertRaises(ValueError):
-                live.press(dict(id=real["id"], action="resume"))
             for action in ("up", "down", "camera", "erg"):
                 live.press(dict(id=real["id"], action=action))
             packet = lambda ack=0: live.pulse(dict(value=real, key=key, ack=ack))["commands"]
@@ -286,6 +285,96 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(live.read(), real)
             live.recorded(real["id"])
             self.assertIsNone(live.read())
+
+    def test_a_phone_may_press_what_fits_the_ride(self):
+        everything = ("up", "down", "ease", "erg", "skip", "pause", "resume", "finish", "camera", "focus", "audio", "repair", "", None,
+                      "start", "workout", "course", "mode")
+        allowed = dict(
+            home={"start", "workout", "course", "mode"},
+            active={"up", "down", "ease", "erg", "skip", "pause", "finish", "camera", "focus", "audio"},
+            waiting={"finish", "camera", "focus", "audio"},
+            paused={"resume", "finish"},
+        )
+        for phase, expected in allowed.items():
+            taken = set()
+            for action in everything:
+                live = server.Live()
+                live.pulse(dict(value=dict(id="session-002", demo=False, phase=phase)))
+                try:
+                    live.press(dict(id="session-002", action=action, pick="open"))
+                    taken.add(action)
+                except ValueError:
+                    pass
+            self.assertEqual(taken, expected, phase)
+        # Pause, resume and finish end what came before them: no shift may follow a pause.
+        live = server.Live()
+        value = dict(id="session-003", demo=False, phase="active")
+        key = live.pulse(dict(value=value))["key"]
+        for last in ("pause", "finish"):
+            live.press(dict(id=value["id"], action="up"))
+            live.press(dict(id=value["id"], action=last))
+            sent = live.pulse(dict(value=value, key=key))["commands"]
+            self.assertEqual([x["action"] for x in sent], [last])
+            live.pulse(dict(value=value, key=key, ack=sent[-1]["n"]))
+        # The app answers a phone by itself (ios/Ride/PhoneRemote.swift), by the same rule.
+        swift = (ROOT / "ios/Ride/PhoneRemote.swift").read_text()
+        rule = re.search(r"presses: \[String: Set<String>\] = \[(.*?)\n    \]", swift, re.S)[1]
+        self.assertEqual(
+            {phase: set(re.findall(r'"(\w+)"', actions)) for phase, actions in re.findall(r'"(\w+)": \[(.*?)\]', rule)},
+            server.Live.PRESSES,
+        )
+        picks = re.search(r"picks: Set<String> = \[(.*?)\]", swift)[1]
+        self.assertEqual(set(re.findall(r'"(\w+)"', picks)), server.Live.PICKS)
+        self.assertIn(f"\\A{server.Live.PICK.pattern}\\z", swift)
+
+    def test_the_home_screen_is_for_the_phone_only(self):
+        live = server.Live()
+        home = lambda ready=False, **extra: dict(dict(id="home-0001", demo=False, phase="home", ready=ready), **extra)
+        with patch.object(server.time, "monotonic", return_value=100) as clock:
+            key = live.pulse(dict(value=home()))["key"]
+            # Everyone else, the start check and the update script included, takes an answer to mean somebody rides.
+            self.assertIsNone(live.read())
+            self.assertEqual(live.read(home=True), home())
+            # A choice arrives with what was picked, in order, before the start.
+            for action, pick in (("workout", "custom-1"), ("course", "zurich"), ("start", None)):
+                live.press(dict(id="home-0001", action=action, pick=pick))
+            sent = live.pulse(dict(value=home(), key=key))["commands"]
+            self.assertEqual([(x["action"], x.get("pick")) for x in sent], [("workout", "custom-1"), ("course", "zurich"), ("start", None)])
+            for pick in ("", "a b", "x" * 81, "zurich\n", "../etc", None, 7, ["zurich"]):
+                with self.assertRaises((ValueError, TypeError)):
+                    live.press(dict(id="home-0001", action="course", pick=pick))
+            with self.assertRaises(KeyError):
+                live.press(dict(id="home-0001", action="course"))
+            # The same screen keeps its key and its presses when its trainer connects.
+            again = live.pulse(dict(value=home(True), key=key))
+            self.assertEqual((again["key"], len(again["commands"])), (key, 3))
+            # Another home screen has to wait, unless it is the one with the trainer.
+            other = lambda ready: live.pulse(dict(value=home(ready, id="home-0002")))
+            self.assertTrue(other(True)["busy"])
+            live.pulse(dict(value=home(False), key=key))
+            self.assertTrue(other(False)["busy"])
+            self.assertNotIn("busy", other(True))
+            self.assertTrue(live.pulse(dict(value=home(), key=key))["busy"])
+            # A preview, then a ride, takes the phone from any home screen, and nothing takes it back.
+            preview = dict(id="session-004", demo=True, phase="waiting")
+            self.assertEqual(live.pulse(dict(value=preview))["commands"], [])
+            self.assertEqual(live.read(), preview)
+            self.assertTrue(other(True)["busy"])
+            ride = dict(id="session-005", demo=False, phase="waiting")
+            ours = live.pulse(dict(value=ride))["key"]
+            self.assertTrue(other(True)["busy"])
+            self.assertTrue(live.pulse(dict(value=preview))["busy"])
+            self.assertEqual(live.read(), ride)
+            live.pulse(dict(key=ours, close=True))
+            other(True)
+            self.assertIsNone(live.read())
+            clock.return_value = 110
+            self.assertIsNone(live.read(home=True))
+        # Room for the lists, but not for more than one request may carry.
+        live.pulse(dict(value=home(workouts="x" * 6000)))
+        for value in (home(workouts="x" * 7000), dict(id="session-006", demo=False, phase="active", title="x" * 2800)):
+            with self.assertRaises(ValueError):
+                live.pulse(dict(value=value))
 
     def test_owner_only_http(self):
         domain = "unit.example:9443"
@@ -317,7 +406,8 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertNotIn(b"owner@", body)
         self.assertEqual(route("/api/agenda", {"Host": "other.example"})[0], 403)
-        self.assertEqual(route("/api/live", {"Sec-Fetch-Site": "cross-site"})[0], 403)
+        for path in ("/api/live", "/api/screen"):
+            self.assertEqual(route(path, {"Sec-Fetch-Site": "cross-site"})[0], 403)
         self.assertEqual(route("/api/agenda", {"X-Forwarded-For": "127.0.0.1"})[0], 403)
         self.assertEqual(route("/api/agenda", {"Host": domain})[0], 403)
         remote = {"Host": domain, "Tailscale-User-Login": "owner@example.test"}

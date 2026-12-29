@@ -1,4 +1,4 @@
-// Test fixture injected only by the browser test. No live log or Bluetooth radio is used.
+// Test fixture injected only by the browser test and tests/reconnect.test.mjs. No live log or Bluetooth radio is used.
 (() => {
   const sim = {
     power: 0,
@@ -6,7 +6,12 @@
     hr: 117,
     writes: [],
     drop: false,
+    // FTMS commands the trainer refuses: one opcode or a list.
     decline: null,
+    // Devices out of range, by name ('trainer', 'strap', 'bars'): connecting to them fails.
+    away: new Set(),
+    // True while something covers the iPhone or iPad app: it then refuses everything and passes no readings on.
+    covered: false,
     mode: 'normal',
     frames: 0,
     // Zwift service on the trainer: 'ok' answers the greeting, 'silent' never does, 'absent' has no service,
@@ -17,6 +22,9 @@
   };
   const Z = (n) => '0000000' + n + '-19ca-4651-86e5-fa29dcdd09d1';
   const RIDE_ON = [82, 105, 100, 101, 79, 110];
+  const open = () => {
+    if (sim.covered) throw new DOMException('The ride page is no longer active.', 'SecurityError');
+  };
   function view(bytes) {
     return new DataView(Uint8Array.from(bytes).buffer);
   }
@@ -26,12 +34,13 @@
       this.id = id;
     }
     send(bytes) {
-      if (this.enabled) {
+      if (this.enabled && !sim.covered) {
         this.value = view(bytes);
         this.dispatchEvent(new Event('characteristicvaluechanged'));
       }
     }
     async startNotifications() {
+      open();
       this.enabled = true;
       return this;
     }
@@ -40,16 +49,20 @@
       return this;
     }
     async readValue() {
+      open();
       if (this.id === 0x2acc) return view([0, 0, 0, 0, 8, 32, 0, 0]);
       if (this.id === 0x2ad8) return view([20, 0, 0xd0, 7, 1, 0]);
       throw new Error('Unexpected read');
     }
     async writeValueWithResponse(bytes) {
+      open();
       sim.writes.push([...bytes]);
-      setTimeout(() => this.send([128, bytes[0], sim.decline === bytes[0] ? 5 : 1]), 4);
+      const refused = [sim.decline].flat().includes(bytes[0]);
+      setTimeout(() => this.send([128, bytes[0], refused ? 5 : 1]), 4);
     }
     async writeValueWithoutResponse(bytes) {
-      if (this.id !== Z(3)) return;
+      open();
+      if (this.id !== Z(3) || this.device !== trainer) return;
       const b = [...bytes];
       sim.zwrites.push(b);
       const reply = (out) => setTimeout(() => trainer.send(0xfc82, Z(4), out), 4);
@@ -73,9 +86,12 @@
           },
         ]),
       );
+      for (const service of this.list.values()) for (const c of service.chars.values()) c.device = this;
       this.gatt = {
         connected: false,
         connect: async () => {
+          open();
+          if (sim.away.has(id.split('-')[0])) throw new DOMException('Out of range', 'NetworkError');
           this.gatt.connected = true;
           return this.gatt;
         },
@@ -84,10 +100,11 @@
           this.dispatchEvent(new Event('gattserverdisconnected'));
         },
         getPrimaryService: async (id) => {
+          open();
           if (
             !this.list.has(id) ||
             (sim.mode === 'passive' && id === 0x1826) ||
-            (id === 0xfc82 && sim.zwift === 'absent')
+            (id === 0xfc82 && this === trainer && sim.zwift === 'absent')
           )
             throw new Error('No service');
           return this.list.get(id);
@@ -104,7 +121,15 @@
     [0xfc82, [Z(2), Z(3), Z(4)]],
   ]);
   const strap = new Device('strap-01', 'Heart test', [[0x180d, [0x2a37]]]);
-  sim.disconnect = () => trainer.gatt.disconnect();
+  const bars = new Device('bars-01', 'Zwift Ride test', [[0xfc82, [Z(2), Z(3), Z(4)]]]);
+  const devices = { trainer, strap, bars };
+  sim.disconnect = (name = 'trainer') => devices[name].gatt.disconnect();
+  sim.connected = (name = 'trainer') => devices[name].gatt.connected;
+  // One press and release of a handlebar button, by its bit. The map on the wire has a 0 for a button that is down.
+  sim.press = (bit) => {
+    for (const map of [0xffff & ~bit, 0xffff])
+      bars.send(0xfc82, Z(2), [0x23, 8, (map & 127) | 128, ((map >> 7) & 127) | 128, map >> 14]);
+  };
   setInterval(() => {
     if (sim.drop) return;
     sim.frames++;
@@ -118,7 +143,10 @@
     value: {
       requestDevice: async (params) => {
         sim.requests.push(params);
-        return params.filters[0].services[0] === 0x180d ? strap : trainer;
+        const chosen = { [0x180d]: strap, [0xfc82]: bars }[params.filters[0].services[0]] || trainer;
+        // What the browser says when the rider closes its chooser.
+        if (sim.cancel) throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError');
+        return chosen;
       },
       getDevices: async () => [trainer, strap],
     },

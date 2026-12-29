@@ -12,7 +12,7 @@ import {
   Trainer,
 } from '../studio/bluetooth.mjs';
 import { buttonBits, Bars } from '../studio/controls.mjs';
-import { Session, coachAdvice, pressure, summarize, canRecover } from '../studio/session.mjs';
+import { Session, RESTART_GRACE, coachAdvice, pressure, summarize, canRecover } from '../studio/session.mjs';
 import { course, locate, advance } from '../studio/routes.mjs';
 import { total, library, stepAt, buildZwo } from '../studio/workouts.mjs';
 const data = (...b) => new DataView(Uint8Array.from(b).buffer);
@@ -154,21 +154,19 @@ test('button packets read both shifters and reject malformed data', () => {
   assert.equal(buttonBits(data(0x23, 26, 8, 0)), null);
   assert.equal(buttonBits(data(0x0)), null);
 });
-test('the Zwift Ride Y button cycles the camera once per press and never shifts', () => {
-  const shifts = [],
-    cams = [];
-  const bars = new Bars((d) => shifts.push(d), () => {}, () => cams.push(1));
+test('a handlebar button counts once per press, however long it is held', () => {
+  const presses = [];
+  const bars = new Bars((p) => presses.push(p));
   const y = data(0x23, 8, 0xbf, 0xff, 3); // every bit set except 0x40
   assert.equal(buttonBits(y), 0x40);
   bars.read(y);
   bars.read(y); // still held
   bars.read(data(0x23, 8, 255, 255, 3)); // released
   bars.read(y);
-  assert.equal(cams.length, 2);
-  assert.deepEqual(shifts, []);
-  bars.read(data(0x23, 8, 255, 253, 3)); // left shifter
-  assert.deepEqual(shifts, [-1]);
-  assert.equal(cams.length, 2);
+  assert.deepEqual(presses, Array(2).fill({ button: 'Y', action: 'camera' }));
+  bars.read(data(0x23, 8, 255, 253, 3)); // left shifter, Y released
+  assert.deepEqual(presses.at(-1), { button: 'left shifters', action: 'down' });
+  assert.equal(presses.length, 3);
 });
 test('workouts start only under power and finish on the exact active second', () => {
   const r = fresh();
@@ -196,19 +194,58 @@ test('pause, clocks, lost signal, low cadence and coasting', () => {
   assert.equal(r.elapsed, 2.1);
   r.arm();
   r.tick(0.1, time + 5000, pedal);
+  // A lost signal pauses at once, even in the first seconds.
   r.tick(0.4, time + 5400, { watts: null });
   assert.equal(r.phase, 'paused');
   r.arm();
   r.tick(0.1, time + 6000, pedal);
-  for (let n = 1; n <= 6; n++) r.tick(1, time + 6000 + n * 1000, { watts: 0 });
+  // The first seconds after a start belong to the rider: still getting on the pedals is no reason to pause.
+  for (let n = 1; n <= RESTART_GRACE; n++) r.tick(1, time + 6000 + n * 1000, { watts: 0 });
+  assert.equal(r.phase, 'active');
+  for (let n = 1; n <= 5; n++) r.tick(1, time + 16000 + n * 1000, { watts: 0 });
+  assert.equal(r.phase, 'active');
+  r.tick(1, time + 22000, { watts: 0 });
   assert.equal(r.phase, 'paused');
   const erg = new Session({ ...p, limited: false }, city, 'erg', 'trainer', settings);
-  for (let n = 0; n < 5; n++) erg.tick(1, time + n * 1000, { ...pedal, rpm: 42 });
+  erg.tick(0.1, time, pedal);
+  for (let n = 1; n <= RESTART_GRACE; n++) erg.tick(1, time + n * 1000, { ...pedal, rpm: 42 });
+  assert.equal(erg.phase, 'active');
+  for (let n = 1; n <= 3; n++) erg.tick(1, time + 10000 + n * 1000, { ...pedal, rpm: 42 });
   assert.equal(erg.phase, 'paused');
   assert.match(erg.endMessage, /Cadence/);
   erg.arm();
-  erg.tick(4, time + 9000, pedal);
+  erg.tick(4, time + 19000, pedal);
   assert.equal(erg.phase, 'paused');
+});
+test('only the rider ends a pause they chose; every other pause may end by pedalling', () => {
+  const start = (extra) => {
+    const r = new Session(p, city, 'guided', 'trainer', { ...settings, ...extra });
+    r.tick(0.1, time, pedal);
+    return r;
+  };
+  const stopped = (r) => {
+    for (let n = 1; n <= RESTART_GRACE + 6; n++) r.tick(1, time + n * 1000, { watts: 0 });
+    return r;
+  };
+  const chosen = start();
+  chosen.pause();
+  assert.equal(chosen.autoPaused, false);
+  const r = stopped(start());
+  assert.equal(r.autoPaused, true);
+  assert.match(r.endMessage, /Pedal to carry on/);
+  // Pedalling alone does not wake the session: the ride screen decides, once the trainer is safe.
+  r.tick(1, time + 60000, pedal);
+  assert.equal(r.phase, 'paused');
+  r.arm();
+  assert.equal(r.autoPaused, false);
+  const silent = start();
+  silent.tick(1, time + 1000, { watts: null });
+  assert.equal(silent.autoPaused, true);
+  assert.match(silent.endMessage, /Power signal lost. Pedal to carry on/);
+  // With the setting off, the message asks for Resume instead.
+  const byHand = stopped(start({ autoResume: false }));
+  assert.equal(byHand.carriesOn, false);
+  assert.match(byHand.endMessage, /resume when ready/);
 });
 test('coach limits are advice: every mode, full gears, skipping, no power clamp', () => {
   // A coach-limited plan rides in any mode the rider picks.
@@ -250,19 +287,36 @@ test('route interpolation, repeated laps, and physics held against expected dire
       prior = locate(r, r.length - 0.05),
       after = locate(r, r.length + 0.05);
     assert.ok(Math.abs(prior.ascent - after.ascent) < 0.1);
-    assert.equal(after.lap, 1);
+    // The lakefront starts another lap. The climbs turn round (tests/turn.test.mjs).
+    assert.deepEqual([after.lap, after.back], id === 'zurich' ? [1, false] : [0, true]);
     assert.ok(Number.isFinite(after.mapX) && Number.isFinite(after.grade));
     assert.ok(locate(r, 0).altitude > 400);
   }
   assert.ok(advance(7, 150, 6, 72, 0.1) < advance(7, 150, 0, 72, 0.1));
   assert.ok(advance(7, 150, -5, 72, 0.1) > advance(7, 150, 0, 72, 0.1));
 });
+test('the target moves by 5 W in any mode that has one, past the coach’s ceiling if the rider wants', () => {
+  const r = fresh();
+  r.tick(0.1, time, pedal);
+  assert.equal(r.target, 90);
+  assert.equal(r.nudge(1), true);
+  assert.equal(r.target, 95);
+  assert.equal(r.gear, 6); // the number to ride to, not the resistance
+  for (let n = 0; n < 20; n++) r.nudge(1);
+  assert.equal(r.bias, 50);
+  assert.equal(r.target, 140); // the plan's ceiling is 130 W
+  const free = new Session({ id: 'open', title: 'Open', steps: [] }, city, 'terrain', 'trainer', settings);
+  free.tick(0.1, time, pedal);
+  assert.equal(free.nudge(1), false);
+});
 test('ZWO export and interpolation never silently change coach watts', () => {
   const xml = buildZwo({ ...p, title: 'A & B' }, 235);
   assert.match(xml, /A &amp; B/);
   assert.match(xml, /Power="0.53191"/);
   assert.equal(stepAt(p, 150).watts, 105);
-  assert.equal(stepAt(p, 301, 60).watts, 130);
+  assert.equal(stepAt(p, 301).watts, 125);
+  assert.equal(stepAt({ ...p, cap: 110 }, 301).watts, 110); // the plan as written keeps to its own ceiling
+  assert.equal(stepAt(p, 301, 60).watts, 185); // what the rider adds is theirs
   assert.equal(stepAt(p, 1500), null);
   assert.equal(total(library(235)[1]), 1200);
 });

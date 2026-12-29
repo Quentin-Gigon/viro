@@ -110,7 +110,7 @@ export function profile(r, interactive = false) {
     ' L500 57H0Z"/><path fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" stroke-width="1.8" d="' +
     r.heights +
     '"/>' +
-    (interactive ? '<path id="profileMark" stroke="#ff6436" stroke-width="4" d="M0 0V57"/>' : '') +
+    (interactive ? '<path id="profileGhost" d="M0 0V57" hidden/><path id="profileMark" stroke="#ff6436" stroke-width="4" d="M0 0V57"/>' : '') +
     '</svg>'
   );
 }
@@ -123,7 +123,7 @@ export function miniMap(r, interactive = false) {
     '" cy="' +
     r.map[0][1] +
     '"/>' +
-    (interactive ? '<circle id="mapDot" r="7" stroke="white" stroke-width="3" fill="#ff562b"/>' : '') +
+    (interactive ? '<circle id="mapGhost" r="6" hidden/><circle id="mapDot" r="7" stroke="white" stroke-width="3" fill="#ff562b"/>' : '') +
     '</svg>'
   );
 }

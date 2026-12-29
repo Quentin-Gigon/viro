@@ -140,7 +140,19 @@ class Strava:
 
 
 class Live:
-    """One foreground ride per owner. No telemetry or button presses persisted here."""
+    """The one screen a phone follows, per owner: a ride, or the home screen before one. No telemetry or button
+    presses persisted here."""
+
+    # What a phone may ask for in each phase. The rider's screen decides: it knows if the trainer is safe.
+    PRESSES = {
+        "home": {"start", "workout", "course", "mode"},
+        "active": {"up", "down", "ease", "erg", "skip", "pause", "finish", "camera", "focus", "audio"},
+        "waiting": {"finish", "camera", "focus", "audio"},
+        "paused": {"resume", "finish"},
+    }
+    # These come with the id of what was picked.
+    PICKS = {"workout", "course", "mode"}
+    PICK = re.compile(r"[A-Za-z0-9_-]{1,80}")
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -153,9 +165,20 @@ class Live:
     def expired(self):
         return not self.value or time.monotonic() - self.last > 9
 
-    def read(self):
+    @staticmethod
+    def rank(value):
+        """Who gets the phone: a trainer ride, then a preview, then a home screen with a trainer, then one without."""
+        if value["phase"] == "home":
+            return 1 if value.get("ready") is True else 0
+        return 2 if value["demo"] else 3
+
+    def read(self, home=False):
+        """The ride or preview that is open, or None. Only the phone asks for the home screen as well: everything
+        else takes an answer here to mean that somebody is riding."""
         with self.lock:
-            return None if self.expired() else self.value
+            if self.expired() or (self.value["phase"] == "home" and not home):
+                return None
+            return self.value
 
     def recorded(self, ride_id):
         # Finish may have been offline when the rider sent the close packet.
@@ -173,7 +196,8 @@ class Live:
                 return {}
             value = data["value"]
             store.require(
-                isinstance(value, dict) and len(json.dumps(value, allow_nan=False)) < 2800,
+                isinstance(value, dict)
+                and len(json.dumps(value, allow_nan=False)) < (7000 if value.get("phase") == "home" else 2800),
                 "Invalid live screen",
             )
             store.require(
@@ -181,14 +205,15 @@ class Live:
                 "Invalid live ride ID",
             )
             store.require(type(value.get("demo")) is bool, "Missing demo flag")
-            store.require(value.get("phase") in ("active", "waiting", "paused"), "Invalid ride phase")
+            store.require(value.get("phase") in self.PRESSES, "Invalid ride phase")
             ack = store.num(data.get("ack", 0), 0, 10**12)
-            if self.expired() or (self.value.get("demo") and not value["demo"]):
+            taken = not self.expired()
+            if not taken or data.get("key") != self.key or self.value["id"] != value["id"]:
+                if taken and self.rank(value) <= self.rank(self.value):
+                    # A preview in a second tab must not hijack an ongoing trainer ride.
+                    return {"busy": True, "commands": []}
                 self.key = secrets.token_urlsafe(24)
                 self.commands.clear()
-            elif data.get("key") != self.key or self.value["id"] != value["id"]:
-                # A preview in a second tab must not hijack an ongoing trainer ride.
-                return {"busy": True, "commands": []}
             self.last = time.monotonic()
             self.value = value
             self.commands = [c for c in self.commands if c["n"] > ack and self.last - c["time"] < 4]
@@ -197,14 +222,18 @@ class Live:
     def press(self, data):
         with self.lock:
             store.require(not self.expired() and data.get("id") == self.value["id"], "Ride ended")
-            store.require(data["action"] in ("up", "down", "pause", "ease", "camera", "erg"), "Invalid button")
-            store.require(self.value["phase"] == "active", "Ride not active")
-            if data["action"] == "pause":
+            command = dict(action=data["action"])
+            store.require(command["action"] in self.PRESSES[self.value["phase"]], "Not possible right now")
+            if command["action"] in self.PICKS:
+                command["pick"] = data["pick"]
+                store.require(self.PICK.fullmatch(command["pick"]), "Invalid choice")
+            # These end whatever came before them. A shift must not follow a pause.
+            if command["action"] in ("pause", "resume", "finish"):
                 self.commands.clear()
             else:
                 store.require(len(self.commands) < 4, "Wait for the rider screen")
             self.counter += 1
-            self.commands.append(dict(n=self.counter, action=data["action"], time=time.monotonic()))
+            self.commands.append(dict(command, n=self.counter, time=time.monotonic()))
             return {"ok": True}
 
 
@@ -301,6 +330,8 @@ class Handler(BaseHTTPRequestHandler):
             )
         if path == "/api/live":
             return self.send_data(200, self.server.live.read())
+        if path == "/api/screen":
+            return self.send_data(200, self.server.live.read(home=True))
         if path.startswith("/api/ride/"):
             ride = store.get_ride(path[10:])
             if ride:

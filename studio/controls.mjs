@@ -1,6 +1,8 @@
 // Adapted from Jamie Marsland's MIT-licensed Golden Hour Ride (see ../LICENSE).
 // The KICKR and the buttons are independent connections. No controls required for a ride.
-import { bt, within, subscribe } from './bluetooth.mjs';
+// This file hears the buttons. What each one does is in actions.mjs.
+import { Accessory, within, subscribe } from './bluetooth.mjs';
+import { ridePresses, openPresses, OPEN_IDS } from './actions.mjs';
 const Z = 0xfc82,
   base = (n) => '0000000' + n + '-19ca-4651-86e5-fa29dcdd09d1';
 const obc = (n) => 'd273f68' + n + '-d548-419d-b9d1-fa0472345229';
@@ -48,45 +50,33 @@ export function buttonBits(d) {
     return null;
   }
 }
-export class Bars {
-  // camera is optional: the Zwift Ride Y button cycles the ride camera.
-  constructor(button, change, camera = () => {}) {
-    this.button = button;
-    this.change = change;
-    this.camera = camera;
-    this.cleanup = [];
-    this.reset();
+export class Bars extends Accessory {
+  // press({ button, action }) runs once for each button as it goes down. action is null where Viro does nothing.
+  constructor(press, change, say) {
+    super('Handlebars', change, say);
+    this.press = press;
   }
   reset() {
-    this.cleanup.splice(0).forEach((fn) => fn());
-    this.dev = null;
+    super.reset();
     this.status = '';
     this.held = 0;
     this.down = new Set();
-    this.ready = false;
   }
-  disconnect() {
-    const d = this.dev;
-    this.reset();
-    try {
-      d?.gatt.disconnect();
-    } catch {}
+  heard(presses) {
+    this.status = 'Buttons detected';
+    for (const p of presses) this.press(p);
     this.change();
   }
   read(v) {
     const bits = buttonBits(v);
     if (bits === null) return;
-    const press = bits & ~this.held;
+    const fresh = bits & ~this.held;
     this.held = bits;
-    this.status = 'Buttons detected';
-    if (press & 0x10300) this.button(-1);
-    else if (press & 0x23000) this.button(1);
-    // Y (0x40) is free: shifting uses only the shifters and paddles.
-    if (press & 0x40) this.camera();
-    this.change();
+    this.heard(ridePresses(fresh));
   }
   readOpen(v) {
     if (v.byteLength < 3 || v.getUint8(0) !== 1) return;
+    const fresh = [];
     for (let i = 1; i + 1 < v.byteLength; i += 2) {
       const id = v.getUint8(i),
         state = v.getUint8(i + 1);
@@ -96,13 +86,12 @@ export class Bars {
       }
       if (state !== 1 || this.down.has(id)) continue;
       this.down.add(id);
-      if (id === 1 || id === 2) this.button(id === 1 ? 1 : -1);
+      fresh.push(id);
     }
-    this.status = 'Buttons detected';
-    this.change();
+    this.heard(openPresses(fresh));
   }
-  async pair() {
-    const d = await bt().requestDevice({
+  pair() {
+    return this.choose({
       filters: [
         { services: [Z] },
         { services: [base(1)] },
@@ -112,46 +101,34 @@ export class Bars {
       ],
       optionalServices: [Z, base(1), obc(0)],
     });
-    this.disconnect();
-    this.dev = d;
-    const gone = () => {
-      this.reset();
-      this.change();
-    };
-    d.addEventListener('gattserverdisconnected', gone);
-    this.cleanup.push(() => d.removeEventListener('gattserverdisconnected', gone));
-    try {
-      const gatt = await within(d.gatt.connect(), 13000);
-      const get = (id) => within(gatt.getPrimaryService(id), 4000).catch(() => null);
-      const open = await get(obc(0));
-      if (open) {
-        await subscribe(open, obc(1), (v) => this.readOpen(v), this.cleanup);
-        try {
-          const info = await open.getCharacteristic(obc(3)),
-            encode = (t) => [t.length, ...new TextEncoder().encode(t)];
-          await info.writeValueWithoutResponse(
-            Uint8Array.of(4, 1, ...encode('Viro'), ...encode('1.0'), 2, 1, 2),
-          );
-        } catch {}
-      } else {
-        const service = (await get(Z)) || (await get(base(1)));
-        if (!service)
-          throw new Error(
-            'These bars are not offering button data. Use the screen, arrow keys or phone instead.',
-          );
-        await subscribe(service, base(2), (v) => this.read(v), this.cleanup);
-        try {
-          await subscribe(service, base(4), () => {}, this.cleanup);
-        } catch {}
-        const rx = await within(service.getCharacteristic(base(3)));
-        await within(rx.writeValueWithoutResponse(new TextEncoder().encode('RideOn')));
-      }
-      this.ready = true;
-      this.status ||= 'Press a shifter to test';
-      this.change();
-    } catch (e) {
-      this.disconnect();
-      throw e;
+  }
+  async setUp(gatt, current) {
+    const get = (id) => within(gatt.getPrimaryService(id), 4000).catch(() => null);
+    const open = await get(obc(0));
+    current();
+    if (open) {
+      await subscribe(open, obc(1), (v) => this.readOpen(v), this.cleanup);
+      try {
+        const info = await open.getCharacteristic(obc(3)),
+          encode = (t) => [t.length, ...new TextEncoder().encode(t)];
+        await info.writeValueWithoutResponse(
+          Uint8Array.of(4, 1, ...encode('viro'), ...encode('1'), OPEN_IDS.length, ...OPEN_IDS),
+        );
+      } catch {}
+    } else {
+      const service = (await get(Z)) || (await get(base(1)));
+      current();
+      if (!service)
+        throw new Error(
+          'These bars are not offering button data. Use the screen, arrow keys or phone instead.',
+        );
+      await subscribe(service, base(2), (v) => this.read(v), this.cleanup);
+      try {
+        await subscribe(service, base(4), () => {}, this.cleanup);
+      } catch {}
+      const rx = await within(service.getCharacteristic(base(3)));
+      await within(rx.writeValueWithoutResponse(new TextEncoder().encode('RideOn')));
     }
+    this.status ||= 'Press a button to test';
   }
 }

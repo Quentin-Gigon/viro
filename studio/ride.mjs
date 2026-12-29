@@ -20,8 +20,13 @@ import { RideMotion } from './motion.mjs';
 import { locate, crest } from './routes.mjs';
 import { api, backup, upload, dropLocal, readLocal, writeLocal } from './data.mjs';
 import { normalView, nextView, viewLabel } from './camera.mjs';
-import { bluetoothError } from './bluetooth.mjs';
+import { bestRide } from './ghost.mjs';
+import { bluetoothError, covered } from './bluetooth.mjs';
+import { showControls } from './manual.mjs';
 
+// How long a paused ride keeps asking a lost trainer to come back, before it leaves it for other apps.
+const REJOIN_FOR = 600000;
+const LET_GO = 'Viro could not confirm that the trainer let go. Stop pedalling';
 // Set whenever the page is hidden, cleared by the ride clock once it has seen it.
 let wentHidden = false;
 document.addEventListener('visibilitychange', () => {
@@ -62,14 +67,14 @@ function markup(run) {
         <div class="cue glass" id="cue"></div>
         <div class="deck glass">
           <div class="readouts">
-            <div class="readout main"><span>Power</span><b id="power">–</b> <small>W</small>
+            <div class="readout main"><span>Power <i id="wkg" title="For each kilogram of your weight in Ride settings"></i></span><b id="power">–</b> <small>W</small>
               <div id="targetRow">target <b id="target">–</b> W</div>
               <div class="effort"><i id="effortBar"></i><span></span></div>
             </div>
             ${metric('Heart rate', 'heart', 'bpm')}${metric('Cadence', 'cadence', 'rpm')}
             ${metric('Speed', 'speed', 'km/h')}${metric('Distance', 'distance', 'km')}${metric('Ascent', 'ascent', 'm')}
           </div>
-          <div class="interval">
+          <div class="interval${run.planned >= 3600 ? ' long' : ''}">
             <div class="step-head"><span class="step-number" id="stepLabel"></span>
               <span class="ride-clock"><b id="rideTime">00:00</b><span id="totalTime">${run.planned ? ' / ' + timeText(run.planned) : ''}</span></span></div>
             ${run.planned ? blocks(p, true) : '<div class="open-title">' + icon('mountain') + ' Open ride</div>'}
@@ -160,11 +165,17 @@ export class RideView {
     this.ack = 0;
     this.stopped = false;
     this.lastBlock = -1;
+    this.drawn = this.run.plan; // what the workout chart shows
+    this.back = this.run.position.back; // on the way back of a one-way course
     this.lastBackup = this.run.elapsed;
     this.lastTrace = -1;
     this.spinAt = this.run.elapsed;
     this.lastWarning = '';
     this.releasing = Promise.resolve(true);
+    this.confirming = false; // the "Finish ride?" question is open
+    this.rejoining = null; // the current attempt to get a lost trainer back
+    this.pausedAt = 0;
+    this.pedalling = null; // since when the rider has been pedalling during an automatic pause
     this.voiceHold = 0;
     this.trainer = s.trainer;
     this.beginning = false;
@@ -180,8 +191,12 @@ export class RideView {
     $('ride').className = '';
     $('ride').innerHTML = markup(run);
     if (!run.demo) run.setVirtual(this.trainer.virtualGears);
+    this.s.strap.hold();
+    this.s.bars.hold();
     this.draw();
     this.soundIcon();
+    this.deckSize = new ResizeObserver(() => this.fit());
+    for (const el of $('ride').querySelectorAll('.deck, .readouts, .interval, .ride-actions')) this.deckSize.observe(el);
     this.createView();
     this.wake();
     this.last = performance.now();
@@ -191,16 +206,12 @@ export class RideView {
       this.remote();
       this.relay = setInterval(() => this.remote(), 750);
     }
-    if (run.settings.ghost) {
-      const best = this.s.agenda.history
-        .filter((h) => h.route === run.route.id && h.elapsed >= 60 && run.route.id !== 'custom')
-        .sort((a, b) => b.distance / b.elapsed - a.distance / a.elapsed)[0];
-      if (best)
-        api('ride/' + best.id)
-          .then((previous) => {
-            if (!this.stopped) this.ghost = previous.samples;
-          })
-          .catch(() => {});
+    // Every imported route is called "custom", so rides on those cannot be compared. Nor can a ride with itself.
+    if (run.settings.ghost && run.route.id !== 'custom') {
+      const others = this.s.agenda.history.filter((h) => h.id !== run.id);
+      bestRide(run.route, others, (id) => api('ride/' + id))
+        .then((ghost) => (this.ghost = ghost))
+        .catch(() => {});
     }
   }
   async createView() {
@@ -270,6 +281,16 @@ export class RideView {
     this.scene?.dispose();
     this.scene = null;
   }
+  // The controls and the numbers people ride to always fit. Ascent, distance and speed make way for them, in that order.
+  fit() {
+    const deck = $('ride').querySelector('.deck');
+    if (!deck) return;
+    const extra = [...deck.querySelectorAll('.readout')].slice(3);
+    for (const el of extra) el.hidden = false;
+    while (extra.length && deck.scrollWidth > deck.clientWidth + 1) extra.pop().hidden = true;
+    // Messages go above the panel (ride.css). "Press again" must not hide the button.
+    document.body.style.setProperty('--panel-top', Math.ceil(innerHeight - deck.getBoundingClientRect().top) + 'px');
+  }
   requestFrame() {
     if (!this.stopped && this.scene && this.raf == null)
       this.raf = requestAnimationFrame((t) => this.frame(t));
@@ -290,6 +311,7 @@ export class RideView {
         view: this.view,
         cadence: this.run.current.rpm,
         coasting: !(this.run.current.watts > 0),
+        ghost: this.ghost?.at(time),
         // A paused ride draws single frames, so camera changes cut.
         still: !this.run.active,
         reducedMotion: this.reduced.matches,
@@ -321,15 +343,23 @@ export class RideView {
       }
       if (!r.active || this.stopped) return;
       // Ease into ERG. Avoid asking the trainer to raise brake torque at low cadence.
+      if (r.isErg && ((r.current.rpm != null && r.current.rpm < 50) || r.current.watts <= 2)) {
+        // Just after a start the ride cannot pause itself yet. Holding the last target against slow legs would
+        // stall them, so go back to the light load and climb again. Before the first target, leave the road level.
+        if (!(r.grace > 0) || !this.trainer.lastCmd) return;
+        this.spinAt = r.elapsed;
+      }
       const since = r.elapsed - (this.spinAt || 0);
       const top = Math.min(MAX_WATTS, Math.round(65 + since * 12));
       const watts = r.isErg ? Math.min(r.target || 60, top) : 60;
-      if (r.isErg && ((r.current.rpm != null && r.current.rpm < 50) || r.current.watts <= 2)) return;
       await this.trainer.adjust({ pct: r.pct, watts, cap: MAX_WATTS, ratio: r.ratio, kg: r.settings.kg });
     } catch (e) {
       if (!this.stopped && r.active) {
-        this.controlIssue = true;
-        this.pause(bluetoothError(e));
+        if (covered(e)) this.interrupt('Viro was hidden.');
+        else {
+          this.controlIssue = true;
+          this.pause(bluetoothError(e));
+        }
       }
     } finally {
       this.beginning = false;
@@ -372,13 +402,23 @@ export class RideView {
     // A gap while the page stayed visible is our own doing (building scenery,
     // loading the next stretch of terrain), so the rider keeps their time.
     if (dt > 3 && dt < 30 && !away) dt = 3;
+    if (r.phase === 'paused' && !this.finishing) {
+      // The numbers stay live, so a rider who starts pedalling sees that the trainer hears it.
+      if (!r.demo) {
+        const v = this.trainer.read(now);
+        r.current = { ...v, hr: this.s.strap.read(now) ?? v.hr };
+        this.draw();
+      }
+      this.autoResume(now);
+      text('linkHint', this.trainer.lost?.why || 'Close other apps that use the trainer, and wake it by pedalling.');
+    }
     if (r.phase === 'paused' || this.finishing) return;
     const values = this.trainer.read(now);
     if (r.phase === 'waiting' && this.trainer.lastPower <= this.armAt) values.watts = null;
     values.hr = this.s.strap.read(now) ?? values.hr;
     r.tick(dt, Date.now(), values);
     if (r.phase === 'paused') {
-      this.pause(r.endMessage);
+      this.pause(r.endMessage, r.autoPaused);
       return;
     }
     if (r.done) {
@@ -407,6 +447,10 @@ export class RideView {
         this.voiceHold = now + 20000;
       }
       this.lastWarning = r.warning;
+      if (this.back !== r.position.back) {
+        this.back = r.position.back;
+        toast(this.back ? 'End of the course. You turn round and ride back.' : 'Back at the start. The next lap begins.', 4000);
+      }
       this.command();
     }
     this.draw();
@@ -423,13 +467,15 @@ export class RideView {
       ['ascent', pos.ascent],
     ])
       text(id, num(n));
+    text('wkg', (Number.isFinite(v.watts) ? (v.watts / r.settings.kg).toFixed(1) : '–') + ' W/kg');
     text('speed', (r.speed * 3.6).toFixed(1));
     text('distance', (r.distance / 1000).toFixed(2));
     text('rideTime', timeText(r.elapsed));
     text('stepLabel', step ? step.label : 'Free ride');
     $('targetRow').hidden = r.target == null;
     text('target', num(r.target));
-    text('grade', (r.grade > 0 ? '+' : '') + r.grade.toFixed(1) + '%');
+    const slope = Math.round(r.grade * 10) / 10 || 0; // never "-0.0"
+    text('grade', (slope > 0 ? '+' : '') + slope.toFixed(1) + '%');
     text('gear', this.adjustText());
     text('gearLabel', r.freeErg ? 'Target' : r.isErg ? 'Adjust' : r.virtual ? 'Gear · ' + r.topGear : 'Gear');
     const erg = $('ergButton');
@@ -440,16 +486,14 @@ export class RideView {
       text('ergState', r.isErg ? 'on' : 'off');
     }
     // The question riders ask on a climb: how far, and how much higher.
-    const top = crest(r.route, pos.meters);
+    const top = crest(r.route, pos.meters, pos.back);
     text('climbLabel', top ? 'To the top' : 'Road ahead');
     text('crest', top ? km(top.meters) + ' km · ' + Math.round(top.rise) + ' m to go' : '');
     $('grade').classList.toggle('up', r.grade >= 3);
-    text('lap', 'Lap ' + (pos.lap + 1));
-    text('lapRemaining', km(r.route.length - pos.meters) + ' km left');
-    text(
-      'intervalLeft',
-      step ? timeText(Math.ceil(step.remaining)) + ' left · ' + step.label : 'Lap ' + (pos.lap + 1),
-    );
+    const lap = pos.back ? 'Way back' : 'Lap ' + (pos.lap + 1);
+    text('lap', lap);
+    text('lapRemaining', km(pos.left) + ' km left');
+    text('intervalLeft', step ? timeText(Math.ceil(step.remaining)) + ' left · ' + step.label : lap);
     text('nextStep', step?.next ? 'Next · ' + step.next.label : step ? 'Final step' : modes[r.mode]);
     text('modeLabel', modes[r.control]);
     $('shiftPanel').hidden = !r.canShift;
@@ -474,6 +518,13 @@ export class RideView {
     $('mapDot').setAttribute('cy', pos.mapY);
     $('profileMark').setAttribute('transform', 'translate(' + pos.progress * 500 + ' 0)');
     if (r.planned) {
+      // A skipped step, or the end of a ramp test, changes the rest of the ride.
+      if (this.drawn !== r.plan) {
+        this.drawn = r.plan;
+        this.lastTrace = -1;
+        $('ride').querySelector('.interval .blocks').outerHTML = blocks(r.plan, true);
+        text('totalTime', ' / ' + timeText(total(r.plan)));
+      }
       $('blockMark').setAttribute(
         'transform',
         'translate(' + Math.min(1, r.elapsed / total(r.plan)) * 600 + ' 0)',
@@ -494,17 +545,20 @@ export class RideView {
         $('powerTrace').setAttribute('d', line);
       }
     }
-    if (this.ghost) {
-      const last = this.ghost[Math.floor(r.elapsed)];
-      $('ghost').hidden = !last;
-      if (last)
-        text(
-          'ghost',
-          'Best ride · ' +
-            Math.abs(Math.round(r.distance - last.distance)) +
-            ' m ' +
-            (r.distance >= last.distance ? 'ahead' : 'behind'),
-        );
+    const best = this.ghost?.at(r.elapsed);
+    for (const id of ['ghost', 'mapGhost', 'profileGhost']) $(id).toggleAttribute('hidden', !best);
+    if (best) {
+      const { mapX, mapY, progress } = locate(r.route, best.distance);
+      $('mapGhost').setAttribute('cx', mapX);
+      $('mapGhost').setAttribute('cy', mapY);
+      $('profileGhost').setAttribute('transform', 'translate(' + progress * 500 + ' 0)');
+      const gap = r.distance - best.distance,
+        far = Math.abs(gap);
+      const apart = far < 1000 ? Math.round(far) + ' m' : km(far) + ' km';
+      text(
+        'ghost',
+        far < 2 ? 'Level with your best ride' : apart + (gap > 0 ? ' ahead of' : ' behind') + ' your best ride',
+      );
     }
   }
   adjustText() {
@@ -519,20 +573,38 @@ export class RideView {
     this.draw();
     this.command();
   }
-  pause(reason = 'Paused') {
+  // 5 W on the target. In ERG that is what shifting does already.
+  nudge(dir) {
+    const r = this.run;
+    if (this.stopped || !r.active) return;
+    if (r.isErg) return this.shift(dir);
+    toast(r.nudge(dir) ? 'Target ' + r.target + ' W' : 'This ride has no target. Switch ERG on to set one.', 2200);
+    this.draw();
+  }
+  // Why the ride cannot carry on yet, whatever the rider does. Empty when pedalling or Resume will work.
+  get blocked() {
+    if (this.run.demo) return '';
+    if (this.releaseWarning) return LET_GO + '.';
+    if (!this.trainer.connected)
+      return this.rejoining ? 'Reconnecting to the trainer…' : 'Trainer disconnected. Pair it on the rider screen.';
+    return document.hidden ? 'Viro is hidden on the rider screen. Open it to carry on.' : '';
+  }
+  // auto: the rider did not ask for this pause, so pedalling may end it (autoResume).
+  pause(reason = 'Paused', auto = false) {
     if (this.stopped || this.finishing || this.run.done) return;
     const r = this.run;
-    r.pause(reason);
+    r.pause(reason, auto);
+    close(); // the pause card comes before the list of controls
+    this.pausedAt = performance.now();
+    this.pedalling = null;
     this.motion.reset(r);
     this.requestFrame();
     if (!r.demo) {
       this.releasing = this.trainer.easy().then((ok) => {
-        if (!ok && !this.stopped && r.phase === 'paused') {
+        // A trainer that dropped cannot answer now. reconnect() eases it as soon as it is back.
+        if (!ok && !this.trainer.lost && !this.stopped && r.phase === 'paused') {
           this.releaseWarning = true;
-          text(
-            'releaseMessage',
-            'Resistance change unconfirmed. Stop pedalling. Disconnect and check the trainer before pairing again.',
-          );
+          text('releaseMessage', LET_GO + ' while Viro reconnects to ease it.');
           this.trainer.dev?.gatt.disconnect();
         }
         return ok;
@@ -541,44 +613,128 @@ export class RideView {
     }
     this.pauseUI();
   }
+  // Something other than the rider stops the ride. Say how to carry on.
+  interrupt(reason) {
+    const r = this.run;
+    if (r.phase === 'paused') return;
+    this.pause(reason + (r.carriesOn && !r.demo ? ' Pedal to carry on.' : ' Press Resume to carry on.'), true);
+  }
+  // Pedalling ends a pause the rider did not choose, so nobody has to climb off to reach a screen. It takes a
+  // second of steady pedalling. A chosen pause, an open "Finish ride?" and anything unsafe wait for Resume.
+  autoResume(now) {
+    const r = this.run,
+      v = this.trainer.read(now);
+    const allowed = r.autoPaused && r.carriesOn && !r.demo && !this.confirming && !this.controlIssue && !this.blocked;
+    // ERG paused for slow legs: wait until they spin again before it takes hold.
+    const spinning = v.watts > 2 && v.rpm !== 0 && !(r.isErg && v.rpm != null && v.rpm < 50);
+    if (!allowed || !spinning || this.trainer.lastPower <= this.pausedAt) {
+      this.pedalling = null;
+      return;
+    }
+    this.pedalling ??= now;
+    if (now - this.pedalling < 1000 || now - this.pausedAt < 1500) return;
+    this.pedalling = null;
+    this.resume();
+  }
+  // The trainer's Bluetooth link went away. Pause, and keep asking the same trainer until it is back.
+  dropped() {
+    if (this.stopped || this.finishing || this.run.done) return;
+    const r = this.run,
+      asking = this.confirming;
+    this.pause('Trainer disconnected.', r.phase !== 'paused' || r.autoPaused);
+    if (asking) this.pauseUI(true);
+    this.reconnect();
+  }
+  async reconnect() {
+    if (this.rejoining || this.run.demo || !this.trainer.lost) return;
+    const turn = (this.rejoining = {});
+    this.pauseUI(this.confirming);
+    const until = performance.now() + REJOIN_FOR;
+    const back = await this.trainer.comeBack(() => !this.stopped && performance.now() < until);
+    // The rider may have picked a trainer by hand meanwhile. Then this attempt has nothing more to say.
+    if (this.stopped || this.rejoining !== turn) return;
+    this.rejoining = null;
+    if (back) this.returned('Trainer is back.');
+    else this.pauseUI(this.confirming);
+  }
+  // Connected again, and eased if Viro had left it loaded. Nothing more is asked of it until the rider carries on.
+  returned(news) {
+    const r = this.run;
+    if (!this.trainer.control) {
+      r.mode = 'observe';
+      news += ' It sends power only, so Viro cannot change its resistance.';
+    }
+    this.releaseWarning = this.controlIssue = false;
+    this.releasing = Promise.resolve(true);
+    this.pausedAt = performance.now();
+    this.pedalling = null;
+    r.endMessage = news + (r.autoPaused && r.carriesOn ? ' Pedal to carry on.' : ' Press Resume when you are ready.');
+    this.pauseUI(this.confirming);
+  }
   pauseUI(confirm = false) {
     const r = this.run;
-    const disconnected = !r.demo && !this.trainer.connected;
+    this.confirming = confirm;
+    const away = !r.demo && !this.trainer.connected,
+      asking = away && this.rejoining;
+    const message = confirm
+      ? r.demo
+        ? 'This preview will not be saved.'
+        : r.samples.length
+          ? 'Save the work you’ve done, including a partial workout.'
+          : 'You haven’t recorded any power yet.'
+      : esc(r.endMessage) + (asking ? ' Viro keeps trying and tells you when it is back.' : '');
+    const warning = this.releaseWarning
+      ? LET_GO + (asking ? ' while Viro reconnects to ease it.' : ' and check it.')
+      : away && this.trainer.lost?.held
+        ? 'Until then it may hold its last resistance. If the pedals feel heavy, stop pedalling.'
+        : '';
+    const choices = confirm
+      ? button('saveFinish', r.demo || !r.samples.length ? 'End ride' : 'Finish & save', 'primary') +
+        button('cancelFinish', 'Keep riding', 'soft')
+      : (away
+          ? button('repair', asking ? 'Choose the trainer again' : 'Pair trainer', asking ? 'soft' : 'primary')
+          : button('resume', icon('play') + (this.controlIssue ? 'Try again' : 'Resume'), 'primary') +
+            (this.controlIssue ? button('observe', 'Use sensors only', 'soft') : '')) +
+        button('finish', 'Finish ride', 'soft');
+    // Hidden panels come back while paused, and hide again when the ride carries on.
+    if ($('ride').classList.contains('clean')) this.clean = true;
     $('ride').classList.remove('clean');
     $('hold').hidden = false;
     $('hold').innerHTML = `<div class="pause-card glass">
       <div class="origin">${r.demo ? 'Preview' : esc(r.route.name)} · ${timeText(r.elapsed)}</div>
-      <h2>${confirm ? 'Finish ride?' : disconnected ? 'Reconnect trainer' : 'Ride paused'}</h2>
-      <p>${confirm ? (r.demo ? 'This preview will not be saved.' : r.samples.length ? 'Save the work you’ve done, including a partial workout.' : 'You haven’t recorded any power yet.') : esc(r.endMessage)}</p>
-      <small id="releaseMessage">${this.releaseWarning ? 'Resistance change unconfirmed. Stop pedalling and check the trainer.' : ''}</small>
-      <div class="row">${
-        confirm
-          ? button('saveFinish', r.demo || !r.samples.length ? 'End ride' : 'Finish & save', 'primary') +
-            button('cancelFinish', 'Keep riding', 'soft')
-          : (disconnected
-              ? button('repair', 'Pair trainer', 'primary')
-              : this.controlIssue
-                ? button('observe', 'Use sensors only', 'primary')
-                : button('resume', icon('play') + 'Resume', 'primary')) +
-            button('finish', 'Finish ride', 'soft')
-      }</div>
+      <h2>${confirm ? 'Finish ride?' : asking ? 'Reconnecting…' : away ? 'Reconnect trainer' : 'Ride paused'}</h2>
+      <p>${message}</p>
+      <small id="releaseMessage">${warning}</small>
+      <div class="row">${choices}</div>
       ${confirm && !r.demo && r.samples.length && r.elapsed < 60 ? button('discardTest', 'Discard short pairing test', 'textbutton short-test') : ''}
-      ${!confirm && disconnected ? '<p class="sub">Close other apps using the KICKR and wake it by pedalling.</p>' : ''}
+      ${!confirm && away ? '<p class="sub" id="linkHint"></p>' : ''}
+      ${!confirm && !away ? '<p class="sub">' + (this.s.bars.ready ? 'On the handlebars, <b>A</b> carries on and the <b>orange button</b>, twice, finishes. ' : '') + button('controls', 'All controls', 'inline') + '</p>' : ''}
     </div>`;
   }
   async resume() {
     if (this.stopped || this.run.phase !== 'paused') return;
+    if (this.controlIssue && this.trainer.connected) {
+      // The trainer refused or ignored a command. A fresh link clears most of that: dropped() reconnects, eases
+      // the trainer and hands the ride back. The rider has asked to carry on, so pedalling is enough after that.
+      this.run.autoPaused = true;
+      this.trainer.dev.gatt.disconnect();
+      return;
+    }
     const ok = await this.releasing;
-    if (this.stopped) return;
-    if (!this.run.demo && (!ok || !this.trainer.connected || this.releaseWarning)) {
+    if (this.stopped || this.run.phase !== 'paused') return;
+    if (!this.run.demo && (!ok || this.blocked)) {
       this.pauseUI();
       return;
     }
+    close();
     this.spinAt = this.run.elapsed;
     this.run.arm();
     this.last = performance.now();
     this.armAt = this.last;
+    this.confirming = false;
     $('hold').hidden = true;
+    $('ride').classList.toggle('clean', !!this.clean);
+    this.clean = false;
     this.wake();
     this.draw();
   }
@@ -591,9 +747,13 @@ export class RideView {
     clearInterval(this.loop);
     clearInterval(this.relay);
     this.closeView();
+    this.deckSize?.disconnect();
     if (this.liveKey) api('live', { key: this.liveKey, close: true }, 2000).catch(() => {});
     this.wakeLock?.release().catch(() => {});
     this.guide.close();
+    this.s.strap.free();
+    this.s.bars.free();
+    this.trainer.stopAsking();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     $('hold').hidden = false;
     $('hold').innerHTML =
@@ -648,19 +808,67 @@ export class RideView {
     button.innerHTML = icon(this.guide.muted ? 'mute' : 'audio', 21);
     button.setAttribute('aria-pressed', String(!this.guide.muted));
   }
+  // Jump to the next workout step. A press from the bars, the keyboard or the screen has to be repeated.
+  skip(sure = false) {
+    const r = this.run;
+    if (this.stopped || !r.active) return;
+    if (!r.step?.next) {
+      toast(r.step ? 'This is the last step.' : 'This ride has no steps.', 2200);
+      return;
+    }
+    if (!sure && !(this.confirmSkip > performance.now())) {
+      this.confirmSkip = performance.now() + 3500;
+      toast(
+        r.step.ramp
+          ? 'Press again to end the test and cool down.'
+          : 'Press again to go to the next step. No extra time will be logged.',
+        3400,
+      );
+      return;
+    }
+    this.confirmSkip = 0;
+    r.stepNext();
+    this.draw();
+  }
+  // Finish from the bars or the keyboard. The first press only asks, so a stray one never stops the ride.
+  async end() {
+    if (this.confirmEnd > performance.now()) {
+      await this.finish();
+      return;
+    }
+    this.confirmEnd = performance.now() + 4000;
+    toast(this.run.demo ? 'Press again to end the preview.' : 'Press again to finish and save the ride.', 3900);
+  }
+  // The page is going away. Ask the trainer to let go first and only then drop the link: closing it at once would
+  // throw the release away and leave the trainer at its last resistance.
+  leave() {
+    if (!this.run.demo) {
+      this.interrupt('Viro was closed.');
+      this.trainer.disconnect().catch(() => {});
+    }
+    // The phone should not go on showing a ride that nobody hears its buttons for.
+    if (this.liveKey) api('live', { key: this.liveKey, close: true }, 2000, true).catch(() => {});
+  }
   async action(a) {
     const r = this.run;
     if (this.stopped) return;
+    if (a === 'close') close();
+    if (a === 'controls') showControls(this.s.bars);
     if (a === 'down' || a === 'up') this.shift(a === 'up' ? 1 : -1);
+    if (a === 'less' || a === 'more') this.nudge(a === 'more' ? 1 : -1);
     if (a === 'erg') this.toggleErg();
+    if (a === 'toggle') a = r.phase === 'paused' ? 'resume' : 'pause';
     if (a === 'pause' && r.phase !== 'paused') this.pause();
     if (a === 'finish') {
       if (r.phase !== 'paused') this.pause();
       this.pauseUI(true);
     }
-    if (a === 'cancelFinish') this.pauseUI(false);
-    if (a === 'resume') await this.resume();
+    if (a === 'end') await this.end();
+    if (a === 'resume' || a === 'cancelFinish') await this.resume();
     if (a === 'observe') {
+      // Set first: if the release needs a new link, the ride comes back from it with sensors only.
+      r.mode = 'observe';
+      r.erg = null;
       if (!(await this.releasing) || !(await this.trainer.easy(true))) {
         this.releaseWarning = true;
         this.trainer.dev?.gatt.disconnect();
@@ -668,37 +876,23 @@ export class RideView {
         return;
       }
       this.controlIssue = false;
-      r.mode = 'observe';
-      r.erg = null;
       await this.resume();
     }
     if (a === 'repair') {
+      // The rider picks a trainer by hand, the lost one or another. If that comes to nothing, go on asking.
+      this.rejoining = null;
+      this.trainer.stopAsking();
       try {
         await this.trainer.pair();
-        if (!this.trainer.control) r.mode = 'observe';
-        this.releaseWarning = false;
-        this.controlIssue = false;
-        this.releasing = Promise.resolve(true);
-        r.endMessage = 'Trainer connected. Pedal easily to restart.';
-        this.pauseUI();
+        if (this.trainer.connected && !this.stopped) this.returned('Trainer connected.');
       } catch (e) {
+        if (this.stopped) return;
         r.endMessage = bluetoothError(e);
         this.pauseUI();
+        this.reconnect();
       }
     }
-    if (a === 'skip' && r.active && r.step?.next) {
-      if (this.confirmSkip > performance.now()) {
-        r.stepNext();
-        this.confirmSkip = 0;
-        $('ride').querySelector('.interval').innerHTML =
-          blocks(r.plan, true) +
-          '<div class="timeline"><span id="intervalLeft"></span><span id="nextStep"></span></div>';
-        this.draw();
-      } else {
-        this.confirmSkip = performance.now() + 3500;
-        toast('Press skip again to advance. No extra time will be logged.', 3400);
-      }
-    }
+    if (a === 'skip') this.skip();
     if (a === 'saveFinish') await this.finish();
     if (a === 'discardTest' && !r.demo && r.elapsed < 60 && r.phase === 'paused') {
       if (this.confirmDiscard > performance.now()) await this.finish(true);
@@ -708,10 +902,10 @@ export class RideView {
       }
     }
     if (a === 'audio') {
-      this.guide.toggle();
+      toast(this.guide.toggle() ? 'Cues off' : 'Cues on', 1300);
       this.soundIcon();
     }
-    if (a === 'focus') $('ride').classList.toggle('clean');
+    if (a === 'focus' && r.phase !== 'paused') $('ride').classList.toggle('clean');
     if (a === 'camera') this.setView(nextView(this.view));
     if (a.startsWith('view:')) this.setView(a.slice(5));
     if (a === 'fullscreen') {
@@ -720,6 +914,18 @@ export class RideView {
         await document.documentElement.requestFullscreen();
       else toast('Add Viro to your Home Screen for a larger view.');
     }
+  }
+  // A press on the phone. The server refuses what the phase it last heard of does not allow, but that can be a
+  // second old. The phone has already asked the rider to confirm a skip or a finish.
+  press(a) {
+    const r = this.run;
+    if (a === 'finish') return this.finish();
+    if (['resume', 'camera', 'focus', 'audio'].includes(a)) return this.action(a);
+    if (!r.active) return;
+    if (a === 'pause') this.pause('Paused from your phone.');
+    else if (a === 'skip') this.skip(true);
+    else if (a === 'erg') this.toggleErg();
+    else this.shift(a === 'up' ? 1 : -1);
   }
   async remote() {
     if (this.pulsing || this.stopped) return;
@@ -741,6 +947,12 @@ export class RideView {
             bias: r.bias,
             demo: r.demo,
             phase: r.phase,
+            message: r.phase === 'paused' ? this.blocked || (this.confirming ? 'Finish ride?' : r.endMessage) : '',
+            ready: !this.blocked,
+            canSkip: r.planned ? !!r.step?.next : null, // null: this ride has no steps
+            skip: r.step?.ramp ? 'End the test' : '', // instead of "Next step"
+            panels: !$('ride').classList.contains('clean'),
+            cues: !this.guide.muted,
             title: r.plan.title,
             course: r.route.name,
             step: r.step?.label || 'Free ride',
@@ -763,20 +975,16 @@ export class RideView {
         }
         return;
       }
+      if (packet.key !== this.liveKey) this.ack = 0; // a new key starts a new count, for example after a server restart
       this.liveKey = packet.key;
       if (this.stopped) {
         await api('live', { key: this.liveKey, close: true }, 2000);
         return;
       }
       for (const c of packet.commands) {
-        if (c.n <= this.ack) continue;
+        if (c.n <= this.ack || this.stopped) continue;
         this.ack = c.n;
-        if (!r.active) continue;
-        if (c.action === 'pause') this.pause('Paused from your other screen.');
-        else if (c.action === 'up' || c.action === 'down') this.shift(c.action === 'up' ? 1 : -1);
-        else if (c.action === 'ease') this.shift(-1);
-        else if (c.action === 'erg') this.toggleErg();
-        else if (c.action === 'camera') this.setView(nextView(this.view));
+        Promise.resolve(this.press(c.action)).catch((error) => toast(error.message));
       }
     } catch {
     } finally {

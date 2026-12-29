@@ -399,6 +399,7 @@ function geometry(id, items, { east, north, heightAt, low }) {
     }
   }
   result.computeBoundingSphere();
+  result.computeBoundingBox(); // for clear(): most tiles are out of its way
   return result;
 }
 
@@ -441,6 +442,17 @@ export async function loadBuildings(id) {
         if (mesh) mesh.visible = distance <= radius;
       }
     }
+    // How much of the straight way between two points {x,y,z} is free of buildings: 1 when all of it is.
+    const probe = new THREE.Raycaster(), room = .3;
+    function clear(from, to) {
+      const { origin, direction } = probe.ray;
+      const length = direction.subVectors(to, from).length();
+      direction.divideScalar(length || 1);
+      origin.copy(from);
+      probe.far = length + room;
+      const [wall] = probe.intersectObjects(root.children, false);
+      return wall ? Math.max(0, wall.distance - room) / length : 1;
+    }
     function dispose() {
       if (disposed) return;
       disposed = true;
@@ -448,6 +460,6 @@ export async function loadBuildings(id) {
       root.removeFromParent();
       paint.dispose();
     }
-    return { update, dispose };
+    return { update, clear, dispose };
   };
 }

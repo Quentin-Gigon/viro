@@ -3,7 +3,7 @@
  *
  * createRiders() builds the shared geometry once per scene. Each spawn() is a
  * cheap instance: shared buffers, one small material for its kit colour and a
- * handful of draw calls. The ghost and pace partners can reuse it later.
+ * handful of draw calls. spawn({ghost: true}) is a pale, see-through rider.
  *
  * Rider space: metres, +Y up, forward is -Z, origin on the road under the
  * bottom bracket. All palette values are display sRGB.
@@ -40,6 +40,11 @@ const palette = {
   saddle: 0x15161a,
   bar: 0x202226,
 };
+
+// A ghost's colours, and its place in the drawing order: both landscapes draw their sky last, at 99 and 100.
+const GHOST = 0xa9dcff;
+const GHOST_MARK = 0x1f97e6; // like its dot on the map (--ghost in ride.css)
+const AFTER_SKY = 101;
 
 const up = new THREE.Vector3(0, 1, 0);
 const tmp = new THREE.Vector3();
@@ -276,15 +281,17 @@ const linear = (tint) => {
 
 // Kit colour and an optional scene shadow lookup, injected into a Lambert
 // material so the rider is lit by the scene's own sun and sky lights.
-function riderMaterial(shade, kit) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+// A ghost takes its kit colour nearly everywhere, and glows a little to show up at night too.
+function riderMaterial(shade, kit, ghost = false) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: ghost });
+  if (ghost) m.emissive.set(kit).multiplyScalar(0.4);
   m.userData.kit = { value: new THREE.Color(kit) };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.kitColor = m.userData.kit;
     if (shade) Object.assign(shader.uniforms, shade.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float kit;\nvarying vec3 riderWorld;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvColor = mix(vColor, kitColor, kit);')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvColor = mix(vColor, kitColor, ' + (ghost ? 'max(kit, .7)' : 'kit') + ');')
       .replace('#include <common>', '#include <common>\nuniform vec3 kitColor;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nriderWorld = (modelMatrix * vec4(transformed, 1.)).xyz;');
     shader.fragmentShader = shader.fragmentShader
@@ -293,7 +300,7 @@ function riderMaterial(shade, kit) {
         (shade ? 'outgoingLight *= mix(vec3(1.), vec3(' + linear(shade.tint).join(',') + '), sceneShade(riderWorld));\n' : '') +
         '#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'viro-rider' + (shade ? '-shade' : '');
+  m.customProgramCacheKey = () => 'viro-rider' + (shade ? '-shade' : '') + (ghost ? '-ghost' : '');
   return m;
 }
 
@@ -334,6 +341,7 @@ export function createRiders(scene, options = {}) {
     thigh: thighGeometry(low),
     shin: shinGeometry(low),
     foot: footGeometry(),
+    mark: new THREE.ConeGeometry(0.4, 1, 4).rotateX(PI), // points down
   };
   let blobGeometry = null;
   if (low) {
@@ -343,8 +351,11 @@ export function createRiders(scene, options = {}) {
   const darken = shadowMaterial(shadowTint);
   const riders = new Set();
 
-  function spawn({ color = 0xd52b1e } = {}) {
-    const material = riderMaterial(options.shade, color);
+  function spawn({ ghost = false, color = ghost ? GHOST : 0xd52b1e } = {}) {
+    const material = riderMaterial(options.shade, color, ghost);
+    // A ghost draws its depth first. Then only its nearest surface shows, not every part behind it.
+    const depth = ghost ? riderMaterial(options.shade, color, true) : null;
+    if (ghost) depth.colorWrite = false;
     const root = new THREE.Group();
     root.name = 'Rider';
     const bike = new THREE.Group();
@@ -353,6 +364,13 @@ export function createRiders(scene, options = {}) {
       const mesh = new THREE.Mesh(g, material);
       mesh.frustumCulled = false;
       parent.add(mesh);
+      if (ghost) {
+        const first = new THREE.Mesh(g, depth);
+        first.frustumCulled = false;
+        first.renderOrder = AFTER_SKY;
+        mesh.renderOrder = AFTER_SKY + 1;
+        mesh.add(first);
+      }
       return mesh;
     };
     add(geometry.static);
@@ -367,6 +385,12 @@ export function createRiders(scene, options = {}) {
       shin: add(geometry.shin),
       foot: add(geometry.foot),
     }));
+    let mark = null;
+    if (ghost) {
+      mark = new THREE.Mesh(geometry.mark, new THREE.MeshBasicMaterial({ color: GHOST_MARK, transparent: true }));
+      mark.renderOrder = AFTER_SKY + 1;
+      root.add(mark);
+    }
     scene.add(root);
 
     // The rider's shadow lies on the road plane under the bike. High detail
@@ -375,7 +399,9 @@ export function createRiders(scene, options = {}) {
     shadowRoot.name = 'Rider shadow';
     shadowRoot.matrixAutoUpdate = false;
     const casters = [];
-    if (low) {
+    if (ghost) {
+      // It has no shadow.
+    } else if (low) {
       const m = new THREE.Mesh(blobGeometry, darken);
       m.matrixAutoUpdate = false;
       m.frustumCulled = false;
@@ -426,6 +452,7 @@ export function createRiders(scene, options = {}) {
      * pose.turn      signed curvature (1/m), positive to the right
      * pose.speed     m/s, pose.cadence rpm or null, pose.dt seconds
      * pose.sun       unit vector toward the sun
+     * pose.camera    for a ghost: it fades away right in front of the camera
      */
     function update(pose) {
       const dt = clamp(pose.dt || 0, 0, 0.1);
@@ -458,7 +485,19 @@ export function createRiders(scene, options = {}) {
       // Lean about the contact line, so both tyres stay on the road.
       roll.setFromAxisAngle(v(0, 0, 1), lean);
       root.quaternion.multiply(roll);
+      if (ghost) {
+        // Clear right in front of the camera, see-through beside the rider and solid where it is only a few pixels
+        // tall. From there on a mark above its head shows where it is, always at the same size on the screen.
+        const away = pose.camera ? tmp.copy(pose.position).addScaledVector(up, 1).distanceTo(pose.camera) : 10;
+        material.opacity = clamp((away - 1.1) / 1.7, 0, 1) * (0.62 + 0.33 * clamp((away - 10) / 20, 0, 1));
+        root.visible = shown && material.opacity > 0.02;
+        mark.material.opacity = 0.9 * clamp((away - 14) / 8, 0, 1);
+        mark.visible = mark.material.opacity > 0;
+        mark.scale.setScalar(away * 0.027);
+        mark.position.y = 1.7 + away * 0.019;
+      }
       root.updateMatrixWorld(true);
+      if (ghost) return;
 
       // Project onto the road plane through the contact point.
       const sun = pose.sun;
@@ -499,6 +538,8 @@ export function createRiders(scene, options = {}) {
       scene.remove(root);
       scene.remove(shadowRoot);
       material.dispose();
+      depth?.dispose();
+      mark?.material.dispose();
       riders.delete(instance);
     }
     const instance = {
@@ -531,3 +572,5 @@ export function createRiders(scene, options = {}) {
 }
 
 export const riderSize = { wheel: WHEEL, eye: 1.45, length: 1.75 };
+// A ghost rides this far to the left of the rider's line, so that the two can pass each other.
+export const PASSING = 0.85;
