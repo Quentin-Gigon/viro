@@ -23,6 +23,10 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 - The camera stays out of buildings. In the drone view it no longer flies through a footbridge on the Zürich lakefront, and in the front view no longer into a house on Buchenegg. It comes closer to you there and goes back afterwards.
 - The ride panel fits every screen. It no longer runs off the side of wide ones, the step keeps its name on long rides, and on phones the buttons stay round, on the panel and within reach in the map view too. Messages appear above it, so “Press again” no longer hides the button you should press.
 
+### After the ride
+
+- After a ride, Viro asks only for your effort and a short note. The back pain field is gone, and the coach report no longer lists it.
+
 ### On the Mac
 
 - The bicycle menu-bar app has the Viro icon again, instead of a blank one. Build it again with `macos/build.sh` to get it.

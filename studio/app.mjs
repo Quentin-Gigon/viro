@@ -419,7 +419,6 @@ async function feedback(form) {
   const values = {
     id: reading.id,
     rpe: data.get('rpe') ? +data.get('rpe') : null,
-    pain: data.get('pain') ? +data.get('pain') : null,
     note: data.get('note').trim(),
   };
   try {
@@ -437,11 +436,7 @@ async function feedback(form) {
   close();
   await refresh(false, true);
   navigate('history');
-  toast(
-    values.pain > 2
-      ? 'Feedback saved. Stop riding and check in with your coach.'
-      : 'Ride feedback saved.',
-  );
+  toast('Ride feedback saved.');
 }
 function about() {
   modal(

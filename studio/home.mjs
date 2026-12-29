@@ -422,9 +422,8 @@ export function summaryPanel(ride, linked = false, justFinished = false, resumab
   const p = ride.planned && !test
     ? Math.min(partial(ride) ? 99 : 100, Math.round((ride.elapsed / ride.planned) * 100))
     : null;
-  const feedback = `<form id="feedbackForm"><div class="inputs">
+  const feedback = `<form id="feedbackForm">
     <label>Effort · 1 to 10<input type="number" min="1" max="10" name="rpe" step="1" placeholder="Optional" value="${ride.rpe ?? ''}"></label>
-    <label>Back pain · 0 to 10<input type="number" min="0" max="10" name="pain" step="1" placeholder="Optional" value="${ride.pain ?? ''}"></label></div>
     <label>How did it feel?<input maxlength="400" name="note" placeholder="Anything to remember for the next session?" value="${esc(ride.note)}"></label>
     <button class="primary" type="submit">${icon('check')}${saved ? 'Save feedback' : 'Save ride'}</button></form>`;
   modal(
