@@ -69,8 +69,8 @@ export async function upload(ride) {
   if (ride.source !== 'trainer') throw new Error('Preview rides are not sent to your coach.');
   await backup(ride, 'queued').catch(() => {});
   const result = await api('ride', ride, 30000);
-  if ('note' in ride || ride.pain != null || ride.rpe != null)
-    await api('feedback', { id: ride.id, note: ride.note || '', pain: ride.pain, rpe: ride.rpe });
+  if ('note' in ride || ride.rpe != null)
+    await api('feedback', { id: ride.id, note: ride.note || '', rpe: ride.rpe });
   await dropLocal(ride.id).catch(() => {});
   return result;
 }

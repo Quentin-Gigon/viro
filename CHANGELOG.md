@@ -4,6 +4,10 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+### After the ride
+
+- After a ride, Viro asks only for your effort and a short note. The back pain field is gone, and the coach report no longer lists it.
+
 ## 2026-12-23: Viro 0.2.0
 
 ### The Viro app

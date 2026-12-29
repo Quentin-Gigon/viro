@@ -64,7 +64,7 @@ def ride(seed, seconds=240):
         samples=samples,
     )
     if seed % 2:
-        data.update(workoutId="coach-2026-12-19", planned=1800, rpe=7, pain=0.5, note=" legs\n fine ")
+        data.update(workoutId="coach-2026-12-19", planned=1800, rpe=7, note=" legs\n fine ")
     return data
 
 
@@ -108,7 +108,6 @@ def broken():
         change(ascent=60000),
         change(ascent=None),
         change(rpe=11),
-        change(pain=-1),
         change(note="n" * 401),
         change(note=None),
         sample(3, t=0),

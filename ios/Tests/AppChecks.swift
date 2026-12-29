@@ -84,7 +84,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         check((await post('ride', ride)).status===200, 'A repeated save must be accepted');
         check((await post('ride', {...ride, startedAt: start + 1})).status===400, 'A clashing ride ID was accepted');
         check((await post('ride', {...ride, id: 'short'})).body.error==='Invalid ride ID', 'A bad ID was accepted');
-        const noted = await post('feedback', { id: ride.id, rpe: 6, pain: 0, note: '  steady   ride ' });
+        const noted = await post('feedback', { id: ride.id, rpe: 6, note: '  steady   ride ' });
         check(noted.body.rpe===6 && noted.body.note==='steady ride', 'Feedback failed');
         agenda = await get('agenda');
         check(agenda.history.length===1 && agenda.history[0].note==='steady ride', 'Ride missing from history');
