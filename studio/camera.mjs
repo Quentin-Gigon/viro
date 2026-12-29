@@ -22,6 +22,7 @@ const { sin, cos, exp, hypot, atan2, min, max, PI } = Math;
 const clamp = (x, lo, hi) => min(max(x, lo), hi);
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => t * t * (3 - 2 * t);
+const wrap = (a) => ((a + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; // the short way round
 
 function mixPose(a, b, t) {
   return {
@@ -39,29 +40,38 @@ function mixPose(a, b, t) {
  *   eye:   the first-person pose the scene already computes {position, target, roll}
  *   options.dt seconds since the last frame, options.reduced (Reduce Motion),
  *   options.floor(x,z) ground height or NaN, options.aspect width/height,
- *   options.clear(a,b) how much of the way from a to b is free of buildings, 0..1.
+ *   options.clear(a,b) how much of the way from a to b is free of buildings, 0..1,
+ *   options.road(m) {x,z} of the rider's line m metres further on, options.speed m/s.
  */
 export function createRig() {
   let smooth = null; // smoothed horizontal heading angle
+  let lead = null, soar = null; // the drone's own heading, smoothed twice
   let last = null; // last rider position, to detect seeks and lap wraps
   let current = null, previous = null, blend = 1;
   let side = -1, sideHold = 0;
   let reach = 1; // how far out the camera is, 1 being its usual place
 
-  function heading(rider, dt, reduced) {
+  function heading(rider, dt, { reduced, road, speed }) {
     const target = atan2(rider.heading.x, -rider.heading.z);
     const moved = last ? hypot(rider.x - last.x, rider.z - last.z) : Infinity;
     const jumped = moved > 40;
-    if (smooth == null || jumped) smooth = target;
-    else {
-      let delta = target - smooth;
-      delta = ((delta + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
+    // The drone sees a bend long before the rider is in it, so it looks up the road and turns early. Turning with the
+    // rider, it would swing round late and lose the road at sharp corners.
+    const on = road?.(9 + 0.8 * (speed || 0));
+    const way = on && hypot(on.x - rider.x, on.z - rider.z) > 0.5 ? atan2(on.x - rider.x, rider.z - on.z) : target;
+    if (smooth == null || jumped) {
+      smooth = target;
+      lead = soar = way;
+    } else {
       // A short lag swings the chase camera round bends like a following
       // motorbike. Reduce Motion keeps the same path, only a little tighter.
-      smooth += delta * (1 - exp(-dt / (reduced ? 0.22 : 0.42)));
+      smooth += wrap(target - smooth) * (1 - exp(-dt / (reduced ? 0.22 : 0.42)));
+      const step = 1 - exp(-dt / (reduced ? 0.2 : 0.35));
+      lead += wrap(way - lead) * step;
+      soar += wrap(lead - soar) * step;
     }
     last = { x: rider.x, z: rider.z };
-    return { jumped, moved, angle: smooth };
+    return { jumped, moved };
   }
 
   function lift(p, floor, clearance) {
@@ -71,7 +81,8 @@ export function createRig() {
     return p;
   }
 
-  function pose(view, rider, eye, angle, options) {
+  function pose(view, rider, eye, options) {
+    const angle = view === 'drone' ? soar : smooth;
     const fx = sin(angle), fz = -cos(angle); // forward
     const rx = cos(angle), rz = sin(angle); // right
     const at = (ahead, right, upward) => ({
@@ -156,7 +167,7 @@ export function createRig() {
   return {
     place(view, rider, eye, options = {}) {
       const dt = clamp(options.dt || 0, 0, 0.1);
-      const { jumped, moved, angle } = heading(rider, dt, options.reduced);
+      const { jumped, moved } = heading(rider, dt, options);
       sideHold -= dt;
       if (view !== current) {
         // Reduce Motion and the first frame cut; everything else swoops.
@@ -165,10 +176,10 @@ export function createRig() {
         blend = options.reduced || previous == null ? 1 : 0;
       }
       if (jumped || options.reduced) blend = 1;
-      const next = raise(view, pose(view, rider, eye, angle, options), options);
+      const next = raise(view, pose(view, rider, eye, options), options);
       if (blend >= 1) return dodge(view, next, rider, moved, options);
       blend = min(1, blend + dt / 0.75);
-      const from = raise(previous, pose(previous, rider, eye, angle, options), options);
+      const from = raise(previous, pose(previous, rider, eye, options), options);
       return dodge(view, mixPose(from, next, ease(blend)), rider, moved, options);
     },
     get view() {
@@ -177,7 +188,7 @@ export function createRig() {
     // Whether a view looks back down the road, which needs terrain behind.
     looksBack: (view) => view === 'front',
     reset() {
-      smooth = last = current = previous = null;
+      smooth = lead = soar = last = current = previous = null;
       blend = reach = 1;
     },
   };
@@ -187,8 +198,6 @@ export function createRig() {
 export function turnRate(a, b, c) {
   const h1 = atan2(b.x - a.x, -(b.z - a.z));
   const h2 = atan2(c.x - b.x, -(c.z - b.z));
-  let delta = h2 - h1;
-  delta = ((delta + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
   const s = hypot(b.x - a.x, b.z - a.z) + hypot(c.x - b.x, c.z - b.z);
-  return s > 1e-3 ? (2 * delta) / s : 0;
+  return s > 1e-3 ? (2 * wrap(h2 - h1)) / s : 0;
 }

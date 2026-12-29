@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import secrets
+import sqlite3
 import threading
 import time
 import urllib.error
@@ -309,10 +310,24 @@ class Handler(BaseHTTPRequestHandler):
     def decoded(self):
         return unquote(urlsplit(self.path).path)
 
+    def no_log(self, error):
+        """The ride log cannot be read or written. The page keeps a ride that was not saved and sends it again."""
+        name = getattr(error, "sqlite_errorname", "")
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} Ride log unavailable: {error} {name}".rstrip(), flush=True)
+        return self.send_data(
+            503, {"error": "Viro cannot open its ride log. Check that this computer has free disk space."}
+        )
+
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
+        try:
+            self.answer()
+        except sqlite3.Error as error:
+            self.no_log(error)
+
+    def answer(self):
         if not self.allowed():
             return self.send_data(
                 403, {"error": "Open Viro from the owner's device on Tailscale or localhost."}
@@ -397,6 +412,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_data(400, {"error": "Malformed ride"})
         except ValueError as error:
             return self.send_data(400, {"error": str(error)[:120]})
+        except sqlite3.Error as error:
+            return self.no_log(error)
         return self.send_data(200, result)
 
 

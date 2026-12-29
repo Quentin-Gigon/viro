@@ -8,7 +8,7 @@ globalThis.setInterval = (...a) => every(...a).unref(); // the fixture's clock m
 await import('./fake-bluetooth.js');
 globalThis.setInterval = every;
 const sim = globalThis.testBike;
-const { Trainer, HeartStrap, comeBack, covered, bluetoothError } = await import('../studio/bluetooth.mjs');
+const { Trainer, HeartStrap, comeBack, covered, bluetoothError, recall } = await import('../studio/bluetooth.mjs');
 const { Bars } = await import('../studio/controls.mjs');
 
 const LEVEL = [17, 0, 0, 0, 0, 32, 11]; // road slope 0%
@@ -62,7 +62,7 @@ test('a trainer that drops under load is eased before it counts as back', async 
 test('a trainer chosen earlier is reached again without the browser’s device list', async () => {
   const { trainer } = await riding();
   assert.equal(trainer.known, false); // it is connected
-  assert.equal(new Trainer().known, false); // never chosen on this page
+  assert.equal(new Trainer().known, false); // never chosen
   sim.disconnect();
   assert.equal(trainer.known, true);
   const asked = sim.requests.length;
@@ -234,6 +234,45 @@ test('a strap or handlebars that drops during a ride comes back by itself', asyn
     await new Promise((r) => setTimeout(r, 700));
     assert.equal(device.ready, false);
     assert.equal(said.length, 2);
+  }
+});
+test('after a reload the devices chosen before are known again, where the app or browser still allows them', async () => {
+  const kept = new Map();
+  const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  const allowed = navigator.bluetooth.getDevices;
+  try {
+    const { trainer } = await riding();
+    const strap = new HeartStrap();
+    await strap.pair();
+    await trainer.disconnect();
+    sim.disconnect('strap');
+    // A new page: new objects, and only what was written down.
+    const asked = sim.requests.length;
+    const next = [new Trainer(), new HeartStrap(), new Bars(() => {})];
+    assert.equal(await recall(...next), true);
+    assert.deepEqual(next.map((d) => d.known), [true, true, false]);
+    assert.equal(sim.connected(), false); // knowing it is not connecting to it
+    await next[0].rejoin();
+    await next[1].rejoin();
+    assert.ok(next[0].connected && next[0].control && next[1].ready);
+    assert.equal(sim.requests.length, asked);
+    // A strap the rider disconnects by hand is not called again.
+    next[1].disconnect();
+    const after = new HeartStrap();
+    assert.equal(await recall(after), false);
+    assert.equal(after.known, false);
+    // Chrome and Edge do not offer this: nothing is known, and nothing fails.
+    delete navigator.bluetooth.getDevices;
+    const plain = new Trainer();
+    assert.equal(await recall(plain), false);
+    assert.equal(plain.known, false);
+    await next[0].disconnect();
+  } finally {
+    navigator.bluetooth.getDevices = allowed;
+    if (before) Object.defineProperty(globalThis, 'localStorage', before);
+    else delete globalThis.localStorage;
   }
 });
 test('leaving a ride with an unconfirmed release is remembered for the next pairing', async () => {

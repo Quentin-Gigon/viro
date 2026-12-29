@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import * as THREE from '../studio/vendor/three.module.js';
 import { createRiders } from '../studio/rider.mjs';
 import { createRig, nextView, normalView, viewForKey, turnRate, defaultView } from '../studio/camera.mjs';
+import { decodeGround, rideAt } from '../studio/field/geometry.mjs';
 
 const sun = new THREE.Vector3(-0.5, 0.6, 0.5).normalize();
 const ride = (r, extra = {}) =>
@@ -40,6 +43,38 @@ test('rider stands on the road with both tyres at the contact plane, at any deta
     let meshes = 0;
     r.root.traverse((o) => (meshes += o.isMesh ? 1 : 0));
     assert.ok(meshes <= 10, `${meshes} draw calls`);
+    kit.dispose();
+  }
+});
+
+test('the front view shows a face between the helmet and the jersey, at any detail', () => {
+  const skin = new THREE.Color(0xd9a57f);
+  for (const low of [false, true]) {
+    const scene = new THREE.Scene();
+    const kit = createRiders(scene, { low });
+    const r = kit.spawn();
+    ride(r);
+    const body = r.root.children[0].children[0]; // the frame and everything above the hips
+    const { color, kit: coloured } = body.geometry.attributes;
+    const camera = new THREE.Vector3(0.15, 1.4, -5.4);
+    const seen = { face: 0, helmet: 0, rest: 0 };
+    let brow = 0, chin = 9;
+    for (let y = 1.3; y < 1.65; y += 0.006) {
+      for (let x = -0.1; x < 0.1; x += 0.006) {
+        const way = new THREE.Vector3(x, y, -0.44).sub(camera).normalize();
+        const [hit] = new THREE.Raycaster(camera, way).intersectObject(body);
+        if (!hit) continue;
+        const i = hit.face.a, bare = Math.abs(color.getX(i) - skin.r) + Math.abs(color.getZ(i) - skin.b) < 0.01;
+        if (bare) {
+          seen.face++;
+          brow = Math.max(brow, hit.point.y);
+          chin = Math.min(chin, hit.point.y);
+        } else if (coloured.getX(i) && hit.point.y > 1.5) seen.helmet++;
+        else seen.rest++;
+      }
+    }
+    assert.ok(seen.face > 0.8 * seen.helmet, `more helmet than face: ${JSON.stringify(seen)}`);
+    assert.ok(brow > 1.5 && chin < 1.38, `the face runs from ${chin.toFixed(2)} to ${brow.toFixed(2)} m`);
     kit.dispose();
   }
 });
@@ -101,6 +136,30 @@ test('chase camera sits behind and above the rider; Reduce Motion cuts between v
   const floor = () => 50;
   const d = rig.place('side', rider, eye, { dt: 0.016, reduced: true, floor });
   assert.ok(d.position.y >= 50.7, 'camera never goes under the terrain');
+});
+
+test('the drone turns early, so the road stays in its picture on the sharp corners of Zürich', () => {
+  const file = readFileSync(new URL('../studio/field/zurich/ground.bin', import.meta.url));
+  const raw = gunzipSync(file);
+  const field = decodeGround(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), 'zurich');
+  const angle = (from, to) => Math.atan2(to.x - from.x, from.z - to.z);
+  const apart = (a, b) => (Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * 180) / Math.PI;
+  const eye = { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: -1 }, roll: 0 };
+  for (const speed of [3, 8, 14]) {
+    for (const corner of [441, 2529, 9066, 9127, 12460]) {
+      const rig = createRig();
+      let last = null;
+      for (let d = corner - 90; d < corner + 40; d += speed / 60) {
+        const road = (m) => rideAt(field, d + m);
+        const { position, target } = rig.place('drone', road(0), eye, { dt: 1 / 60, road, speed });
+        const way = angle(position, target), at = `at ${d.toFixed(0)} m and ${speed} m/s`;
+        // Half of a 16:10 picture is 40 degrees wide.
+        assert.ok(apart(angle(position, road(15)), way) < 30, `the road leaves the picture ${at}`);
+        if (last != null) assert.ok(apart(way, last) * 60 < 75, `the drone whips round ${at}`);
+        last = way;
+      }
+    }
+  }
 });
 
 test('the camera ducks under a bridge with the rider and goes back up after it, without a jump', () => {

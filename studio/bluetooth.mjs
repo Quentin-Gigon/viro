@@ -208,10 +208,32 @@ export async function subscribe(service, uuid, callback, cleanups) {
 }
 const optional = (p) => within(p, 3500).catch(() => null);
 
+function remember(role, id) {
+  try {
+    if (id) localStorage.setItem('sihl-' + role, id);
+    else localStorage.removeItem('sihl-' + role);
+  } catch {}
+}
+/**
+ * Devices the rider chose before this page was loaded count as chosen on it, where they can still be reached without
+ * a new choice. The Viro app allows that. Chrome and Edge do not, unless their experimental flags are on.
+ */
+export async function recall(...wanted) {
+  const missing = wanted.filter((item) => !item.dev && !item.last);
+  try {
+    const devices = missing.length ? await within(navigator.bluetooth.getDevices(), 3000) : [];
+    for (const item of missing) {
+      const id = localStorage.getItem('sihl-' + item.role);
+      item.last ??= devices.find((device) => device.id === id) || null;
+    }
+  } catch {}
+  return missing.some((item) => item.last);
+}
+
 const WAITS = [500, 1500, 3000, 6000, 10000];
 /**
  * Keep asking a device that dropped, a little less often each time, until it is back or no longer wanted.
- * The rider chose it earlier on this page, so there is no chooser and no new permission.
+ * The rider chose it earlier, so there is no chooser and no new permission.
  */
 export async function comeBack(join, wanted, failed = () => {}, waits = WAITS) {
   for (let n = 0; ; n++) {
@@ -246,12 +268,13 @@ export class Trainer {
     this.times = {};
     this.generation = 0;
     this.controlEpoch = 0;
+    this.role = 'trainer';
     this.simulatedGears = false; // the rider's setting: never use virtual shifting
     // A trainer that dropped: { device, control, held, tries, why }. held is what it was doing if Viro had loaded
     // it and no release was confirmed, so it may still be holding that resistance.
     this.lost = null;
     this.asking = null;
-    this.last = null; // the trainer the rider chose on this page, for rejoin()
+    this.last = null; // the trainer the rider chose, for rejoin()
   }
   // Virtual gears need the Zwift greeting answered and FTMS control as well, so release and fallback stay possible.
   get virtualGears() {
@@ -268,7 +291,7 @@ export class Trainer {
   get control() {
     return !!this.point && !this.point.closed;
   }
-  /** Not connected, but chosen earlier on this page: rejoin() reaches it without the chooser. */
+  /** Not connected, but chosen earlier: rejoin() reaches it without the chooser. */
   get known() {
     return !this.connected && !!this.last;
   }
@@ -336,18 +359,11 @@ export class Trainer {
   get held() {
     return this.loaded ? { mode: this.mode, gear: this.sentRatio !== null } : null;
   }
-  async pair(reconnect = false) {
+  async pair() {
     if (this.joining) return;
     this.joining = true;
     try {
-      const api = bt();
-      let device;
-      if (reconnect && api.getDevices) {
-        const id = localStorage.getItem('sihl-trainer');
-        device = (await api.getDevices()).find((d) => d.id === id);
-        if (!device) throw new Error('Saved trainer unavailable. Choose another trainer to pair again.');
-      }
-      device ??= await api.requestDevice({
+      const device = await bt().requestDevice({
         filters: [
           { services: [UUID.ftms] },
           { services: [UUID.cp] },
@@ -511,9 +527,7 @@ export class Trainer {
       this.lost = null;
       this.last = device;
       this.ready = true;
-      try {
-        localStorage.setItem('sihl-trainer', device.id);
-      } catch {}
+      remember(this.role, device.id);
       this.onChange();
     } catch (e) {
       if (gen === this.generation) {
@@ -699,18 +713,26 @@ export class Trainer {
 /** A device beside the trainer: a heart strap or handlebars. During a ride, one that dropped is asked back. */
 export class Accessory {
   // say tells the rider that it dropped and that it is back.
-  constructor(label, change = () => {}, say = () => {}) {
+  constructor(role, label, change = () => {}, say = () => {}) {
+    this.role = role;
     this.label = label;
     this.change = change;
     this.say = say;
     this.cleanup = [];
     this.keep = false; // a ride is open
     this.asking = null;
-    this.last = null; // the one the rider chose on this page, until the rider disconnects it
+    this.last = null; // the one the rider chose, until the rider disconnects it
+    this.met = false; // it has been connected on this page
     this.generation = 0;
     this.reset();
   }
-  /** A ride opens. This also brings back a device that dropped since the last one. */
+  get known() {
+    return !this.dev && !!this.last;
+  }
+  rejoin() {
+    return this.join(this.last);
+  }
+  /** A ride opens. This also brings back a device that dropped since the last one, or was chosen another day. */
   hold() {
     this.keep = true;
     if (this.last && !this.dev && this.asking !== this.last) this.askBack(this.last);
@@ -728,6 +750,7 @@ export class Accessory {
   disconnect() {
     const dev = this.dev;
     this.asking = this.last = null;
+    remember(this.role, null);
     this.reset();
     try {
       dev?.gatt.disconnect();
@@ -764,6 +787,8 @@ export class Accessory {
       current();
       this.ready = true;
       this.last = device;
+      this.met = true;
+      remember(this.role, device.id);
       this.change();
     } catch (e) {
       if (gen === this.generation) {
@@ -777,8 +802,9 @@ export class Accessory {
     }
   }
   async askBack(device, waits) {
+    const again = this.met;
     this.asking = device;
-    this.say(this.label + ' disconnected. Reconnecting…');
+    this.say(this.label + (again ? ' disconnected. Reconnecting…' : ': connecting…'));
     const back = await comeBack(
       () => this.join(device),
       () => this.keep && this.asking === device,
@@ -786,13 +812,13 @@ export class Accessory {
       waits,
     );
     if (this.asking === device) this.asking = null;
-    if (back) this.say(this.label + ' reconnected.');
+    if (back) this.say(this.label + (again ? ' reconnected.' : ' connected.'));
   }
 }
 
 export class HeartStrap extends Accessory {
   constructor(change, say) {
-    super('Heart-rate strap', change, say);
+    super('strap', 'Heart-rate strap', change, say);
   }
   read(now = performance.now()) {
     return this.dev?.gatt.connected && now - this.at < 7000 ? this.hr : null;

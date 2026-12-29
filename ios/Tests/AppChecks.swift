@@ -11,6 +11,8 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
     private var web: WKWebView!
     private var phone: WKWebView?
     private var timeout: Timer?
+    private var paired: [[String: Any]] = [] // what the app gives its page back after a reload
+    private var reloaded = false
     private let log = FileManager.default.temporaryDirectory.appendingPathComponent("viro-app-check-" + UUID().uuidString)
 
     func run() async throws {
@@ -33,14 +35,14 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
                                            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         web = WKWebView(frame: .init(x: 0, y: 0, width: 1150, height: 810), configuration: config)
         web.navigationDelegate = self
-        timeout = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { _ in self.finish("timed out") }
+        timeout = Timer.scheduledTimer(withTimeInterval: 45, repeats: false) { _ in self.finish("timed out") }
         web.load(URLRequest(url: site.startURL, timeoutInterval: 15))
     }
 
     private func finish(_ failure: String?) -> Never {
         try? FileManager.default.removeItem(at: log)
         if let failure { print("App check failed:", failure); exit(1) }
-        print("PASS  Viro inside the app: pages, four courses, artwork, Bluetooth surface, ride log, no network, and a phone remote that chooses the ride")
+        print("PASS  Viro inside the app: pages, four courses, artwork, Bluetooth surface, ride log, no network, a phone remote that chooses the ride, and a trainer that outlasts a reload")
         exit(0)
     }
 
@@ -55,6 +57,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === web else { return }
+        if reloaded { return checkDevices() }
         webView.callAsyncJavaScript("""
         const check = (ok, why) => { if (!ok) throw Error(why); };
         for(let i=0; i<80 && document.querySelectorAll('.route-card').length<4; i++) await new Promise(r=>setTimeout(r,120));
@@ -228,18 +231,39 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
                     packet = try await rider("paused")
                 }
                 expect(((packet["commands"] as? [[String: Any]])?.first)?["action"] as? String == "resume", "Resume never reached the ride")
-                finish(nil)
+                expect(try await inApp("return document.querySelector('[data-action=beginPair]').textContent.trim() === 'Connect trainer'"), "a trainer nobody chose")
+                _ = try await inApp("localStorage.setItem('sihl-trainer', 'chosen-before'); return true")
+                paired = [["id": "chosen-before", "name": "KICKR test"]]
+                reloaded = true
+                web.reload()
             } catch { finish("phone remote: \(error)") }
+        }
+    }
+    /// The page has been reloaded. The trainer the rider chose before is one tap away, with no pairing sheet.
+    private func checkDevices() {
+        web.callAsyncJavaScript("""
+        const look = action => document.querySelector(`[data-action=${action}]`)?.textContent.trim();
+        for (let i=0; i<60 && look('beginPair')!=='Reconnect trainer'; i++) await new Promise(r=>setTimeout(r,100));
+        if (look('beginPair')!=='Reconnect trainer') throw Error('The trainer was forgotten: ' + look('beginPair'));
+        document.querySelector('[data-action=devices]').click();
+        const row = document.querySelector('.device-row').textContent;
+        if (!row.includes('KICKR test') || look('trainer')!=='Reconnect' || look('newTrainer')!=='Choose another trainer' || look('strap')!=='Pair')
+          throw Error('Unexpected device list: ' + document.getElementById('sheet').textContent);
+        return true;
+        """, arguments: [:], in: nil, in: .page) { result in
+            if case .failure(let error) = result { self.finish("after a reload: " + error.localizedDescription) }
+            self.finish(nil)
         }
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
         let origin = message.frameInfo.securityOrigin
-        guard let body = message.body as? [String: Any], body["command"] as? String == "screen",
+        guard let body = message.body as? [String: Any], let command = body["command"] as? String,
+              ["screen", "getDevices"].contains(command),
               site.accepts(scheme: origin.protocol, host: origin.host, port: origin.port) else {
             finish("unexpected hardware or share request, or a wrong origin")
         }
-        replyHandler(nil, nil)
+        replyHandler(command == "getDevices" ? paired : nil, nil)
     }
 }
 

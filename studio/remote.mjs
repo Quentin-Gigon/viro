@@ -69,7 +69,7 @@ function chooser(press) {
     text('homeTrainer', v.ready ? v.trainer + ' connected' : 'No trainer connected');
     text(
       'homeTitle',
-      v.done ? 'Ride ended' : v.ready ? 'Choose your ride' : v.known ? 'Trainer disconnected' : 'Connect the trainer',
+      v.done ? 'Ride ended' : v.ready ? 'Choose your ride' : v.known ? 'Reconnect the trainer' : 'Connect the trainer',
     );
     text(
       'homeText',

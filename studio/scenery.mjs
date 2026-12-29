@@ -63,28 +63,47 @@ function course(theme) {
   return { alpine, hills, lake, night, x, y, slope, span, ground };
 }
 
+// How much of the trees' shade falls on a point, read from the sun-depth atlas that drawShadowMap() bakes.
+const shadeLookup = (name, bias = .00062) => `
+uniform sampler2D shadeMap;
+uniform mat4 lightSpace;
+uniform float slideZ, texel;
+float ${name}(vec3 world) {
+  vec3 p = (lightSpace * vec4(world.x,world.y,world.z-slideZ,1.)).xyz * .5 + .5;
+  float w = 1.-smoothstep(.37,.498,max(abs(p.x-.5),abs(p.y-.5)));
+  if (w<=0.) return 0.;
+  vec2 grid=p.xy/texel-.5;
+  vec2 base=(floor(grid)+.5)*texel;
+  vec2 f=fract(grid);
+  float z=p.z-${bias};
+  float a=step(texture2D(shadeMap,base).r,z);
+  float b=step(texture2D(shadeMap,base+vec2(texel,0.)).r,z);
+  float c=step(texture2D(shadeMap,base+vec2(0.,texel)).r,z);
+  float d=step(texture2D(shadeMap,base+vec2(texel)).r,z);
+  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
+}
+`;
+// Broken shadows painted along the road. They follow the terrain in world space and stay put when the rider stops.
+const dappleLookup = hills => `
+float dappled(float x, float z) {
+  float shade = texture2D(weather,vec2(x*.025,(z+1.58*x)/48.)).r;
+  float branch = texture2D(weather,vec2(x*.077,(z+1.58*x)/16.)).g;
+  return ${hills ? 'smoothstep(.41,.66,shade*.68+branch*.32)' : 'smoothstep(.53,.79,shade*.79+branch*.21)*.51'};
+}
+`;
+// What shade multiplies the ground by, and how much of it a tree's shadow brings.
+const shadeTint = [.525,.641,.759], treeWeight = .94;
+
 // A common aerial perspective ties the 3D roadside to the distant alpine layers.
 const atmosphere = `
 uniform float clockTime, rideZ, maxRange, snowLine;
 uniform vec2 sun;
 uniform sampler2D weather, surface;
 #ifdef CAST_SHADOWS
-  uniform sampler2D shadeMap;
-  uniform mat4 lightSpace;
-  uniform float slideZ, texel;
+${shadeLookup('treeShade')}
   float underTree(vec3 world) {
-    vec3 p = (lightSpace * vec4(world.x,world.y,world.z-slideZ,1.)).xyz * .5 + .5;
-    float w = 1.-smoothstep(.37,.498,max(abs(p.x-.5),abs(p.y-.5)));
-    w *= 1.-smoothstep(31.,58.,length(world-cameraPosition));
-    if (w<=0.) return 0.;
-    vec2 grid=p.xy/texel-.5;
-    vec2 base=(floor(grid)+.5)*texel;
-    vec2 f=fract(grid);
-    float a=step(texture2D(shadeMap,base).r,p.z-.00062);
-    float b=step(texture2D(shadeMap,base+vec2(texel,0.)).r,p.z-.00062);
-    float c=step(texture2D(shadeMap,base+vec2(0.,texel)).r,p.z-.00062);
-    float d=step(texture2D(shadeMap,base+vec2(texel)).r,p.z-.00062);
-    return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
+    float near = 1.-smoothstep(31.,58.,length(world-cameraPosition));
+    return near>0. ? treeShade(world)*near : 0.;
   }
 #endif
 float square(float x) { return x*x; }
@@ -127,16 +146,38 @@ varying vec2 screenPoint;
 uniform sampler2D mountains, city, clouds;
 uniform vec3 disk;
 uniform float peakHeight, ridgeYaw, townYaw, waterDepth;
-// Taper the last few degrees of an ultrawide view into the angular map.
-// The painted panorama covers the view ahead. A camera looking back, such
-// as the front view, sees it mirrored about the rider's side axis, which
-// keeps the lake and the ridges on the same side as the road geometry.
-float panoramaU(float angle) {
-  angle = mod(angle+3.14159265,6.2831853)-3.14159265;
-  if (abs(angle) > 1.5707963) angle = sign(angle)*(3.14159265-abs(angle));
-  float edge = max(0.,abs(angle)-1.29);
-  float mapped = min(abs(angle),1.29)+.285*(1.-exp(-edge/.285));
+// Angles run from straight up the road, positive to the right. behind() counts from straight back instead.
+float ahead(float angle) { return mod(angle+3.14159265,6.2831853)-3.14159265; }
+float behind(float angle) { return mod(angle,6.2831853)-3.14159265; }
+// The painted panorama covers the half ahead. Taper the last few degrees of an ultrawide view into it.
+float frontU(float angle) {
+  float edge = max(0.,abs(angle)-1.38);
+  float mapped = min(abs(angle),1.38)+.2*(1.-exp(-edge/.2));
   return .5+sign(angle)*mapped/3.2;
+}
+// The half behind shows its right-hand end once more, turned round, wider and lower, so that a camera that looks back
+// meets other peaks. The shore there only has the houses from the edge of town, back and forth, and none of the churches.
+float rearU(float angle) { return .745-.24*sin(clamp(angle*.75,-1.5707963,1.5707963)); }
+float shoreU(float angle) { return .62+.36*abs(fract(angle*.434+.33)*2.-1.); }
+vec4 ridge(float u, float y, float size) {
+  #if defined(ALPINE) || defined(NIGHT)
+    // This atlas extends beneath the horizon to a second wooded valley.
+    float v = (.25 + .7*(y>0. ? y/size : y)/peakHeight)/.9;
+  #else
+    float v = y/(size*peakHeight);
+  #endif
+  // The highest peak touches the top of its picture. Nothing stands above it.
+  return texture2D(mountains,clamp(vec2(u,v),vec2(.001),vec2(.999)))*(1.-smoothstep(.98,.999,v));
+}
+// Beside the rider, where the two halves meet, the ridges of both run out into foothills.
+vec4 ridges(float angle, float y) {
+  float front = ahead(angle), back = behind(angle), side = abs(front);
+  float low = max(smoothstep(.95,1.5,side)*step(side,1.5707963),smoothstep(.95,1.5,abs(back))*step(1.5707963,side));
+  float crag = low>0. ? .5*low*(texture2D(weather,vec2(angle*1.27323954,.37)).r-.5) : 0.;
+  vec4 c = vec4(0.);
+  if (side<1.75) c = ridge(frontU(front),y,mix(1.,.28,smoothstep(.95,1.5,side))+crag)*(1.-smoothstep(1.4,1.75,side));
+  if (side>1.1) c += ridge(rearU(back),y,mix(.86,.28,smoothstep(.95,1.5,abs(back)))+crag)*smoothstep(1.1,1.4,side)*(1.-c.a);
+  return c;
 }
 float hash(vec2 p) {
   vec2 q = fract(p * vec2(.317897,.768319) + p.yx * vec2(.11349,.22411));
@@ -166,6 +207,7 @@ vec3 aurora(vec2 sky, float f, float phase, float h) {
   gradient = mix(gradient, vec3(.58,.24,1.), smoothstep(.126,.237,offset));
   return gradient*light + vec3(.21,.076,.43)*exp(-square((offset-.21)*6.7))*.32;
 }
+vec3 curtains(vec2 sky) { return aurora(sky,1.35,.11,.225)*.95 + aurora(sky,1.72,1.7,.368)*.63; }
 #endif
 vec3 horizon(vec2 a, float reflection) {
   float e = max(0.,a.y);
@@ -173,23 +215,23 @@ vec3 horizon(vec2 a, float reflection) {
     // Compress the lower wooded slopes into the valley floor.
     float valley = .123;
     e = a.y > valley ? a.y : valley * exp((a.y-valley)/valley);
-    float contour = texture2D(weather,vec2(a.x*.38,a.y*.51)).r;
+    // Patterns repeat a whole number of times all the way round, or they would not meet straight behind.
+    float contour = texture2D(weather,vec2(a.x*.31830989,a.y*.51)).r;
     e += (contour-.5)*.036*(1.-smoothstep(-.18,.017,a.y));
   #endif
   float diskR = length((screenPoint - disk.xy) * vec2(disk.z, 1.))*.5;
   float r = length((a-sun)*vec2(.98,1.));
-  vec2 cuv = vec2(panoramaU(a.x+ridgeYaw), e/peakHeight);
-  #if defined(ALPINE) || defined(NIGHT)
-    // This atlas extends beneath the horizon to a second wooded valley.
-    cuv.y = (.25 + .7*a.y/peakHeight)/.9;
-  #endif
-  vec4 range = texture2D(mountains, clamp(cuv,vec2(.001),vec2(.999)));
+  vec4 range = ridges(a.x+ridgeYaw,e>0. ? e : a.y);
   #ifdef NIGHT
     vec3 sky = mix(vec3(.132,.245,.39),vec3(.016,.032,.117),smoothstep(.03,.58,e));
-    float dust = texture2D(weather, a*vec2(.55,.91)).r;
-    sky += vec3(.07,.064,.12)*dust*exp(-square((e+.22*a.x-.4)*7.4));
+    float dust = texture2D(weather, a*vec2(.47746483,.91)).r;
+    sky += vec3(.07,.064,.12)*dust*exp(-square((e+.22*sin(a.x)-.4)*7.4));
     sky += min(1.,stars(a,97.,.929)*1.45+stars(a,232.,.976)) * vec3(.93,.95,1.);
-    sky += aurora(a,1.35,.11,.225)*.95 + aurora(a,1.72,1.7,.368)*.63;
+    // The curtains never repeat, so straight behind their two ends fade into each other.
+    vec3 glow = curtains(a);
+    float end = smoothstep(2.64159265,3.64159265,abs(a.x));
+    if (end>0.) glow = mix(glow,curtains(vec2(a.x-sign(a.x)*6.2831853,a.y)),end);
+    sky += glow;
     sky += vec3(.41,.62,.92)*(.34*exp(-r*21.)+.115*exp(-r*5.2));
     sky = mix(sky, vec3(.98,.995,1.), 1.-smoothstep(.017,.0185,diskR));
     float lum = dot(range.rgb,vec3(.25,.55,.2));
@@ -201,7 +243,10 @@ vec3 horizon(vec2 a, float reflection) {
       vec3 sky = mix(vec3(1.,.807,.619),vec3(.119,.472,.706),smoothstep(.057,.55,e));
     #endif
     float drift = .036*sin(clockTime*.0022)+.011*sin(clockTime*.0051);
-    vec3 cloud = texture2D(clouds,vec2(.05+.90*panoramaU(a.x)+drift,clamp(e*1.31,.002,.999))).rgb;
+    float rear = smoothstep(1.2,1.9,abs(ahead(a.x))), row = clamp(e*1.31,.002,.999);
+    vec3 cloud = mix(
+      texture2D(clouds,vec2(.05+.90*frontU(ahead(a.x))+drift,row)).rgb,
+      texture2D(clouds,vec2(.05+.90*rearU(behind(a.x))+drift,row)).rgb,rear);
     vec3 pale = mix(vec3(.545,.627,.731),vec3(1.,.973,.897),cloud.g);
     pale += vec3(.15,.046,-.034)*exp(-r*3.8);
     sky = mix(sky,pale,cloud.r*.89);
@@ -211,7 +256,7 @@ vec3 horizon(vec2 a, float reflection) {
   #endif
   vec3 c = sky*(1.-range.a)+range.rgb;
   #ifdef HILLS
-    vec2 q = vec2(a.x*1.12,a.y*2.26);
+    vec2 q = vec2(a.x*1.11408460,a.y*2.26);
     vec3 noise = texture2D(weather,q).rgb;
     float ridge = -.035+.028*sin(9.*a.x)+.058*(contour-.5)+.007*noise.b;
     vec3 forest = mix(vec3(.099,.268,.259),vec3(.397,.512,.288),noise.g);
@@ -226,7 +271,9 @@ vec3 horizon(vec2 a, float reflection) {
     c = mix(c,mix(valleyColor,vec3(.717,.805,.86),.48),1.-smoothstep(-.146,-.086,a.y));
   #endif
   #ifdef CITY
-    vec4 port = texture2D(city, vec2(panoramaU(a.x+townYaw),clamp(e*6.55,.004,.997)));
+    // The old town lies ahead. Behind the rider only villages line the shore.
+    float shore = a.x+townYaw, past = smoothstep(1.35,1.7,abs(ahead(shore))), roof = clamp(e*6.55,.004,.997);
+    vec4 port = mix(texture2D(city,vec2(frontU(ahead(shore)),roof)),texture2D(city,vec2(shoreU(behind(shore)),roof)),past);
     port.rgb = mix(port.rgb, vec3(.89,.817,.696)*port.a, .27+.14*reflection);
     c = c*(1.-port.a)+port.rgb;
   #endif
@@ -239,7 +286,9 @@ vec3 horizon(vec2 a, float reflection) {
 void main() {
   vec3 ray = normalize(viewRay);
   float elevation = ray.y/length(ray.xz);
-  float azimuth = atan(ray.x, -ray.z);
+  // Measured from where the camera looks, so that the angle never jumps inside the picture.
+  vec2 look = vec2(-viewMatrix[0][2],viewMatrix[2][2]), way = vec2(ray.x,-ray.z);
+  float azimuth = atan(look.x,look.y)+atan(way.x*look.y-way.y*look.x,dot(way,look));
   vec2 a = vec2(azimuth,elevation);
   #ifdef LAKE
     float waterline = -waterDepth/612.;
@@ -311,6 +360,11 @@ varying vec3 tint, world;
 uniform vec3 rider;
 varying vec2 track;
 const float verge = ${roadRadius};
+#ifdef HILLS
+${dappleLookup(true)}
+#else
+${dappleLookup(false)}
+#endif
 float strip(float delta, float width) {
   float aa = clamp(fwidth(delta)*.55,.001,.37);
   return 1.-smoothstep(width-aa,width+aa,abs(delta));
@@ -413,23 +467,18 @@ void main() {
       turf = vec3(.393,.545,.699)*(.91+grass*.28)+lamp*vec3(.527,.19,.024);
     #endif
     #ifdef LAKE
-      if (x < -3.44) turf = vec3(.411,.403,.375) * (.61+.74*blades.b);
+      vec3 quay = vec3(.411,.403,.375) * (.61+.74*blades.b);
+      #ifdef NIGHT
+        quay *= vec3(.27,.4,.62);
+      #endif
+      if (x < -3.44) turf = quay;
     #endif
     float edge = smoothstep(verge+.083,verge+.445,r+(grain.g-.5)*.29+(blades.g-.5)*.48);
     if (r >= verge+.56) c = turf;
     else c = mix(c,turf,edge);
   }
   #ifndef NIGHT
-    // Broken shadows follow the terrain in world space and remain still
-    // when the rider stops.
-    float shade = texture2D(weather,vec2(x*.025,(z+1.58*x)/48.)).r;
-    float branch = texture2D(weather,vec2(x*.077,(z+1.58*x)/16.)).g;
-    #ifdef HILLS
-      float dapple = smoothstep(.41,.66,shade*.68+branch*.32);
-    #else
-      float dapple = smoothstep(.53,.79,shade*.79+branch*.21)*.51;
-    #endif
-    c = mix(c, c*vec3(.525,.641,.759)+vec3(.009,.014,.02), max(dapple,shadow*.94));
+    c = mix(c, c*vec3(${shadeTint})+vec3(.009,.014,.02), max(dappled(x,z),shadow*${treeWeight}));
   #endif
   gl_FragColor = vec4(aerial(c,world),1.);
 }
@@ -621,15 +670,16 @@ function terrain(b, route, origin, low) {
   }
 }
 
-// Front, sides and lid of a roadside object. The rider never sees the
-// underside or far face of a closed house.
+// Sides and lid of a roadside object. Nobody sees the underside. The far face
+// catches the sun, and shows when the camera looks back at the rider.
 function box(b, x,y,z, w,h,d, c, roof = c) {
   const left=x-w*.5, right=x+w*.5, front=z+d*.5, back=z-d*.5, top=y+h;
   const a=[left,y,front], A=[left,top,front], B=[right,top,front], C=[right,top,back], D=[left,top,back];
-  const v=[right,y,front];
+  const v=[right,y,front], e=[left,y,back], f=[right,y,back];
   b.quad(a,v,B,A,c,.83);
-  b.quad(a,A,D,[left,y,back],c,1.06);
-  b.quad(v,[right,y,back],C,B,c,.68);
+  b.quad(a,A,D,e,c,1.06);
+  b.quad(v,f,C,B,c,.68);
+  b.quad(f,e,D,C,c,.96);
   b.quad(A,B,C,D,roof,1.14);
 }
 
@@ -856,10 +906,10 @@ function chalet(b,glow,route,origin,plot,low) {
       block(u,h+roofHeight*t+.004,z-depth*.5,.044,.034,depth,mul(c,.90));
     }
   };
-  const window=(x,y,z,side=false,blind=true)=>{
+  const window=(x,y,z,side=false,blind=true,out=1)=>{ // out: -1 on the wall at the back
     const panel=(dx,dy,offset,w,h,c)=>side
       ? block(x-offset,y+dy,z+dx,.055,h,w,c)
-      : block(x+dx,y+dy,z+offset,w,h,.055,c);
+      : block(x+dx,y+dy,z+out*offset,w,h,.055,c);
     panel(0,-.079,.015,1.07,1.47,trim);
     panel(0,.02,.058,.906,1.247,glass);
     panel(0,.02,.101,.059,1.243,trim);
@@ -870,7 +920,7 @@ function chalet(b,glow,route,origin,plot,low) {
     }
     panel(0,-.118,.117,1.22,.112,oak);
     if (route.night) {
-      const [u,v,t]=at(x-(side ? .17 : 0),y+.666,z+(side?0:.17));
+      const [u,v,t]=at(x-(side ? .17 : 0),y+.666,z+(side?0:out*.17));
       glow.card(u,v-1.35,t,2.7,2.7,[.79,.335,.078],0,0,1,1);
     }
   };
@@ -880,6 +930,7 @@ function chalet(b,glow,route,origin,plot,low) {
   block(0,.18,0,2*W+.094,.143,2*D+.096,oak);
   const attic=chapel?plaster:wood;
   b.tri(at(-W,H,D),at(W,H,D),at(0,H+rise,D),attic,.78);
+  b.tri(at(W,H,-D),at(-W,H,-D),at(0,H+rise,-D),attic,.92);
   if (!chapel) {
     if (!timberHome) block(0,H-2.37,0,2*W+.064,2.382,2*D+.07,wood);
     if (!low) for (let j=0;j<(timberHome?16:9);j++) {
@@ -900,6 +951,7 @@ function chalet(b,glow,route,origin,plot,low) {
   for (const a of [-1,1]) {
     window(a*W*.61,1.04,D+.108,false,!chapel);
     if (a===1) for (const z of [-2.48,.035,2.51]) window(-W-.092,1.045,z,true,!chapel);
+    window(a*W*.5,chapel?1.04:timberHome?3.21:3.674,-D-.108,false,false,-1);
   }
   block(0,.292,D+.107,1.357,2.244,.144,trim);
   block(0,.292,D+.193,1.13,2.121,.111,oak);
@@ -1144,6 +1196,7 @@ export function createScenery(canvas, options = {}) {
     horizonShift:{value:0}, snowLine:{value:0},
     shadeMap:{value:shadeMap?.depthTexture || null}, lightSpace:{value:new THREE.Matrix4()},
     texel:{value:1/shadowSize}, slideZ:{value:0}, rider:{value:new THREE.Vector3()},
+    lane:{value:new THREE.Vector3()}, // the middle of the road at the rider: x, slope and span
     peakHeight:{value:alpine ? .54 : night ? .383 : hills ? .235 : .339},
     ridgeYaw:{value:0},townYaw:{value:0},
     mountains:bitmap(alpine||night?'silvretta':'oberland',false,true),
@@ -1237,25 +1290,21 @@ export function createScenery(canvas, options = {}) {
   sunLight.position.copy(sunward);
   const skyLight = new THREE.HemisphereLight(night?0x5a7cb0:0xe3efff, night?0x141c2a:0x8f9670, night?.85:1.75);
   scene.add(sunLight,skyLight);
-  const riders = createRiders(scene,{low,shadow:night?[.72,.77,.84]:[.53,.64,.76],shade:shadows?{
-    uniforms:{shadeMap:shared.shadeMap,lightSpace:shared.lightSpace,slideZ:shared.slideZ,texel:shared.texel},
-    tint:[.525,.641,.759],
-    glsl:`uniform sampler2D shadeMap;
-uniform mat4 lightSpace;
-uniform float slideZ, texel;
-float sceneShade(vec3 world) {
-  vec3 p = (lightSpace * vec4(world.x,world.y,world.z-slideZ,1.)).xyz * .5 + .5;
-  float w = 1.-smoothstep(.37,.498,max(abs(p.x-.5),abs(p.y-.5)));
-  if (w<=0.) return 0.;
-  vec2 grid=p.xy/texel-.5;
-  vec2 base=(floor(grid)+.5)*texel;
-  vec2 f=fract(grid);
-  float a=step(texture2D(shadeMap,base).r,p.z-.0009);
-  float b=step(texture2D(shadeMap,base+vec2(texel,0.)).r,p.z-.0009);
-  float c=step(texture2D(shadeMap,base+vec2(0.,texel)).r,p.z-.0009);
-  float d=step(texture2D(shadeMap,base+vec2(texel)).r,p.z-.0009);
-  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
-}`}:null});
+  const atlas = {shadeMap:shared.shadeMap,lightSpace:shared.lightSpace,slideZ:shared.slideZ,texel:shared.texel};
+  const riders = createRiders(scene,{low,shadow:night?[.72,.77,.84]:[.53,.64,.76],
+    shade:shadows?{uniforms:atlas,tint:shadeTint,glsl:shadeLookup('sceneShade',.0009)}:null,
+    // By day the road under the rider is dappled, and under the trees it is shaded too.
+    ground:night?null:{
+      uniforms:{...(shadows?atlas:{}),weather:shared.weather,rideZ:shared.rideZ,lane:shared.lane},
+      tint:shadeTint,
+      glsl:`uniform sampler2D weather;
+uniform float rideZ;
+uniform vec3 lane;
+${dappleLookup(hills)}${shadows ? shadeLookup('treeShade') : ''}
+float groundShade(vec3 world) {
+  float dapple = dappled((world.x-lane.x+lane.y*world.z)/lane.z, rideZ-world.z);
+  return ${shadows ? `max(dapple,treeShade(world)*${treeWeight})` : 'dapple'};
+}`}});
   const rider = riders.spawn({color:0xd52b1e}), ghost = riders.spawn({ghost:true});
   const rig = createRig();
   const contact = new THREE.Vector3(), travel = new THREE.Vector3();
@@ -1316,7 +1365,8 @@ float sceneShade(vec3 world) {
       const s=d-z, r=(x-route.x(s))/route.span(s);
       return max(route.ground(s,r), lake ? waterY : -1e9);
     };
-    const shot = rig.place(view,bike,eye,{dt,reduced:quiet||frame.still,floor:terrainAt,aspect:ratio,fov:camera.fov});
+    const shot = rig.place(view,bike,eye,{dt,reduced:quiet||frame.still,floor:terrainAt,aspect:ratio,fov:camera.fov,
+      road:m=>along(d+m),speed:frame.speed});
     camera.position.set(shot.position.x,shot.position.y,shot.position.z);
     camera.lookAt(shot.target.x,shot.target.y,shot.target.z);
     camera.updateMatrixWorld();
@@ -1338,9 +1388,13 @@ float sceneShade(vec3 world) {
         dt,sun:sunward,camera:camera.position});
     }
     shared.rider.value.set(bx,by+1.62,0);
+    shared.lane.value.set(route.x(d),route.slope(d),route.span(d));
     const sun = shared.sun.value;
-    marker.set(sin(sun.x),sun.y-riseAngle,-cos(sun.x)).add(camera.position).project(camera);
-    shared.disk.value.set(marker.x,marker.y,ratio);
+    marker.set(sin(sun.x),sun.y-riseAngle,-cos(sun.x)).add(camera.position).applyMatrix4(camera.matrixWorldInverse);
+    // Behind the camera it would come out as a second sun, on the other side of the sky.
+    const seen = marker.z<0;
+    marker.applyMatrix4(camera.projectionMatrix);
+    shared.disk.value.set(seen?marker.x:9,marker.y,ratio);
     shared.clockTime.value=t;
     shared.horizonShift.value=riseAngle;
     shared.snowLine.value=snow;

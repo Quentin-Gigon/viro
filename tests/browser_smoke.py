@@ -242,8 +242,16 @@ def test_all(playwright, folder):
     coach("ride", "today", "Updated", "12@110/Test", "--mode", "erg", "--slot", "2")
     p.reload()
     expect(p.locator("h1")).to_have_text("Updated")
+    # As in the Viro app, what the rider paired before the reload is still known. No list of devices opens for it.
+    expect(action(p, "beginPair")).to_have_text("Reconnect trainer")
+    press(p, "devices")
+    expect(p.locator(".device-row").first).to_contain_text("KICKR CORE test")
+    expect(action(p, "trainer")).to_have_text("Reconnect")
+    expect(action(p, "newTrainer")).to_have_text("Choose another trainer")
+    press(p, "close")
     press(p, "beginPair")
     expect(action(p, "start")).to_be_visible()
+    assert p.evaluate("testBike.requests.length") == 0
     press(p, "start")
     pedal(p)
     wait_packet(p, "testBike.writes.some(b=>b[0]===5)")
@@ -1040,7 +1048,7 @@ def test_every_button(p, remote, coach):
 def test_start_from_phone(p, remote, coach):
     """Choose and start rides on the phone. The rider screen is touched once, to choose the trainer."""
     coach("ride", "today", "From the phone", "600@150/Steady", "--slot", "9")
-    p.evaluate("localStorage.removeItem('sihl-route')")
+    p.evaluate("localStorage.removeItem('sihl-route');localStorage.removeItem('sihl-trainer')")
     p.reload()
     p.evaluate("testBike.zwift='absent'")
     expect(p.locator("h1")).to_have_text("From the phone")
@@ -1114,7 +1122,7 @@ def test_start_from_phone(p, remote, coach):
     pedal(p, 0, 0)
     p.evaluate("testBike.disconnect('bars')")
     p.evaluate("testBike.writes=[];testBike.away.add('trainer');testBike.disconnect()")
-    expect(remote.locator("#homeTitle")).to_have_text("Trainer disconnected")
+    expect(remote.locator("#homeTitle")).to_have_text("Reconnect the trainer")
     expect(remote.locator("#homeStart")).to_have_text("Reconnect and start")
     remote.locator("#homeStart").click()
     expect(remote.locator("#homeText")).to_contain_text("Bluetooth lost the device")
@@ -1159,7 +1167,9 @@ def test_start_from_phone(p, remote, coach):
     p.reload()
     p.evaluate("testBike.zwift='absent'")
     expect(p.locator("h1")).to_have_text("Changed")
-    expect(remote.locator("#remoteHome")).to_be_visible()
+    # Where the trainer is still known after a reload, as in the Viro app, the phone can start at once.
+    expect(remote.locator("#homeTitle")).to_have_text("Reconnect the trainer")
+    expect(remote.locator("#homeStart")).to_be_enabled()
     press(p, "devices")
     press(p, "trainer")
     expect(remote.locator("#homeTitle")).to_have_text("Choose your ride")

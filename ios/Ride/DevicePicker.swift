@@ -19,9 +19,10 @@ final class DevicePicker: UITableViewController {
     private let scope: String
     private var status = "Wake your device and keep it nearby."
 
-    init(site: String, request: DeviceRequest) {
-        self.site = site
-        scope = request.permissionText + " Access lasts for this page only."
+    init(site: TrustedSite, request: DeviceRequest) {
+        self.site = site.label
+        scope = request.permissionText + (site.isBuiltIn
+            ? " Viro remembers the device for your next rides." : " Access lasts for this page only.")
         super.init(style: .insetGrouped)
         title = "Choose a device"
         navigationItem.leftBarButtonItem = UIBarButtonItem(

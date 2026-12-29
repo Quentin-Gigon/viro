@@ -1,5 +1,5 @@
 import { $, button, icon, tool, modal, close, toast, esc, download, mark, modes, km, num } from './ui.mjs';
-import { Trainer, HeartStrap, bluetoothError } from './bluetooth.mjs';
+import { Trainer, HeartStrap, bluetoothError, recall } from './bluetooth.mjs';
 import { Bars } from './controls.mjs';
 import { getCourses, parseGpx } from './routes.mjs';
 import { library, locked, parseZwo, buildZwo, timeText, validateSteps } from './workouts.mjs';
@@ -171,7 +171,7 @@ async function refresh(force = false, quiet = false) {
     s.offline = true;
     s.local = await localRides().catch(() => []);
     paint();
-    if (!quiet) toast('Coach connection unavailable. Check Tailscale. Previews still work.');
+    if (!quiet) toast(e.status ? e.message : 'Coach connection unavailable. Check Tailscale. Previews still work.');
   } finally {
     refreshing = false;
   }
@@ -296,8 +296,8 @@ async function finished(ride, released, discarded = false) {
 }
 async function pair(which) {
   if (pairing) return;
-  const device = which === 'bars' ? s.bars : which === 'strap' ? s.strap : s.trainer;
-  const useExisting = !!navigator.bluetooth?.getDevices && !!readTrainerId() && which !== 'newTrainer';
+  const other = which.startsWith('new'); // not the one chosen before
+  const device = { bars: s.bars, newBars: s.bars, strap: s.strap, newStrap: s.strap }[which] || s.trainer;
   pairing = true;
   if (which === 'beginPair' && hasConflict()) {
     pairing = false;
@@ -306,12 +306,13 @@ async function pair(which) {
   }
   let startAfter = false;
   try {
-    if (device.dev && which !== 'newTrainer') {
+    if (device.dev && !other) {
       await device.disconnect();
       if (device === s.trainer) s.mode = s.plan.mode;
     } else {
-      const again = which === 'beginPair' && device.known;
-      const promise = again ? device.rejoin() : device.pair(useExisting);
+      if (!other) await recall(device); // Bluetooth may have been off when Viro opened
+      const again = !other && device.known;
+      const promise = again ? device.rejoin() : device.pair();
       const target = document.querySelector('[data-action="' + which + '"]');
       if (target) {
         target.disabled = true;
@@ -337,13 +338,6 @@ async function pair(which) {
     pairing = false;
   }
   if (startAfter) await start(false);
-}
-function readTrainerId() {
-  try {
-    return localStorage.getItem('sihl-trainer');
-  } catch {
-    return null;
-  }
 }
 function editorRow(step = { label: 'Steady', seconds: 300, from: 110, to: 110 }) {
   return `<div class="editor-row">
@@ -544,7 +538,9 @@ async function act(a, id, el) {
     case 'beginPair':
     case 'newTrainer':
     case 'bars':
+    case 'newBars':
     case 'strap':
+    case 'newStrap':
       await pair(a);
       break;
     case 'coach':
@@ -812,6 +808,7 @@ async function init() {
   s.courses = await getCourses();
   stravaReady();
   await refresh();
+  recall(s.trainer, s.strap, s.bars).then((any) => any && paint());
   if (location.pathname === '/remote') remotePage();
   if (s.local.length)
     retryPending().then((n) => {

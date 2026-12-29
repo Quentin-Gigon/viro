@@ -53,7 +53,7 @@ export function buttonBits(d) {
 export class Bars extends Accessory {
   // press({ button, action }) runs once for each button as it goes down. action is null where Viro does nothing.
   constructor(press, change, say) {
-    super('Handlebars', change, say);
+    super('bars', 'Handlebars', change, say);
     this.press = press;
   }
   reset() {
