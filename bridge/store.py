@@ -210,7 +210,6 @@ def metrics(samples):
 def feedback(values):
     return dict(
         rpe=num(values.get("rpe"), 1, 10, "effort", True),
-        pain=num(values.get("pain"), 0, 10, "pain", True),
         note=short(values.get("note", ""), 400),
     )
 

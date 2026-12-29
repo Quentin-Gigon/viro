@@ -200,7 +200,6 @@ def test_all(playwright, folder):
             # Course positions are on by default: the Zürich ride starts near Bürkliplatz.
             assert "<Position><LatitudeDegrees>47.36" in out.read_text()
     p.fill("[name=rpe]", "3")
-    p.fill("[name=pain]", "0")
     p.fill("[name=note]", "Felt good <test>")
     p.locator("#feedbackForm [type=submit]").click()
     expect(p.locator(".ride-row")).to_have_count(1)

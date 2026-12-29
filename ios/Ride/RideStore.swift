@@ -130,7 +130,6 @@ final class RideStore {
 
     private static func feedback(_ values: [String: Any]) throws -> [String: Any] {
         ["rpe": try optional(values["rpe"], 1, 10, "effort"),
-         "pain": try optional(values["pain"], 0, 10, "pain"),
          "note": try short(values["note"] ?? "", 400)]
     }
 

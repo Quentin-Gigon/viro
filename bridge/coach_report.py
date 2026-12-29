@@ -74,7 +74,6 @@ def merge_sihl(workouts, path=DEFAULT_DB):
                 ("avgRpm", "{:.0f} rpm"),
                 ("onTarget", "{:.0f}% on target"),
                 ("rpe", "effort {}/10"),
-                ("pain", "back {}/10"),
             ):
                 if s.get(key) is not None:
                     info.append(pattern.format(s[key]))

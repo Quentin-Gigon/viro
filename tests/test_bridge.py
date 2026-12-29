@@ -190,15 +190,15 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(original["np"], 120)
         self.assertEqual(original["onTarget"], 100)
         self.assertNotIn("private", original)
-        saved = store.annotate(r["id"], dict(rpe=2, pain=0, note="  Enjoyed\nit!"))
+        saved = store.annotate(r["id"], dict(rpe=2, note="  Enjoyed\nit!"))
         self.assertEqual(store.save_ride(r), saved)
         self.assertEqual(len(store.agenda()["history"]), 1)
-        self.assertEqual(store.get_ride(r["id"])["pain"], 0)
+        self.assertEqual(store.get_ride(r["id"])["rpe"], 2)
         self.assertEqual(saved["note"], "Enjoyed it!")
         self.assertNotIn("latitude", store.get_ride(r["id"])["samples"][2])
         self.assertEqual(store.get_ride(r["id"])["samples"][0]["block"], "Start")
         with self.assertRaises(ValueError):
-            store.annotate(r["id"], dict(pain=12))
+            store.annotate(r["id"], dict(rpe=12))
         with self.assertRaisesRegex(ValueError, "in use"):
             store.save_ride(dict(r, startedAt=r["startedAt"] - 1000))
         self.assertEqual(store.agenda()["history"], [saved])
@@ -230,7 +230,7 @@ class BridgeTests(unittest.TestCase):
 
     def test_apple_garmin_and_coach_count_one_session(self):
         r = workout()
-        store.save_ride(dict(r, pain=0, rpe=3, note="Nice ride"))
+        store.save_ride(dict(r, rpe=3, note="Nice ride"))
         start = r["startedAt"] / 1000
         watch = dict(
             start=start - 2,
@@ -247,7 +247,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(len(merged), 1)
         self.assertEqual(merged[0]["src"], "Garmin+Apple+Viro")
         self.assertEqual((merged[0]["hr"], merged[0]["np"], merged[0]["m"]), (128, 120, 400))
-        for detail in ("effort 3/10", "back 0/10", "100% on target", "Nice ride"):
+        for detail in ("effort 3/10", "100% on target", "Nice ride"):
             self.assertIn(detail, merged[0]["sihl"])
         separate = coach_report.merge_sihl([dict(watch, sport="running")], store.DB)
         self.assertEqual(len(separate), 2)
