@@ -39,6 +39,11 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         web.load(URLRequest(url: site.startURL, timeoutInterval: 15))
     }
 
+    /// What a script in the page threw. WebKit's own text only says that there was something.
+    private func reason(_ error: Error) -> String {
+        (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription
+    }
+
     private func finish(_ failure: String?) -> Never {
         try? FileManager.default.removeItem(at: log)
         if let failure { print("App check failed:", failure); exit(1) }
@@ -66,7 +71,9 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         check(typeof navigator.bluetooth?.requestDevice==='function', 'Native bridge unavailable');
         check(!document.querySelector('.pill.warning'), 'The page reports itself offline');
         check(document.querySelector('.under-hero [data-action=remote]'), 'The phone remote is missing');
-        check([...document.querySelectorAll('.hero img, .thumb img')].every(img=>img.naturalWidth), 'Artwork missing');
+        const missing = () => [...document.querySelectorAll('.hero img, .thumb img')].filter(img=>!img.naturalWidth).map(img=>img.src);
+        for(let i=0; i<80 && missing().length; i++) await new Promise(r=>setTimeout(r,120));
+        check(!missing().length, 'Artwork missing: '+missing());
         const get = async path => { const r = await fetch('/api/'+path,{cache:'no-store'}); check(r.ok, 'GET '+path); return r.json(); };
         const post = async (path, body) => {
           const r = await fetch('/api/'+path,{method:'POST',cache:'no-store',body:JSON.stringify(body),headers:{'Content-Type':'application/json'}});
@@ -105,7 +112,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         """, arguments: [:], in: nil, in: .page) { result in
             switch result {
             case .success(let value) where value as? Bool == true: self.checkPhone()
-            case .failure(let error): self.finish(error.localizedDescription)
+            case .failure(let error): self.finish(self.reason(error))
             default: self.finish("no result")
             }
         }
@@ -251,7 +258,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
           throw Error('Unexpected device list: ' + document.getElementById('sheet').textContent);
         return true;
         """, arguments: [:], in: nil, in: .page) { result in
-            if case .failure(let error) = result { self.finish("after a reload: " + error.localizedDescription) }
+            if case .failure(let error) = result { self.finish("after a reload: " + self.reason(error)) }
             self.finish(nil)
         }
     }
