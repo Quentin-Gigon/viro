@@ -24,6 +24,10 @@ Viro is a plain web app with a small Python server. There is no build step and n
 
 `GET /api/live` answers with the ride or preview that is open, and with `null` when nobody is riding, so a script can use it to find a quiet moment for an update or a restart. `GET /api/screen` is for the phone and also shows the home screen before a ride.
 
+### Adding a course
+
+`tools/build_routes.py` turns a road line from BRouter and a national height model into `studio/routes/<id>.json`. `tools/land_use.py` finds the vineyards, villages, woods, lava and sea beside that road for the drawn scenery. A course also needs a picture (`tools/illustrate.py`), road signs (`studio/landmarks.mjs`) and a place in three lists: `ROADS` in `studio/routes.mjs`, `COURSES` in `bridge/store.py` and `courses` in `ios/Ride/RideStore.swift`. `tests/routes.test.mjs` says what is missing. Sources and credits belong in [SOURCES.md](../studio/routes/SOURCES.md).
+
 ### Origins
 
 Viro started as a fork of Jamie Marsland’s [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride). Its original single-page app, sounds, textures, phone-shifter relay and trailer tooling are not part of Viro and were removed from the tree on 2026-12-19. They remain in the git history and in the upstream repository.
@@ -53,7 +57,7 @@ Run these from the project root with Python 3.9+ and Node.js 22+.
 ```sh
 python3 -m unittest discover -s tests
 node --test tests/*.test.mjs ios/Tests/Bridge.test.mjs
-python3 tools/build_swiss_routes.py --check
+python3 tools/build_routes.py --check
 python3 tools/stamp_cache.py --check
 ```
 

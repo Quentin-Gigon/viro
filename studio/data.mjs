@@ -42,30 +42,41 @@ export async function api(path, body, timeout = 9000, last = false) {
     clearTimeout(timer);
   }
 }
-let dbPromise;
-function database() {
-  return (dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('sihl-local', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('rides', { keyPath: 'id' });
+// Imported courses have a database of their own. Nothing about them can then hold up the copy of a ride.
+const databases = { rides: ['sihl-local', 'id'], courses: ['viro-courses', 'key'] };
+const opened = {};
+function database(store) {
+  const [name, keyPath] = databases[store];
+  return (opened[store] ??= new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(store, { keyPath });
     req.onerror = () => reject(req.error);
     req.onsuccess = () => resolve(req.result);
   }));
 }
-async function operation(method, value) {
-  const db = await database();
+async function operation(store, method, value) {
+  const db = await database(store);
   return await new Promise((resolve, reject) => {
-    const tx = db.transaction('rides', method === 'getAll' ? 'readonly' : 'readwrite');
-    const object = tx.objectStore('rides');
+    const tx = db.transaction(store, method === 'getAll' ? 'readonly' : 'readwrite');
+    const object = tx.objectStore(store);
     const request = method === 'getAll' ? object.getAll() : object[method](value);
     tx.oncomplete = () => resolve(request.result);
     tx.onabort = () => reject(tx.error || new Error('Browser storage unavailable'));
   });
 }
-export const localRides = () => operation('getAll');
-export const dropLocal = (id) => operation('delete', id);
+export const localRides = () => operation('rides', 'getAll');
+export const dropLocal = (id) => operation('rides', 'delete', id);
 export function backup(ride, state = 'interrupted') {
   if (ride.source !== 'trainer' || !ride.samples.length) return Promise.resolve();
-  return operation('put', { ...ride, state });
+  return operation('rides', 'put', { ...ride, state });
+}
+// The rider's own courses (parseGpx in routes.mjs), oldest first.
+export const localCourses = async () => (await operation('courses', 'getAll')).sort((a, b) => a.added - b.added);
+export const dropCourse = (key) => operation('courses', 'delete', key);
+export function keepCourse({ key, name, flat, points }) {
+  // Without this a browser may clear what it stores when the disk is nearly full.
+  navigator.storage?.persist?.().catch(() => {});
+  return operation('courses', 'put', { key, name, flat, points, added: Date.now() });
 }
 export async function upload(ride) {
   if (ride.source !== 'trainer') throw new Error('Preview rides are not sent to your coach.');

@@ -47,7 +47,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
     private func finish(_ failure: String?) -> Never {
         try? FileManager.default.removeItem(at: log)
         if let failure { print("App check failed:", failure); exit(1) }
-        print("PASS  Viro inside the app: pages, four courses, artwork, Bluetooth surface, ride log, no network, a phone remote that chooses the ride, and a trainer that outlasts a reload")
+        print("PASS  Viro inside the app: pages, ten courses, artwork, Bluetooth surface, ride log, no network, a phone remote that chooses the ride, and a trainer and an imported course that outlast a reload")
         exit(0)
     }
 
@@ -65,8 +65,8 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         if reloaded { return checkDevices() }
         webView.callAsyncJavaScript("""
         const check = (ok, why) => { if (!ok) throw Error(why); };
-        for(let i=0; i<80 && document.querySelectorAll('.route-card').length<4; i++) await new Promise(r=>setTimeout(r,120));
-        check(document.querySelectorAll('.route-card').length===4, 'Courses failed to load');
+        for(let i=0; i<80 && document.querySelectorAll('.route-card').length<10; i++) await new Promise(r=>setTimeout(r,120));
+        check(document.querySelectorAll('.route-card').length===10, 'Courses failed to load');
         check(location.origin==='viro://app' && isSecureContext, 'Wrong origin');
         check(typeof navigator.bluetooth?.requestDevice==='function', 'Native bridge unavailable');
         check(!document.querySelector('.pill.warning'), 'The page reports itself offline');
@@ -175,7 +175,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
                 // Before a ride the phone shows the app's own home screen. No trainer here, so it cannot start one.
                 try await wait("no home screen on the phone", onPhone, """
                 return !document.getElementById('remoteHome').hidden && document.getElementById('homeTitle').textContent === 'Connect the trainer'
-                  && document.getElementById('homeStart').disabled && document.querySelectorAll('#homeCourse option').length === 4
+                  && document.getElementById('homeStart').disabled && document.querySelectorAll('#homeCourse option').length === 10
                 """)
                 try await wait("the app never saw the phone", inApp,
                                "return document.querySelector('#phoneState').textContent === 'Phone connected. Choose your ride there or here.'")
@@ -240,18 +240,32 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
                 expect(((packet["commands"] as? [[String: Any]])?.first)?["action"] as? String == "resume", "Resume never reached the ride")
                 expect(try await inApp("return document.querySelector('[data-action=beginPair]').textContent.trim() === 'Connect trainer'"), "a trainer nobody chose")
                 _ = try await inApp("localStorage.setItem('sihl-trainer', 'chosen-before'); return true")
+                _ = try await inApp(#"""
+                const point = (lat, ele) => `<trkpt lat="${lat}" lon="8.1"><ele>${ele}</ele></trkpt>`;
+                const files = new DataTransfer();
+                files.items.add(new File([`<gpx><trk><name>My climb</name><trkseg>${point(47.1, 500)}${point(47.11, 560)}</trkseg></trk></gpx>`], 'climb.gpx'));
+                const input = document.getElementById('gpxFile'); input.files = files.files;
+                input.dispatchEvent(new Event('change')); return true
+                """#)
+                try await wait("the imported course never came", inApp, "return document.querySelectorAll('.route-card').length === 11")
+                // It is on the screen a moment before it is on the disk.
+                try await Task.sleep(nanoseconds: 500_000_000)
                 paired = [["id": "chosen-before", "name": "KICKR test"]]
                 reloaded = true
                 web.reload()
             } catch { finish("phone remote: \(error)") }
         }
     }
-    /// The page has been reloaded. The trainer the rider chose before is one tap away, with no pairing sheet.
+    /// The page has been reloaded. The trainer the rider chose before is one tap away, with no pairing sheet, and the
+    /// course they imported is still chosen.
     private func checkDevices() {
         web.callAsyncJavaScript("""
         const look = action => document.querySelector(`[data-action=${action}]`)?.textContent.trim();
         for (let i=0; i<60 && look('beginPair')!=='Reconnect trainer'; i++) await new Promise(r=>setTimeout(r,100));
         if (look('beginPair')!=='Reconnect trainer') throw Error('The trainer was forgotten: ' + look('beginPair'));
+        const course = document.querySelector('.route-card[aria-pressed=true]');
+        if (document.querySelectorAll('.route-card').length!==11 || !course.textContent.includes('My climb'))
+          throw Error('The imported course was forgotten: ' + course.textContent);
         document.querySelector('[data-action=devices]').click();
         const row = document.querySelector('.device-row').textContent;
         if (!row.includes('KICKR test') || look('trainer')!=='Reconnect' || look('newTrainer')!=='Choose another trainer' || look('strap')!=='Pair')

@@ -35,7 +35,7 @@ From the project root:
 ```sh
 python3 -m unittest discover -s tests
 node --test tests/*.test.mjs ios/Tests/Bridge.test.mjs
-python3 tools/build_swiss_routes.py --check
+python3 tools/build_routes.py --check
 python3 tools/stamp_cache.py --check
 ```
 

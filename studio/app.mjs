@@ -1,7 +1,7 @@
-import { $, button, icon, tool, modal, close, toast, esc, download, mark, modes, km, num } from './ui.mjs';
+import { $, button, icon, tool, modal, close, toast, esc, download, mark, modes, km, num, SPAIN } from './ui.mjs';
 import { Trainer, HeartStrap, bluetoothError, recall } from './bluetooth.mjs';
 import { Bars } from './controls.mjs';
-import { getCourses, parseGpx } from './routes.mjs';
+import { getCourses, ownCourse, parseGpx } from './routes.mjs';
 import { library, locked, parseZwo, buildZwo, timeText, validateSteps } from './workouts.mjs';
 import {
   api,
@@ -12,6 +12,9 @@ import {
   upload,
   dropLocal,
   backup,
+  localCourses,
+  keepCourse,
+  dropCourse,
 } from './data.mjs';
 import { summarize, canRecover, rampResult } from './session.mjs';
 import { RideView } from './ride.mjs';
@@ -101,10 +104,14 @@ function navigate(page = 'home') {
   paint();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
+// The course chosen last. Once that is gone, the one that goes with the workout.
+function courseFor(plan) {
+  const last = readLocal('route', null);
+  return s.courses.find((c) => c.key === last) || s.courses.find((c) => c.id === plan.route) || s.courses[0];
+}
 function setPlan(plan, keepRoute = false) {
   s.plan = plan;
-  if (!keepRoute)
-    s.route = s.courses.find((r) => r.id === (readLocal('route', null) || plan.route)) || s.courses[0];
+  if (!keepRoute) s.route = courseFor(plan);
   s.mode = s.trainer.connected && !s.trainer.control ? 'observe' : plan.mode || 'guided';
 }
 function loadDefault() {
@@ -438,20 +445,30 @@ function about() {
     `<div class="brand">${mark()}</div><p>A private cycling studio for your trainer. Pair in Viro Rider on Mac, the native iOS app, or Chrome or Edge on Mac. Your phone can also serve as a remote.</p>
    <h3>On the bike</h3><p>${button('controls', 'See what every handlebar button, key and phone button does', 'inline')}. If the ride pauses because you stopped pedalling, pedal again to carry on. Stop if anything hurts.</p>
    <h3>Data & accuracy</h3><p>Power comes from the trainer. Heart rate and cadence need sensor data. Speed, distance and ascent are virtual. Average power includes coasting. Target time counts readings within 10% or 10 W, whichever is larger.</p>
-   <p>Your coach only suggests. Coach power and heart-rate limits are alerts, never locks: you always have the last say. Gear changes use Zwift virtual gears on trainers that support them, otherwise simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this tab. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
+   <p>Your coach only suggests. Coach power and heart-rate limits are alerts, never locks: you always have the last say. Gear changes use Zwift virtual gears on trainers that support them, otherwise simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this browser. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
    <h3>Credits</h3><p>Built on Jamie Marsland’s Golden Hour Ride. Three.js, Barlow by Jeremy Tribby, Poly Haven surface textures. <a href="./credits.txt" target="_blank" rel="noopener">Licences and credits</a>.</p>
-   <p>Roads © OpenStreetMap contributors via BRouter. Elevation ©swisstopo. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
+   <p>Roads © OpenStreetMap contributors via BRouter. Elevation ©swisstopo, and on Lanzarote: ${SPAIN}. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
   );
 }
 // Positions for exports and Strava: on by default, switchable under Ride settings, and only
-// for the public surveyed Swiss courses. Aurora Valley is invented, and an imported GPX keeps
-// its coordinates in the tab, so those rides never carry a map.
+// for the public surveyed roads. Aurora Valley is invented, and an imported GPX keeps its
+// coordinates in the browser, so those rides never carry a map.
 const exportCourse = (ride) =>
   s.settings.positions ? s.courses.find((c) => c.id === ride.route && c.surveyed) : undefined;
-function chooseRoute(id) {
-  s.route = s.courses.find((c) => c.id === id);
-  writeLocal('route', id === 'custom' ? null : id);
+function chooseRoute(key) {
+  s.route = s.courses.find((c) => c.key === key);
+  writeLocal('route', key);
   paint();
+}
+// An imported course stays on the home screen until the rider removes it.
+async function addCourse(route) {
+  s.courses = [...s.courses.filter((c) => c.key !== route.key), route];
+  chooseRoute(route.key);
+  navigate();
+  ui.routeDetails(s);
+  await keepCourse(route).catch(() =>
+    toast('This browser could not save the course. It stays until you close the page.', 6500),
+  );
 }
 // Before a ride the phone shows this home screen, and can choose and start there too. What it asks for goes through
 // the same checks as a click here. Any refusal is a toast, which the phone shows as well.
@@ -468,7 +485,7 @@ const phone = new Lobby(
     }
     navigate();
     if (action === 'workout' && pick !== s.plan.id) select(getPlan(pick));
-    if (action === 'course' && s.courses.some((c) => c.id === pick)) chooseRoute(pick);
+    if (action === 'course' && s.courses.some((c) => c.key === pick)) chooseRoute(pick);
     if (action === 'mode' && Object.hasOwn(modes, pick) && !locked(pick, s.plan, s.trainer)) {
       s.mode = pick;
       paint();
@@ -565,7 +582,7 @@ async function act(a, id, el) {
       ui.routeDetails(s);
       break;
     case 'route': {
-      const route = s.courses.find((c) => c.id === id);
+      const route = s.courses.find((c) => c.key === id);
       if (s.route === route) {
         ui.routeDetails(s);
         break;
@@ -595,6 +612,19 @@ async function act(a, id, el) {
       if (s.plan.id === id) loadDefault();
       close();
       paint();
+      break;
+    case 'removeCourse':
+      modal(
+        'Remove course?',
+        `<p>Remove ${esc(s.courses.find((c) => c.key === id).name)} from this browser? Rides on it stay in your history.</p><div class="row">${button('dropCourse', 'Remove', 'primary', 'data-id="' + esc(id) + '"') + button('close', 'Cancel', 'soft')}</div>`,
+      );
+      break;
+    case 'dropCourse':
+      s.courses = s.courses.filter((c) => c.key !== id);
+      if (s.route.key === id) s.route = courseFor(s.plan);
+      close();
+      paint();
+      await dropCourse(id);
       break;
     case 'removeRow':
       el.closest('.editor-row').remove();
@@ -758,13 +788,7 @@ for (const id of ['gpxFile', 'zwoFile']) {
       if (file.size > 5000000) throw new Error('Please choose a file under 5 MB.');
       const text = await file.text();
       if (id === 'zwoFile') saveCustom(parseZwo(text, s.settings.ftp));
-      else {
-        const route = parseGpx(text, file.name.replace(/\.gpx$/i, ''));
-        s.courses = [...s.courses.filter((c) => c.id !== 'custom'), route];
-        s.route = route;
-        navigate();
-        ui.routeDetails(s);
-      }
+      else await addCourse(parseGpx(text, file.name.replace(/\.gpx$/i, '')));
     } catch (e) {
       toast(e.message, 6500);
     } finally {
@@ -805,7 +829,8 @@ window.addEventListener('online', async () => {
   }
 });
 async function init() {
-  s.courses = await getCourses();
+  const own = localCourses().then((list) => list.map(ownCourse));
+  s.courses = [...(await getCourses()), ...(await own.catch(() => []))];
   stravaReady();
   await refresh();
   recall(s.trainer, s.strap, s.bars).then((any) => any && paint());

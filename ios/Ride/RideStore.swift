@@ -9,7 +9,8 @@ final class RideStore {
         case malformed         // The server's KeyError and TypeError: "Malformed ride".
     }
 
-    static let courses = ["zurich", "buchenegg", "alpine", "aurora", "custom"]
+    static let courses = ["zurich", "leman", "bielersee", "buchenegg", "chasseral", "scheidegg", "tremola", "alpine",
+                          "lanzarote", "aurora", "custom"]
     static let modes = ["guided", "erg", "terrain", "observe"]
     static let maxSeconds = 12.0 * 3600
     private static let id = try! NSRegularExpression(pattern: #"^[A-Za-z0-9_-]{8,80}\z"#)

@@ -32,12 +32,35 @@ function randomStream(seed) {
   };
 }
 
+// How far a ridden distance is into the vineyards, villages, woods or cobbles in the course file (`land`): 0 outside,
+// 1 from 30 m into a stretch. The way back of a one-way course passes them in reverse.
+// With `reach`, 1 anywhere in a stretch, falling to 0 that many metres before and after it.
+function alongside({length, oneWay, land = {}}) {
+  return (kind, s, reach = 0) => {
+    const leg = floor(s/length), m = s-leg*length, at = oneWay && mod(leg,2) ? length-m : m, fade = reach || 30;
+    let most = 0;
+    for (const [a,b] of land[kind] || []) {
+      most = max(most, clamp((min(a>0 ? at-a : fade, b<length ? b-at : fade)+reach)/fade, 0, 1));
+    }
+    return most;
+  };
+}
+
+// Vineyards climb from the road in steps. Where each dry-stone wall stands and its height, in metres.
+const vineWalls = [[6.6,1.4],[11.6,1.7],[17.4,1.9],[24,2.1],[31.5,2.3],[40,2.4],[50,2.4]];
+function terraces(r) {
+  let h = .13*(r-3.05) - max(0,r-60)*.9;
+  for (const [at,rise] of vineWalls) h += rise*clamp((r-at)/.2+.5,0,1);
+  return h;
+}
+
 // Elevation is local relief. Grade controls the angle of the horizon. Splitting
 // these lets the simulation supply any route profile, including a direct seek.
-function course(theme) {
-  const alpine = theme === 'alpine', hills = theme === 'buchenegg';
-  const lake = !alpine && !hills, night = theme === 'aurora';
-  const bend = alpine ? 1.18 : hills ? .96 : night ? .89 : 1;
+function course(theme, profile) {
+  const alpine = theme === 'alpine', hills = theme === 'buchenegg' || theme === 'hills', volcanic = theme === 'volcanic';
+  const lake = !alpine && !hills && !volcanic, night = theme === 'aurora';
+  const land = profile?.land ? alongside(profile) : volcanic ? () => 0 : undefined;
+  const bend = alpine ? 1.18 : hills ? .96 : night ? .89 : volcanic ? .78 : 1;
   const variation = alpine ? .051 : hills ? .032 : night ? .043 : 0;
   const phase = hills ? -1.54 : night ? 2.09 : 1.26;
   const offset = s => variation ? 2.93*sin(variation*s+phase) : 0;
@@ -48,19 +71,35 @@ function course(theme) {
   const slope = s => bend * (-.32 * sin(s * .032) - .1862 * sin(s * .049 + .5) + .15 * cos(s * .015 + .31)) + heading(s);
   const span = s => sqrt(1 + slope(s) ** 2);
 
+  // Lanzarote is open country: low swells of earth, lava that froze as it broke, and a rough shore.
+  function bare(s, r, d) {
+    const lava = land('lava', s), out = min(1, d/18);
+    let rise = .12*sin(min(PI, d*1.3)) + out*(.5*sin(s*.021 + r*.047) + .38*sin(s*.049 - r*.083)) + min(d,70)*.022;
+    // Far from the road the mesh is too coarse for the small waves: they would turn into long straight ridges.
+    const small = clamp((30-d)/16, 0, 1);
+    if (lava) rise += lava*min(1, d/2.6)*(small*(.55*abs(sin(s*.71 + r*.93)*sin(s*.37 - r*.61))
+      + .42*abs(sin(s*1.63 - r*1.21 + 1.3))) + .75*max(0, sin(s*.113 + r*.19)*sin(s*.071 - r*.137)));
+    const sea = land(r<0 ? 'seaLeft' : 'seaRight', s);
+    if (sea) rise += sea*(min(d,5.5)*-.09 - max(0, d-5.5)*.95 - rise*min(1, d/12));
+    return rise;
+  }
+
   function ground(s, r) {
     const h = y(s), d = max(0, abs(r) - 3.05);
     if (d === 0) return h - abs(r) * .016;
     if (r < 0 && lake) return h - .049 - max(0, d - .48) * 1.17;
+    if (volcanic) return h - .049 + bare(s, r, d);
     const mound = sin(s * .044 + r * .163) * .34 + sin(s * .018 - r * .13) * .57;
     const knoll = (.38 + .62 * sin(s * .021 + 1.9)) * sin(min(PI, d * .064));
     if (r < 0) return h - .049 + min(d, 45) * ((alpine ? -.42 : -.14) + mound * .13) + 2.8 * knoll;
     const incline = alpine ? .36 + .26 * sin(s * .037 + 1.7) : hills ? .14 : .17;
     const bank = .17 * sin(min(PI, d * 1.45));
     const ridge = d < 34 ? d : 34 + 16 * (1 - Math.exp((34-d)/16)) - max(0,d-63)*.91;
-    return h - .049 + bank + ridge * (incline + .119 * mound) + knoll * 1.22;
+    const meadow = bank + ridge * (incline + .119 * mound) + knoll * 1.22;
+    const vines = land ? land('vines',s) : 0;
+    return h - .049 + (vines ? meadow + (terraces(r)-meadow)*vines : meadow);
   }
-  return { alpine, hills, lake, night, x, y, slope, span, ground };
+  return { alpine, hills, lake, night, volcanic, land, x, y, slope, span, ground };
 }
 
 // How much of the trees' shade falls on a point, read from the sun-depth atlas that drawShadowMap() bakes.
@@ -84,7 +123,9 @@ float ${name}(vec3 world) {
 }
 `;
 // Broken shadows painted along the road. They follow the terrain in world space and stay put when the rider stops.
-const dappleLookup = hills => `
+const dappleLookup = (hills, bare = false) => bare ? `
+float dappled(float x, float z) { return 0.; }
+` : `
 float dappled(float x, float z) {
   float shade = texture2D(weather,vec2(x*.025,(z+1.58*x)/48.)).r;
   float branch = texture2D(weather,vec2(x*.077,(z+1.58*x)/16.)).g;
@@ -122,6 +163,10 @@ vec3 aerial(vec3 c, vec3 p) {
     vec3 haze = mix(vec3(.665,.777,.815), vec3(1.,.805,.57), amber);
     c += amber * vec3(.12,.055,.018) * (.38+.62*smoothstep(2.,40.,d));
   #endif
+  #ifdef VOLCANIC
+    // Dry air with a little dust. The plain stays in sight as far as the volcanoes.
+    return mix(c, mix(vec3(.755,.735,.69), haze, amber), min(.42, mist));
+  #endif
   return mix(c, haze, mix(mist, 1., farMix));
 }
 `;
@@ -146,6 +191,19 @@ varying vec2 screenPoint;
 uniform sampler2D mountains, city, clouds;
 uniform vec3 disk;
 uniform float peakHeight, ridgeYaw, townYaw, waterDepth;
+#ifdef VOLCANIC
+  uniform vec2 coast;  // 1 where the sea is on the left and on the right, less on the way there
+  uniform vec4 strand; // where the shore on the left and on the right begins and ends, in metres up the road
+  uniform vec3 plain;  // the colour of the land around the road
+  float seaward(float angle) { return max(coast.x*smoothstep(-.02,-.24,sin(angle)),coast.y*smoothstep(.02,.24,sin(angle))); }
+  float between(vec2 shore, float s) { return smoothstep(shore.x-25.,shore.x+25.,s)*(1.-smoothstep(shore.y-25.,shore.y+25.,s)); }
+  // Where the level plane beside and beyond the road is water. Close by, land is always drawn over it.
+  float flooded(vec3 p, float angle) {
+    float side = sin(angle), close = step(-280.,p.z)*(1.-smoothstep(45.,75.,abs(p.x-cameraPosition.x)));
+    return max(close*smoothstep(0.,.1,max(coast.x,coast.y)),
+      max(smoothstep(0.,-.06,side)*between(strand.xy,-p.z),smoothstep(0.,.06,side)*between(strand.zw,-p.z)));
+  }
+#endif
 // Angles run from straight up the road, positive to the right. behind() counts from straight back instead.
 float ahead(float angle) { return mod(angle+3.14159265,6.2831853)-3.14159265; }
 float behind(float angle) { return mod(angle,6.2831853)-3.14159265; }
@@ -175,6 +233,13 @@ vec4 ridges(float angle, float y) {
   float low = max(smoothstep(.95,1.5,side)*step(side,1.5707963),smoothstep(.95,1.5,abs(back))*step(1.5707963,side));
   float crag = low>0. ? .5*low*(texture2D(weather,vec2(angle*1.27323954,.37)).r-.5) : 0.;
   vec4 c = vec4(0.);
+  #ifdef VOLCANIC
+    // The volcanoes run out into the sea. Beside the rider they are smaller, and meet behind them.
+    float inland = 1.-seaward(angle);
+    if (side<1.75) c = ridge(frontU(front),y,max(.001,inland*mix(1.,.5,smoothstep(.95,1.5,side))))*(1.-smoothstep(1.4,1.75,side));
+    if (side>1.1) c += ridge(rearU(back),y,max(.001,inland*mix(.86,.5,smoothstep(.95,1.5,abs(back)))))*smoothstep(1.1,1.4,side)*(1.-c.a);
+    return c*smoothstep(.01,.06,inland);
+  #endif
   if (side<1.75) c = ridge(frontU(front),y,mix(1.,.28,smoothstep(.95,1.5,side))+crag)*(1.-smoothstep(1.4,1.75,side));
   if (side>1.1) c += ridge(rearU(back),y,mix(.86,.28,smoothstep(.95,1.5,abs(back)))+crag)*smoothstep(1.1,1.4,side)*(1.-c.a);
   return c;
@@ -237,7 +302,7 @@ vec3 horizon(vec2 a, float reflection) {
     float lum = dot(range.rgb,vec3(.25,.55,.2));
     range.rgb = range.a*vec3(.012,.039,.112)+lum*lum*vec3(.33,.51,.67);
   #else
-    #ifdef ALPINE
+    #if defined(ALPINE) || defined(VOLCANIC)
       vec3 sky = mix(vec3(.95,.897,.778),vec3(.105,.452,.722),smoothstep(.04,.61,e));
     #else
       vec3 sky = mix(vec3(1.,.807,.619),vec3(.119,.472,.706),smoothstep(.057,.55,e));
@@ -290,7 +355,7 @@ void main() {
   vec2 look = vec2(-viewMatrix[0][2],viewMatrix[2][2]), way = vec2(ray.x,-ray.z);
   float azimuth = atan(look.x,look.y)+atan(way.x*look.y-way.y*look.x,dot(way,look));
   vec2 a = vec2(azimuth,elevation);
-  #ifdef LAKE
+  #if defined(LAKE) || defined(VOLCANIC)
     float waterline = -waterDepth/612.;
     a.y -= waterline;
     // Sample a few pixels beyond the shore. The skyline and its reflection
@@ -317,13 +382,24 @@ void main() {
         vec3 water = mix(vec3(.019,.086,.169),lake,.53);
         water += vec3(0.,.17,.167)*(.18+n) + vec3(.42,.66,.84)*glitter;
       #else
-        vec3 water = mix(vec3(.0,.435,.5),vec3(.005,.668,.62),smoothstep(.032,.36,-a.y));
+        #ifdef VOLCANIC
+          // The Atlantic, turquoise only in the shallows.
+          vec3 water = mix(vec3(.0,.235,.44),vec3(.03,.51,.60),smoothstep(.07,.42,-a.y));
+        #else
+          vec3 water = mix(vec3(.0,.435,.5),vec3(.005,.668,.62),smoothstep(.032,.36,-a.y));
+        #endif
         water = mix(water,lake,.23+.53*exp(a.y*21.));
         water += n*vec3(.12,.24,.21);
         water = mix(water,vec3(1.,.822,.49),.49*beam*(.96+1.72*n));
         water += vec3(1.,.879,.659)*glitter*.94;
       #endif
       lake = water;
+      #ifdef VOLCANIC
+        // Inland the same plane is dry, and runs to the foot of the volcanoes.
+        vec3 p = cameraPosition+ray*(waterDepth/max(-ray.y,.001));
+        float patches = (texture2D(weather,vec2(p.x,p.z-rideZ)*.004).r-.5)*exp(-length(p.xz)*.004);
+        lake = mix(aerial(plain*(1.+.5*patches),p),lake,flooded(p,a.x));
+      #endif
     }
     gl_FragColor = vec4(lake,1.);
   #else
@@ -345,11 +421,25 @@ varying vec2 track;
 varying vec3 world;
 varying vec3 tint;
 attribute vec3 pigment;
+#ifdef COBBLES
+  attribute vec2 offset;
+  varying float cobbles;
+#endif
+#ifdef VOLCANIC
+  attribute vec2 offset;
+  varying float lava;
+#endif
 void main() {
   vec4 p = modelMatrix * vec4(position,1.);
   p.y = farY(p.xyz,maxRange);
   world = p.xyz;
   tint = pigment;
+  #ifdef COBBLES
+    cobbles = offset.x;
+  #endif
+  #ifdef VOLCANIC
+    lava = offset.x;
+  #endif
   track = uv;
   gl_Position = projectionMatrix * viewMatrix * p;
 }
@@ -360,8 +450,27 @@ varying vec3 tint, world;
 uniform vec3 rider;
 varying vec2 track;
 const float verge = ${roadRadius};
-#ifdef HILLS
+#ifdef VOLCANIC
+  varying float lava;
+#endif
+#ifdef COBBLES
+  varying float cobbles;
+  // Granite cubes laid in arcs. Beyond a few metres they blur into one grey.
+  vec3 setts(float x, float z) {
+    float arc = fract(x*.8+.5)-.5;
+    vec2 q = vec2(x,z-1.5*arc*arc)/.115;
+    q.x += .5*mod(floor(q.y),2.);
+    vec2 e = abs(fract(q)-.5);
+    float blur = max(fwidth(x),fwidth(z))/.115;
+    float shade = fract(sin(dot(floor(q),vec2(12.9898,78.233)))*43758.5453);
+    float joint = smoothstep(.39,.39+max(.1,blur),max(e.x,e.y)+.35*e.x*e.y);
+    return vec3(.49,.483,.466)*mix(mix(.82+.36*shade,.42,joint),.88,smoothstep(.3,.95,blur));
+  }
+#endif
+#if defined(HILLS)
 ${dappleLookup(true)}
+#elif defined(VOLCANIC)
+${dappleLookup(false,true)}
 #else
 ${dappleLookup(false)}
 #endif
@@ -403,7 +512,7 @@ void main() {
   #else
     float shadow = shadowAt(x,z);
   #endif
-  #ifdef LAKE
+  #if defined(LAKE) || defined(VOLCANIC)
     if (world.y < -3.25) discard;
   #endif
   float bits = fleck.r-.5;
@@ -415,6 +524,9 @@ void main() {
   float dash = 1.-smoothstep(1.46,1.55+min(fwidth(z),1.),abs(phase));
   dash = mix(dash,.37,smoothstep(.43,2.5,fwidth(z)));
   line = max(line,strip(x+wear,.052)*dash);
+  #ifdef COBBLES
+    line *= step(cobbles,.5);
+  #endif
   if (r < verge+.60) {
     float asphalt = blades.r-.5;
     float rough = asphalt*.64+bits*.47+(grain.g-.5)*.117;
@@ -431,6 +543,9 @@ void main() {
       c += vec3(.121,.154,.19)*headlight*(.88+rough);
     #else
       c = vec3(.283,.293,.314)+vec3(.24,.244,.249)*rough;
+      #ifdef COBBLES
+        if (cobbles>.5) c = setts(x,z)*(1.+.3*bits+.4*(grain.g-.5));
+      #endif
       c += vec3(.17,.144,.102)*pow(head,5.) * (.76+rough);
       c += vec3(.063,.077,.093)*smoothstep(3.,24.,d);
       c -= vec3(.022,.02,.016)*trackWear;
@@ -466,6 +581,16 @@ void main() {
     #ifdef NIGHT
       turf = vec3(.393,.545,.699)*(.91+grass*.28)+lamp*vec3(.527,.19,.024);
     #endif
+    #ifdef VOLCANIC
+      // Bare earth and gravel, or slabs of black lava with grey lichen. Each slab catches the light its own way.
+      float stone = blades.b*.55+fleck.b*.45;
+      turf = tint*(.66+.46*stone+.42*(grain.r-.5)+.16*bits);
+      vec3 slab = normalize(cross(dFdx(world),dFdy(world)));
+      float lit = .62+.75*abs(dot(slab,normalize(vec3(sin(sun.x),sun.y+.55,-cos(sun.x)))));
+      vec3 rubble = mix(vec3(.105,.098,.103),vec3(.415,.375,.352),stone*stone*1.35)*lit;
+      rubble = mix(rubble,vec3(.53,.535,.43)*lit,.45*smoothstep(.52,.8,grain.g*.62+fleck.b*.46));
+      turf = mix(turf,rubble,lava);
+    #endif
     #ifdef LAKE
       vec3 quay = vec3(.411,.403,.375) * (.61+.74*blades.b);
       #ifdef NIGHT
@@ -477,6 +602,11 @@ void main() {
     if (r >= verge+.56) c = turf;
     else c = mix(c,turf,edge);
   }
+  #ifdef VOLCANIC
+    // The swell breaks in a line of foam.
+    float swash = .11*sin(clockTime*.8+z*.21+x*.3)+.42*(grain.r-.5)+.3*(fleck.g-.5);
+    c = mix(c,vec3(.93,.955,.94),smoothstep(-2.72,-3.02,world.y-swash));
+  #endif
   #ifndef NIGHT
     c = mix(c, c*vec3(${shadeTint})+vec3(.009,.014,.02), max(dappled(x,z),shadow*${treeWeight}));
   #endif
@@ -574,7 +704,11 @@ void main() {
   if (pixel.a<.39) discard;
   vec3 c = pixel.rgb/max(.001,pixel.a)*tint;
   #ifdef GRASS
-    vec3 foot = vec3(.505,.559,.255);
+    #ifdef VOLCANIC
+      vec3 foot = vec3(.45,.36,.25);
+    #else
+      vec3 foot = vec3(.505,.559,.255);
+    #endif
     c = mix(foot,c,.3+.68*smoothstep(.075,.208,canopy));
     #ifdef CAST_SHADOWS
       c *= 1.-underTree(world)*vec3(.46,.37,.26);
@@ -644,24 +778,41 @@ class Batch {
 const rgb = hex => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
 const mul = (c, k) => [c[0]*k,c[1]*k,c[2]*k];
 
+// Lanzarote, by what the ground is made of.
+const earth = rgb(0xa67d55), dunes = rgb(0xd8bb8c), ash = rgb(0x4b4341), basalt = rgb(0x4a4341);
+const dryColumns = [2.75,3.05,3.26,3.53,4.2,5,6,7.2,8.6,10,11.4,12.8,14.2,15.8,17.4,19.2,21.2,23.5,26.5,30,35,42,57,76,96];
+function soil(land, s) {
+  let c = earth;
+  for (const [kind,colour] of [['sand',dunes],['vines',ash],['lava',basalt]]) {
+    const k = land(kind,s);
+    if (k) c = c.map((v,i) => v+(colour[i]-v)*k);
+  }
+  return c;
+}
+
 function terrain(b, route, origin, low) {
-  const {ground,x,span,lake,alpine,hills} = route;
+  const {ground,x,span,lake,alpine,hills,volcanic,land} = route;
   const cols = [
     ...(lake ? [-9.3,-5.7] : [-90,-64,-46,-33,-24,-18,-12,-8,-6]),
     -4.4,-3.53,-3.26,-3.05,-2.75,0,2.75,3.05,3.26,3.53,4.4,5.6,7,9,12,16,20,26,33,43,57,76,96
   ];
+  // Lava and the shore need a finer mesh.
+  if (volcanic) cols.splice(0,cols.length,...dryColumns.map(r => -r).reverse(),0,...dryColumns);
+  // The same columns in every section, or cracks would open where a vineyard begins.
+  else if (land) cols.push(...vineWalls.flatMap(([at]) => [at-.1,at+.1])), cols.sort((a,b) => a-b);
   const count = low ? 20 : 32, stride = cols.length;
   const meadow = rgb(alpine ? 0x827f44 : hills ? 0x85903c : 0x828e40);
   const verge = rgb(0x898f41);
   for (let i = 0; i <= count; i++) {
     const z = sectionLength*i/count, s = z+origin;
-    const center = x(s), width = span(s);
+    const center = x(s), width = span(s), bare = volcanic && soil(land,s);
     for (let j=0; j<stride; j++) {
       const r = cols[j], side = abs(r), height = ground(s,r);
       const shade = clamp(1 - .24*sin(.21*r+.064*s) * sin(.046*s-.131*r)
         - .3*max(0,(side-7)/82) - .22*max(0,(ground(s+1,r)-height)),.50,1.34);
-      b.vertex(center+r*width,height,-z,side<3.6 ? verge : meadow,shade);
+      b.vertex(center+r*width,height,-z,bare || (side<3.6 ? verge : meadow),shade);
       b.st.push(r,mod(origin,1536)+z);
+      if (land) b.off.push(land(volcanic ? 'lava' : 'cobbles',s),0);
       if (i && j) {
         const k = i*stride+j;
         b.faces.push(k-stride-1,k-stride,k,k,k-1,k-stride-1);
@@ -694,7 +845,7 @@ function rail(b, a, e, w, h, c) {
 const granite = rgb(0xb6b09b), timber = rgb(0x956d43), iron = rgb(0x364641);
 const white = rgb(0xf7efde), dark = rgb(0x242d32), red = rgb(0xe54026);
 function furniture(b, route, origin, rng) {
-  const {lake,night,alpine,hills,x,span,ground} = route;
+  const {lake,night,alpine,hills,volcanic,land,x,span,ground} = route;
   function at(s,r,h) {
     return [x(s)+r*span(s),ground(s,r)+h,origin-s];
   }
@@ -714,6 +865,10 @@ function furniture(b, route, origin, rng) {
         rail(b,at(s,-3.29,elevation),at(s+4,-3.29,elevation),w,w,iron);
       }
     }
+  }
+  if (volcanic) for (const k of [-1,1]) for (let i=1;i<sectionLength;i+=4) {
+    // Whitewashed blocks keep cars on the coast road.
+    if (land(k<0 ? 'seaLeft' : 'seaRight',origin+i)>.6) box(b,...at(origin+i,3.72*k,-.12),.3,.47,.85,white);
   }
   if (hills || alpine) {
     const posts = hills || sin(origin*.018)>.18;
@@ -749,14 +904,100 @@ function furniture(b, route, origin, rng) {
   }
 }
 
+// Terraces of vines between dry-stone walls, up the slope beside the road.
+function vineyard(props,trees,route,origin,index,low) {
+  const {x,span,ground,land}=route;
+  const grown=s=>land('vines',s);
+  if (!grown(origin) && !grown(origin+sectionLength) && !grown(origin+sectionLength/2)) return;
+  const rnd=randomStream(index*6121+977), stone=[-.6,.56,.49];
+  const at=(s,r)=>[x(s)+r*span(s),ground(s,r-.2)-.1,origin-s];
+  vineWalls.forEach(([r,rise],i) => {
+    for (let n=0;n<sectionLength;n+=4) {
+      const s=origin+n, share=min(grown(s),grown(s+4));
+      if (share>.1) rail(props,at(s,r),at(s+4,r),.42,rise*share+.2,mul(stone,.86+.24*rnd()));
+    }
+    const top=(vineWalls[i+1]?.[0] ?? 58)-.6, gap=low ? 2.9 : 1.55;
+    for (let row=r+.95;row<top;row+=r<24 ? 1.9 : 2.3) for (let n=0;n<sectionLength;n+=gap) {
+      const s=origin+n+.3*rnd();
+      if (grown(s)<.4) continue;
+      const h=1.25+.35*rnd(), tone=.84+.3*rnd();
+      trees.card(x(s)+row*span(s),ground(s,row)-.12,origin-s,gap*1.75,h,[tone*1.06,tone*1.02,tone*.6],.029,.246,.429,.248);
+    }
+  });
+}
+
+// What grows on Lanzarote, by its place in canaries.webp: u, v, width and height.
+const canaries = {
+  palm:[0,.5,.25,.5], slim:[.25,.5,.25,.5], dwarf:[.5,.5,.25,.5], cactus:[.75,.5,.25,.5],
+  spurge:[0,.25,.5,.25], thorns:[.5,.25,.5,.25], aloe:[0,0,.5,.25], vine:[.5,0,.5,.25]
+};
+// Low shrubs with bare earth between them, palms and gardens in the villages, and next to nothing on the lava.
+function scrub(trees,grass,route,origin,index,low) {
+  const {x,ground,span,land}=route, rnd=randomStream(index*31+9173);
+  const plots=[index-1,index].map(i => site(route,i)).flatMap(plot => plot ? [plot,...plot.more] : []);
+  const grow=(batch,kind,s,r,w,h,tone=1) => {
+    const foot=ground(s,r), [u,v,du,dv]=canaries[kind], light=tone*(.88+.24*rnd());
+    if (foot<waterY+.6 || h>.7 && plots.some(p => abs(r-p.r)<6.4 && abs(s-p.s)<6.4)) return;
+    batch.card(x(s)+r*span(s),foot-.04*h-.03,origin-s,w,h,[light*(.96+.08*rnd()),light,light*(.9+.14*rnd())],u,v,du,dv);
+  };
+  const side=() => rnd()<.5 ? -1 : 1;
+  for (let i=0;i<(low?22:40);i++) {
+    const s=origin+rnd()*32, r=side()*(5+rnd()**1.5*58), pick=rnd(), h=.55+.75*rnd();
+    if (rnd()<.86*max(land('lava',s),land('sand',s)*.7) || land('vines',s)>.2) continue;
+    const kind=pick<.52 ? 'thorns' : pick<.93 ? 'spurge' : 'aloe';
+    grow(trees,kind,s,r,h*(kind==='aloe' ? 2 : 2.3),h);
+  }
+  // A garden between every house and the road.
+  const garden=[['aloe',.8,.4,2],['spurge',.8,.4,2.2],['cactus',1.6,1.5,.5],['dwarf',3,1.6,.62]];
+  for (const p of plots) if (floor(p.s/sectionLength)===index) for (let i=0;i<4;i++) {
+    const [kind,least,more,wide]=garden[floor(rnd()*4)], h=least+more*rnd();
+    grow(trees,kind,p.s-7+rnd()*15,p.r-Math.sign(p.r)*(6.6+1.2*rnd()),h*wide,h);
+  }
+  for (let i=0;i<4;i++) {
+    const s=origin+i*8+3+2*rnd(), k=side(), front=land(k<0 ? 'seaLeft' : 'seaRight',s)>.9;
+    if (land('town',s)<.9 || !front && rnd()<.45) continue;
+    // Palms line the seafront and stand between the houses.
+    const h=7+4.4*rnd();
+    grow(trees,rnd()<.55 ? 'palm' : 'slim',s,k*(front ? 5.3 : 5.6+3*rnd()),h*.52,h);
+  }
+  for (let i=0;i<(low?70:130);i++) {
+    const s=origin+rnd()*32, r=side()*(3.2+rnd()**1.4*5.5), h=.16+.3*rnd();
+    if (rnd()<.8*max(land('lava',s),land('vines',s))) continue;
+    grow(grass,rnd()<.7 ? 'thorns' : 'spurge',s,r,h*2.5,h,.95);
+  }
+}
+
+// The vineyards of La Geria: each vine stands in the lee of its own half ring of lava stones, in black ash.
+function pits(props,trees,route,origin,index,low) {
+  const {x,span,ground,land}=route, rnd=randomStream(index*6121+977);
+  if (![0,16,32].some(n => land('vines',origin+n))) return;
+  const [u,v,du,dv]=canaries.vine, edges=low?5:9, gap=low?6.4:5.4;
+  for (const k of [-1,1]) for (let row=0;row<(low?4:7);row++) for (let n=0;n*gap<sectionLength-1;n++) {
+    const s=origin+(n+.25+.5*(row%2))*gap+.5*rnd(), r=k*(7.3+row*gap*.92+.5*rnd());
+    if (land('vines',s)<.5) continue;
+    const R=1.75+.3*rnd(), X=x(s)+r*span(s), Z=origin-s;
+    const at=i => {
+      const a=-.35+PI*1.12*i/edges, dx=cos(a)*R, dz=-sin(a)*R;
+      return [X+dx,ground(s-dz,r+dx)-.12,Z+dz];
+    };
+    for (let i=0;i<edges;i++) rail(props,at(i),at(i+1),.3,.42+.14*rnd(),[-.27-.05*rnd(),.262,.258]);
+    const h=.72+.34*rnd(), tone=.86+.24*rnd();
+    trees.card(X,ground(s,r)-.1,Z,h*2.15,h,[tone,tone,tone],u,v,du,dv);
+  }
+}
+
 function vegetation(trees,grass,route,origin,index,low) {
-  const {x,ground,span,lake,night,alpine,hills}=route;
+  const {x,ground,span,lake,night,alpine,hills,land}=route;
   const rnd=randomStream(index*29+23737);
   const range=(a,b)=>a+rnd()*(b-a);
   const here = site(route,index), next = site(route,index+1), prev = site(route,index-1);
+  const plots = [here,prev].flatMap(plot => plot ? [plot,...plot.more] : []);
+  // Woods are thick. Villages and open meadows keep a few trees, vineyards none.
+  const wooded = s => !!land && land('woods',s)>.5;
+  const share = s => !land || wooded(s) ? 1 : land('vines',s) ? 0 : alpine ? 1 : .3;
   function tree(s,r,h,kind,brightness) {
-    if (here && abs(r-here.r)<8.72 && abs(s-here.s)<10.21) return;
-    if (prev && abs(r-prev.r)<8.72 && abs(s-prev.s)<10.21) return;
+    if (land && rnd()>share(s)) return;
+    if (plots.some(p => abs(r-p.r)<8.72 && abs(s-p.s)<10.21)) return;
     if (r>0 && r<16) {
       if (here && s<here.s && abs(s-here.s)<23.49) return;
       if (next && s<next.s && abs(s-next.s)<22.42) return;
@@ -773,13 +1014,13 @@ function vegetation(trees,grass,route,origin,index,low) {
   for (let i=0;i<(low?29:51);i++) {
     const s=origin+range(0,32), side=(!lake&&rnd()<.34?-1:1);
     const r=side*range(22,68);
-    if (alpine && (abs(r)>39 || rnd()<.6)) continue;
+    if (alpine && !wooded(s) && (abs(r)>39 || rnd()<.6)) continue;
     tree(s,r,range(5.5,15.8),floor(rnd()*4),.68);
   }
   for (let i=0;i<12;i++) {
     const s=origin+range(0,32), side=(!lake&&rnd()<.36?-1:1);
     const r=side*range(9,25);
-    if (alpine && rnd()<.7) continue;
+    if (alpine && !wooded(s) && rnd()<.7) continue;
     if (index===0 && r>0 && s<17) continue;
     if (side<0 && (!hills || sin(s*.031)<-.2)) continue;
     const kind = hills && rnd()<.47 ? (rnd()<.48 ? 4 : 5) : floor(rnd()*4);
@@ -788,7 +1029,7 @@ function vegetation(trees,grass,route,origin,index,low) {
   for (let i=0;i<(hills?6:3);i++) {
     const s=origin+i*(32/(hills?6:3))+range(3,8);
     const side = hills && i%2===1 ? -1 : 1;
-    if (alpine && rnd()<.72 || index===0 && s<12 || side<0 && sin(s*.027)<.24) continue;
+    if (alpine && !wooded(s) && rnd()<.72 || index===0 && s<12 || side<0 && sin(s*.027)<.24) continue;
     const k = hills && rnd()<.84 ? (rnd()<.5?4:5) : floor(rnd()*4);
     tree(s,side*range(5.9,9.4),range(6.25,12.75),k,1);
   }
@@ -814,6 +1055,7 @@ function vegetation(trees,grass,route,origin,index,low) {
     const s=origin+plants()*32, left=plants()<(lake ? .165 : .42);
     if (lake && left) continue;
     const d=plants()**1.43*3.97;
+    if (d>3.2 && land && land('vines',s)) continue;
     const r=(left?-1:1)*(3.06+d);
     const h=(.164+.375*plants()) * (.82+min(1.19,d)*.54);
     const kind = plants()<.59 ? (plants()<.54 ? 0 : 3) : floor(plants()*8);
@@ -851,40 +1093,134 @@ function sailboat(b,u,z,k,color) {
 // Small, seeded settlements. Tree placement reserves the building footprint
 // and a view of its façade from the road.
 function site(route,index) {
-  const slot = mod(index,19);
+  const slot = mod(index,19), {land} = route, start = index*sectionLength;
   let kind;
-  if (route.alpine) {
+  if (land && (land('vines',start) || land('vines',start+sectionLength))) return null;
+  const village = !!land && land('town',start+sectionLength/2)>.5;
+  if (route.volcanic) return dwellings(route,index,slot,village);
+  if (village) kind = slot===5 ? 'chapel' : route.alpine && slot%2 ? 'chalet' : 'house';
+  else if (route.alpine) {
     if (![2,12].includes(slot)) return null;
     kind='hut';
   } else if (route.hills) {
     if (![1,6,10,17].includes(slot)) return null;
-    kind=slot===10?'chapel':'farm';
+    kind=slot===10?'chapel':land?'house':'farm';
   } else if (route.night) {
     if (![0,1,5,9,10,14,16].includes(slot)) return null;
     kind='cabin';
   } else {
     if (![0,3,5,6,9,12,16,17].includes(slot)) return null;
-    kind=slot===5?'chapel':'chalet';
+    kind=slot===5?'chapel':land?'house':'chalet';
   }
   const rand=randomStream(index*9757+68521);
   const s=index*sectionLength+(index===0?(route.night?31:36.5):11+rand()*13);
-  const r=index===0 ? (route.night?14.2:19.47) : 12.17+5.62*rand();
-  return {kind,s,r};
+  const r=index===0 ? (route.night?14.2:19.47) : 12.17+(village?2.2:5.62)*rand();
+  // Villages are two houses deep, and stand on both sides of a road without a lake.
+  const more = [];
+  if (village && !land('vines',start+48)) more.push({kind:'house',s:s+15,r:30+3*rand(),seed:7});
+  if (village && !route.lake) more.push({kind:'house',s:s+7,r:-13.5-3*rand(),seed:11});
+  return {kind,s,r,more};
+}
+
+// White villages, denser by the sea, and the odd farm between them. Nobody lives on the lava, the sand or the shore.
+function dwellings({land},index,slot,village) {
+  const rand=randomStream(index*9757+68521), start=index*sectionLength, middle=start+sectionLength/2;
+  if (!village && (![4,13].includes(slot) || ['lava','sand'].some(k => land(k,middle)))) return null;
+  const [right,left]=['seaRight','seaLeft'].map(k => land(k,start)+land(k,start+sectionLength)===0);
+  const first=right && (!left || rand()<.6) ? 1 : -1, s=start+(index===0 ? 25 : 8+rand()*6), more=[];
+  const casa=(s,r,seed) => more.push({kind:'casa',s,r,seed});
+  if (village) {
+    casa(s+16,first*(13+2.5*rand()),3);
+    casa(s+7,first*(29+4*rand()),7);
+    if (right && left) casa(s+6,-first*(13+3*rand()),11);
+  }
+  return {kind:village && slot===5 ? 'ermita' : 'casa',s,r:first*(12.4+2.4*rand()),more};
+}
+
+// The houses of Lanzarote: white cubes with flat roofs, green woodwork and a chimney like an onion. The village church
+// has a gable for its bell, and edges of dark lava stone.
+function casa(b,route,origin,{kind,s,r,seed=0},low) {
+  const rnd=randomStream(3391+origin*7+seed*131), church=kind==='ermita', face=r<0 ? 1 : -1;
+  const X=route.x(s)+r*route.span(s), Y=route.ground(s,r)+.14, Z=origin-s;
+  const wall=rgb([0xfbf8f0,0xf7f2e6,0xf3efe6][floor(rnd()*3)]), roof=rgb(0xe4dac6), stone=rgb(0x5a504c);
+  const paint=rgb(rnd()<.78 ? 0x2f6f52 : 0x2d6d95), glass=rgb(0x2f3f49), lava=[-.3,.285,.275];
+  const block=(x,y,z,w,h,d,c,top) => box(b,X+x,Y+y,Z+z,w,h,d,c,top);
+  // Woodwork on the wall that faces the rider (z), its back, or the side towards the road.
+  const opening=(x,y,z,w,h,side,out=1) => {
+    const panel=(dx,dy,off,w,h,c) => side ? block(x+face*off,y+dy,z+dx,.07,h,w,c) : block(x+dx,y+dy,z+out*off,w,h,.07,c);
+    panel(0,-.07,.02,w+.16,h+.14,paint);
+    panel(0,0,.06,w,h,h>1.9 ? paint : glass);
+    if (h>1.9) panel(0,.3,.1,.05,h-.5,mul(paint,.6));
+    else {
+      panel(0,0,.1,.07,h,paint);
+      panel(0,h*.5,.1,w,.06,paint);
+      if (!low) for (const k of [-1,1]) panel(k*(w*.5+.28),-.02,.08,.42,h+.04,mul(paint,.86));
+    }
+  };
+  const cube=(x,z,W,H,D) => {
+    block(x,-3.6,z,2*W,3.6+H,2*D,wall,roof);
+    // The parapet, and the roof a little below it.
+    for (const k of [-1,1]) {
+      block(x+k*(W-.11),H,z,.22,.34,2*D,wall);
+      block(x,H,z+k*(D-.11),2*W,.34,.22,wall);
+    }
+  };
+  if (church) {
+    const W=3.3, D=5.6, H=4.7;
+    block(0,-3.6,0,2*W,3.6+H,2*D,wall,roof);
+    const gable=(z,light) => b.tri([X-W,Y+H,Z+z],[X+W,Y+H,Z+z],[X,Y+H+1.9,Z+z],wall,light);
+    gable(D,.86);
+    gable(-D,.96);
+    for (const k of [-1,1]) {
+      b.quad([X+k*(W+.25),Y+H-.12,Z+D],[X,Y+H+1.95,Z+D],[X,Y+H+1.95,Z-D],[X+k*(W+.25),Y+H-.12,Z-D],rgb(0xb5694a),k>0 ? .8 : 1.08);
+      block(k*(W-.2),-.2,D+.02,.5,H+.1,.12,stone);
+      block(k*(W-.2),-.2,-D-.02,.5,H+.1,.12,stone);
+    }
+    block(0,H+1.35,D-.25,1.9,2.1,.55,wall);
+    for (const z of [D+.04,D-.54]) block(0,H+1.85,z,.72,1.15,.05,dark);
+    block(0,H+1.95,D-.25,.4,.5,.62,rgb(0x8a6a35));
+    block(0,H+3.45,D-.25,2.2,.16,.75,stone);
+    block(0,H+3.6,D-.25,.07,.95,.07,iron);
+    block(0,H+4.15,D-.25,.5,.07,.07,iron);
+    block(0,0,D+.05,1.75,2.9,.1,stone);
+    opening(0,0,D+.08,1.3,2.55);
+    for (const z of [-2.6,.4]) opening(face*W,2.1,z,.8,1.3,true);
+    return;
+  }
+  const W=3.7+.9*rnd(), D=3.5+.8*rnd(), two=rnd()<.36, H=two ? 6 : 3.15, wing=rnd()<.5 ? 1 : -1;
+  cube(0,0,W,H,D);
+  cube(-face*(W+1.7),wing*1.1,1.9,two ? 3.1 : 2.7,D-.9);
+  opening(face*W,0,wing*D*.42,1.15,2.25,true);
+  opening(-face*W*.42,0,D,1.1,2.2);
+  for (const y of two ? [.95,3.9] : [.95]) {
+    opening(face*W,y,-wing*D*.42,.95,1.25,true);
+    opening(face*W*.42,y,D,.95,1.25);
+    if (y>1) opening(-face*W*.42,y,D,.95,1.25), opening(face*W,y,wing*D*.42,.95,1.25,true);
+    for (const x of [-.42,.42]) opening(x*W,y,-D,.95,1.25,false,-1);
+  }
+  const cx=-face*W*.45, cz=-wing*D*.4;
+  block(cx,H,cz,.5,1.02,.5,wall);
+  for (const [w,h,y] of [[.62,.09,1.02],[.4,.13,1.11],[.56,.12,1.24],[.62,.16,1.36],[.5,.11,1.52],[.3,.1,1.63],[.1,.14,1.73]]) block(cx,H+y,cz,w,h,w,wall);
+  // A dry wall of lava stone between the garden and the road.
+  const wallAt=(m,off) => [route.x(m)+(r+off)*route.span(m),route.ground(m,r+off)-.2,origin-m];
+  for (let n=-9;n<9;n+=3) if (n!==0) rail(b,wallAt(s+n,face*8.3),wallAt(s+n+3,face*8.3),.42,.92,mul(lava,.9+.2*rnd()));
 }
 
 function chalet(b,glow,route,origin,plot,low) {
-  const {kind,s,r}=plot;
-  const rnd=randomStream(2178+origin);
-  const cabin=kind==='cabin', hut=kind==='hut', farm=kind==='farm', chapel=kind==='chapel';
+  const {kind,s,r,seed=0}=plot;
+  const rnd=randomStream(2178+origin+seed);
+  const cabin=kind==='cabin', hut=kind==='hut', farm=kind==='farm', chapel=kind==='chapel', plain=kind==='house';
   const timberHome=cabin||hut||farm;
   const k=cabin ? .86 : hut ? .79 : farm ? 1.12 : 1;
   const X=route.x(s)+r*route.span(s), Y=route.ground(s,r-2.8)+.17, Z=origin-s;
-  const W=(farm?5.42:chapel?3.59:4.38), D=4.15, H=timberHome?4.64:5.55;
+  // Plain houses have two to four floors. The side windows face the road.
+  const levels=[1.04,3.674,6.308,8.942].slice(0,plain ? 2+(rnd()<.4)+(rnd()<.15) : 2), face=r<0 ? 1 : -1;
+  const W=(farm?5.42:chapel?3.59:4.38), D=4.15, H=timberHome?4.64:levels[levels.length-1]+1.876;
   const rise=chapel?4.34:cabin?3.4:2.47;
   const tile=route.night?rgb(0xd5e7f7):chapel?rgb(0x406e61):rgb(rnd()<.72?0xa0432c:0x574741);
   const wood=rgb(cabin?0x9b6546:0x805337);
   const oak=rgb(0x5e3829), trim=rgb(0xffefcb);
-  const plaster=rgb(rnd()<.66?0xffe7c4:0xffdbaf);
+  const plaster=rgb(plain ? [0xf6efe2,0xeae5d9,0xf4e8da,0xe3e5dd][floor(rnd()*4)] : rnd()<.66?0xffe7c4:0xffdbaf);
   const shutters=rgb(rnd()<.6?0x2c5854:0xa1392c);
   const glass=route.night?[1.76,.865,.384]:rgb(0x334653);
   const at=(x,y,z)=>[X+k*x,Y+k*y,Z+k*z];
@@ -908,7 +1244,7 @@ function chalet(b,glow,route,origin,plot,low) {
   };
   const window=(x,y,z,side=false,blind=true,out=1)=>{ // out: -1 on the wall at the back
     const panel=(dx,dy,offset,w,h,c)=>side
-      ? block(x-offset,y+dy,z+dx,.055,h,w,c)
+      ? block(x+face*offset,y+dy,z+dx,.055,h,w,c)
       : block(x+dx,y+dy,z+out*offset,w,h,.055,c);
     panel(0,-.079,.015,1.07,1.47,trim);
     panel(0,.02,.058,.906,1.247,glass);
@@ -928,10 +1264,10 @@ function chalet(b,glow,route,origin,plot,low) {
   block(0,-4,0,2*W,4.27,D*2,granite);
   block(0,.23,0,2*W,H-.23,2*D,timberHome?wood:plaster);
   block(0,.18,0,2*W+.094,.143,2*D+.096,oak);
-  const attic=chapel?plaster:wood;
+  const attic=chapel||plain?plaster:wood;
   b.tri(at(-W,H,D),at(W,H,D),at(0,H+rise,D),attic,.78);
   b.tri(at(W,H,-D),at(-W,H,-D),at(0,H+rise,-D),attic,.92);
-  if (!chapel) {
+  if (!chapel && !plain) {
     if (!timberHome) block(0,H-2.37,0,2*W+.064,2.382,2*D+.07,wood);
     if (!low) for (let j=0;j<(timberHome?16:9);j++) {
       const y=H-.21-j*.268;
@@ -941,6 +1277,8 @@ function chalet(b,glow,route,origin,plot,low) {
       const a=i*W/4;
       block(a,H,D+.026,.091,rise*(1-abs(a/W)),.104,oak);
     }
+  }
+  if (!chapel) {
     block(W*.37,H-.31,1.56,.632,rise+1.46,.68,granite);
     block(W*.37,H+rise+1.07,1.56,.892,.171,.821,oak);
     block(W*.37,H+rise+1.24,1.56,.683,.126,.686,granite);
@@ -950,8 +1288,8 @@ function chalet(b,glow,route,origin,plot,low) {
 
   for (const a of [-1,1]) {
     window(a*W*.61,1.04,D+.108,false,!chapel);
-    if (a===1) for (const z of [-2.48,.035,2.51]) window(-W-.092,1.045,z,true,!chapel);
-    window(a*W*.5,chapel?1.04:timberHome?3.21:3.674,-D-.108,false,false,-1);
+    if (a===1) for (const z of [-2.48,.035,2.51]) window(face*(W+.092),1.045,z,true,!chapel);
+    for (const y of plain ? levels : [chapel?1.04:timberHome?3.21:3.674]) window(a*W*.5,y,-D-.108,false,plain,-1);
   }
   block(0,.292,D+.107,1.357,2.244,.144,trim);
   block(0,.292,D+.193,1.13,2.121,.111,oak);
@@ -972,9 +1310,12 @@ function chalet(b,glow,route,origin,plot,low) {
     block(u,16.499,v,.628,.088,.087,timber);
     return;
   }
+  if (!timberHome) for (const y of levels.slice(1)) {
+    for (const a of [-1,0,1]) window(a*2.53,y,D+.093,false,plain);
+    for (const z of [-2.45,.094,2.536]) window(face*(W+.088),y+.006,z,true,plain);
+  }
+  if (plain) return;
   if (!timberHome) {
-    for (const a of [-1,0,1]) window(a*2.53,3.674,D+.093,false,false);
-    for (const z of [-2.45,.094,2.536]) window(-W-.088,3.68,z,true,false);
     block(0,3.22,D+.568,2*W+.184,.212,1.427,oak);
     block(0,3.044,D+.014,2*W,.178,.061,mul(plaster,.62));
     for (let j=-4;j<=4;j++) block(j*W*.214,2.939,D+.48,.121,.302,.88,oak);
@@ -1004,17 +1345,20 @@ function chalet(b,glow,route,origin,plot,low) {
 
 function rocks(b,route,origin,index,low) {
   const rnd=randomStream(index*41441+4379);
-  const n=route.alpine?(low?23:38):route.night?8:5;
+  const lava=route.volcanic ? route.land('lava',origin+16) : 0;
+  const n=route.alpine?(low?23:38):route.night?8:route.volcanic?6+(low?14:30)*lava:5;
   for (let j=0;j<n;j++) {
     const s=origin+rnd()*32;
-    const left=!route.lake && rnd()<.26;
-    const r=(left?-1:1) * (4.03+rnd()*(route.alpine?13:6));
+    if (route.land && max(route.land('town',s),route.land('vines',s))>.3) continue;
+    const left=!route.lake && rnd()<(route.volcanic ? .5 : .26);
+    const r=(left?-1:1) * (4.03+rnd()*(route.alpine||lava?13:6));
+    if (route.volcanic && route.ground(s,r)<waterY+.8) continue;
     const wall=route.alpine && !left && r>7.6 && sin(s*.08)>.23;
     const k=wall?1.28+1.94*rnd():.178+(route.alpine ? .73 : .43)*rnd();
     const h=k*(.69+rnd()*.96), w=k*(1.12+rnd()*.53);
     const x=route.x(s)+r*route.span(s), y=route.ground(s,r)-h*.47,z=origin-s;
-    const gray=.42+.235*rnd();
-    const stone=[-gray,gray*.944,gray*.864];
+    const gray=route.volcanic ? .33-.09*lava+.13*rnd() : .42+.235*rnd();
+    const stone=[-gray,gray*.944,gray*(route.volcanic && !lava ? .82 : route.volcanic ? .93 : .864)];
     const cap=route.night?rgb(0xc8ddfb):stone;
     const foot=[],shoulder=[],crown=[];
     const edges=low?5:7;
@@ -1044,12 +1388,25 @@ function populate(index,route,materials,low) {
   furniture(props,route,origin,rnd);
   rocks(props,route,origin,index,low);
   const plot=site(route,index);
-  if (plot) chalet(props,glow,route,origin,plot,low);
+  if (plot && route.volcanic) for (const house of [plot,...plot.more]) casa(props,route,origin,house,low);
+  else if (plot) {
+    chalet(props,glow,route,origin,plot,low);
+    for (const house of plot.more) chalet(props,glow,route,origin,house,true);
+  }
+  if (route.volcanic) pits(props,trees,route,origin,index,low);
+  else if (route.land) vineyard(props,trees,route,origin,index,low);
   if (route.night) {
     const s=origin+16, r=3.61;
     glow.card(route.x(s)+r*route.span(s),route.ground(s,r)+1.38,-16,4.2,4.2,[1.3,.548,.127],0,0,1,1);
   }
-  vegetation(trees,grass,route,origin,index,low);
+  if (route.volcanic) scrub(trees,grass,route,origin,index,low);
+  else vegetation(trees,grass,route,origin,index,low);
+  if (route.volcanic && mod(index,3)===1) {
+    // Boats off the coast.
+    const s=origin+rnd()*sectionLength;
+    const k=route.land('seaRight',s)===1 ? 1 : route.land('seaLeft',s)===1 ? -1 : 0;
+    if (k) sailboat(props,route.x(s)+k*(42+rnd()*70),origin-s,.6+.5*rnd(),rgb(rnd()<.5 ? 0x377a93 : 0xe36c2a));
+  }
   if (route.lake && !route.night) {
     if (index===1) sailboat(props,-28,-23,.70,rgb(0xe36c2a));
     else if (index===3) sailboat(props,-39,-23,.86,rgb(0x387d91));
@@ -1126,10 +1483,10 @@ function wayfinding(scene, route, profile) {
  * The load callback also repaints a single still frame when a ride is paused.
  */
 export function createScenery(canvas, options = {}) {
-  const theme = ['zurich','buchenegg','alpine','aurora'].includes(options.theme) ? options.theme : 'zurich';
-  const route = course(theme);
+  const theme = ['zurich','lake','buchenegg','hills','alpine','aurora','volcanic'].includes(options.theme) ? options.theme : 'zurich';
+  const route = course(theme,options.profile);
   const low = options.quality === 'low';
-  const { alpine, hills, lake, night } = route;
+  const { alpine, hills, lake, night, volcanic } = route;
   const renderer = new THREE.WebGLRenderer({
     canvas, alpha:true, antialias:!low, powerPreference:low?'low-power':'high-performance'
   });
@@ -1156,7 +1513,9 @@ export function createScenery(canvas, options = {}) {
   if (alpine) defines.ALPINE = 1;
   if (hills) defines.HILLS = 1;
   if (lake) defines.LAKE = 1;
+  if (volcanic) defines.VOLCANIC = 1;
   if (theme==='zurich') defines.CITY = 1;
+  if (options.profile?.land?.cobbles) defines.COBBLES = 1;
 
   function bitmap(name, repeat = false, alpha = false) {
     const holder = { value: null };
@@ -1197,9 +1556,9 @@ export function createScenery(canvas, options = {}) {
     shadeMap:{value:shadeMap?.depthTexture || null}, lightSpace:{value:new THREE.Matrix4()},
     texel:{value:1/shadowSize}, slideZ:{value:0}, rider:{value:new THREE.Vector3()},
     lane:{value:new THREE.Vector3()}, // the middle of the road at the rider: x, slope and span
-    peakHeight:{value:alpine ? .54 : night ? .383 : hills ? .235 : .339},
-    ridgeYaw:{value:0},townYaw:{value:0},
-    mountains:bitmap(alpine||night?'silvretta':'oberland',false,true),
+    peakHeight:{value:alpine ? .54 : night ? .383 : hills ? .235 : volcanic ? .147 : .339},
+    ridgeYaw:{value:0},townYaw:{value:0},coast:{value:new THREE.Vector2()},strand:{value:new THREE.Vector4()},plain:{value:new THREE.Vector3()},
+    mountains:bitmap(volcanic?'volcanoes':alpine||night?'silvretta':'oberland',false,true),
     city:theme==='zurich' ? bitmap('limmat',false,true) : {value:null},
     clouds:night?{value:null}:bitmap('clouds'),
     weather:bitmap('weather',true),surface:bitmap('surfaces',true),
@@ -1207,6 +1566,7 @@ export function createScenery(canvas, options = {}) {
   const material = (vertexShader,fragmentShader,extra={}) => new THREE.ShaderMaterial({
     uniforms:shared,defines,vertexShader,fragmentShader,side:THREE.DoubleSide,extensions:{derivatives:true},...extra
   });
+  const plants = bitmap(volcanic?'canaries':'forest',false,true);
   const materials = {
     sky:material(skyVertex,skyFragment,{depthWrite:false}),
     glow:material(foliageVertex,`
@@ -1219,9 +1579,9 @@ export function createScenery(canvas, options = {}) {
       }`,{transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),
     ground:material(groundVertex,groundFragment),
     props:material(objectVertex,objectFragment),
-    trees:material(foliageVertex,foliageFragment,{uniforms:{...shared,sprite:bitmap('forest',false,true)}}),
+    trees:material(foliageVertex,foliageFragment,{uniforms:{...shared,sprite:plants}}),
     grass:material(foliageVertex,foliageFragment,{
-      defines:{...defines,GRASS:1}, uniforms:{...shared,sprite:night?{value:null}:bitmap('meadow',false,true)}
+      defines:{...defines,GRASS:1}, uniforms:{...shared,sprite:night?{value:null}:volcanic?plants:bitmap('meadow',false,true)}
     })
   };
   // Bake a small sun-depth atlas on each section change. Roads and grass
@@ -1300,7 +1660,7 @@ export function createScenery(canvas, options = {}) {
       glsl:`uniform sampler2D weather;
 uniform float rideZ;
 uniform vec3 lane;
-${dappleLookup(hills)}${shadows ? shadeLookup('treeShade') : ''}
+${dappleLookup(hills,volcanic)}${shadows ? shadeLookup('treeShade') : ''}
 float groundShade(vec3 world) {
   float dapple = dappled((world.x-lane.x+lane.y*world.z)/lane.z, rideZ-world.z);
   return ${shadows ? `max(dapple,treeShade(world)*${treeWeight})` : 'dapple'};
@@ -1340,8 +1700,10 @@ float groundShade(vec3 world) {
     const quiet = !!frame.reducedMotion, t = quiet ? 0 : (frame.time || 0);
     const effort = clamp((frame.speed || 0)*.14,0,1);
     const grade = clamp((frame.grade||0)*.01,-.167,.167);
-    const tilt = lake ? grade*.08 : -grade*.29;
-    const riseAngle = lake ? 0 : grade*.93;
+    // By a lake or the sea the horizon stays level, or boats and shore would lift off the water on a climb.
+    const level = lake ? 1 : volcanic ? min(1,1.7*max(route.land('seaLeft',d,900),route.land('seaRight',d,900))) : 0;
+    const tilt = grade*(.08*level-.29*(1-level));
+    const riseAngle = grade*.93*(1-level);
     const altitude = Number.isFinite(frame.altitude) ? frame.altitude : 1538+900*(frame.progress||0);
     const snow = alpine ? clamp((altitude-1800)/570,0,1) : 0;
     const sway = quiet?0:effort*.018*sin(d*1.25);
@@ -1363,7 +1725,7 @@ float groundShade(vec3 world) {
     const eye = {position:{x:cx,y:cy,z:0},target:{x:cx+heading,y:cy+rise+.011+tilt,z:-1},roll:0};
     const terrainAt = (x,z) => {
       const s=d-z, r=(x-route.x(s))/route.span(s);
-      return max(route.ground(s,r), lake ? waterY : -1e9);
+      return max(route.ground(s,r), lake||volcanic ? waterY : -1e9);
     };
     const shot = rig.place(view,bike,eye,{dt,reduced:quiet||frame.still,floor:terrainAt,aspect:ratio,fov:camera.fov,
       road:m=>along(d+m),speed:frame.speed});
@@ -1404,6 +1766,17 @@ float groundShade(vec3 world) {
     shared.waterDepth.value=camera.position.y-waterY;
     shared.ridgeYaw.value=.067*sin(d*.00062);
     shared.townYaw.value=.23*sin(d*.00106);
+    if (volcanic) {
+      // In the lava fields the volcanoes stand closer.
+      shared.peakHeight.value=.13+.075*route.land('lava',d,1500);
+      const [left,right]=['seaLeft','seaRight'].map(kind => {
+        const near=route.land(kind,d,900), away=(1-near)*900, ahead=route.land(kind,d+1,900)>near;
+        return {near,shore:near===1 ? [-1e5,1e5] : near===0 ? [1e5,1e5] : ahead ? [away,1e5] : [-1e5,-away]};
+      });
+      shared.coast.value.set(left.near,right.near);
+      shared.strand.value.set(...left.shore,...right.shore);
+      shared.plain.value.set(...soil(route.land,d+60));
+    }
     const current=floor(d/sectionLength);
     // A camera looking back down the road needs more terrain behind it.
     const behind = rig.looksBack(view) ? 4 : 1;

@@ -1,5 +1,6 @@
-"""Draw the four original travel posters. Run with Python, Pillow and NumPy."""
+"""Draw the original travel posters. Run with Python, Pillow and NumPy. Name courses to draw only those."""
 
+import argparse
 import math as m
 import random
 from pathlib import Path
@@ -359,67 +360,715 @@ def rider(x, y, s):
     L([(64, -230), (76, -235), (85, -233)], ink, 3)
 
 
-def poster(theme):
-    global img, draw
-    random.seed(123 + len(theme))
-    img = Image.new("RGB", (W * S, H * S))
-    draw = ImageDraw.Draw(img)
-    night = theme == "aurora"
-    lake = theme == "zurich"
-    green = theme == "buchenegg"
-    alpine = theme == "alpine"
-    sky, glow, sun = {
-        "zurich": ("#80cadd", "#ffdeb4", "#fff1c9"),
-        "buchenegg": ("#fac48b", "#fff0bc", "#ffecba"),
-        "alpine": ("#4a96c6", "#cbe4ea", "#fff5cc"),
-        "aurora": ("#100f3a", "#9b7fa7", "#f6ecff"),
-    }[theme]
-    grad(0, 615, sky, glow)
-    if night:
-        for i in range(620):
-            disc(
-                random.randrange(W),
-                random.randrange(570),
-                random.uniform(0.25, 1.8),
-                random.choice(["#999dc0", "#dad8d0", "#918fc4"]),
+def across(a, b, t):
+    return tuple(p + (q - p) * t for p, q in zip(a, b))
+
+
+def slope(pts, x):
+    """Height of a line of points at x."""
+    for a, b in zip(pts, pts[1:]):
+        if a[0] <= x <= b[0]:
+            return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
+    return pts[-1][1]
+
+
+def water(top, light, deep, glints, bottom=900):
+    grad(top, bottom, light, deep)
+    for _ in range(520):
+        x, y = random.uniform(60, W), random.uniform(top + 3, 814)
+        line([(x, y), (x + random.uniform(4, 82), y)], random.choice(glints), random.uniform(0.5, 2.4))
+
+
+def sails(spots, second):
+    for x, y, size in spots:
+        line([(x, y), (x, y - 111 * size)], "#253745", 2)
+        poly(
+            [(x - 5, y - 106 * size), (x - 6, y - 12 * size), (x - 48 * size, y - 14 * size)], "#fff0ce"
+        )
+        poly([(x + 4, y - 80 * size), (x + 5, y - 12 * size), (x + 32 * size, y - 12 * size)], second)
+        poly(
+            [
+                (x - 43 * size, y - 7 * size),
+                (x + 49 * size, y - 9 * size),
+                (x + 34 * size, y + 1 * size),
+                (x - 29 * size, y + 2 * size),
+            ],
+            "#1b3b48",
+        )
+
+
+def vineyard(crest, foot, rows, soil, leaf, lit, wall):
+    """Terraces between two lines of points: dry-stone walls with vines in rows between them."""
+    x0, x1 = crest[0][0], crest[-1][0]
+    xs = np.linspace(x0, x1, 90)
+
+    def level(t):
+        return [(x, slope(crest, x) + (slope(foot, x) - slope(crest, x)) * t) for x in xs]
+
+    poly(level(0) + level(1)[::-1], soil[0])
+    for k in range(rows):
+        top, low = (k / rows) ** 1.25, ((k + 1) / rows) ** 1.25
+        edge = level(low)
+        poly(level(top) + edge[::-1], soil[k % len(soil)])
+        depth = 3.5 + 8 * low
+        lines = max(2, round(1.5 + 3 * low))
+        for j in range(lines):
+            u = top + (low - top) * (j + 0.55) / (lines + 0.35)
+            size = 2.6 + 7.5 * low
+            for (x, y), (x2, _) in zip(level(u), level(u)[1:]):
+                n = max(1, round((x2 - x) / (size * 1.55)))
+                for i in range(n):
+                    a = x + (x2 - x) * i / n + random.uniform(-0.12, 0.12) * size
+                    b = slope(level(u), a)
+                    egg(a, b, size * 0.66, size * random.uniform(0.5, 0.72), leaf)
+                    egg(a - size * 0.18, b - size * 0.2, size * 0.38, size * 0.3, lit)
+        poly(edge + [(x, y - depth) for x, y in edge][::-1], wall)
+        line([(x, y - depth) for x, y in edge], blend(wall, "#ffffff", 0.45), 1.2)
+        for x, y in edge[::2]:
+            line(
+                [(x + random.uniform(-3, 3), y - depth * 0.55), (x + 7, y - depth * 0.5)],
+                blend(wall, "#26343a", 0.3),
+                1,
             )
-        for i in range(3):
-            for x in range(0, W, 2):
-                u = x / 180 + i * 1.53
-                z = 145 + 65 * i + 78 * m.sin(u) + 25 * m.sin(u * 2.6) - x * 0.03
-                for j in range(50):
-                    v = j / 50
-                    c = blend(
-                        blend(sky, glow, max(0, (z - 3 * j) / 615)),
-                        ["#65ffd8", "#41e0b6", "#b490ff"][i],
-                        (0.6 + 0.25 * m.cos(u * 4)) * (1 - v) ** 2,
-                    )
-                    line([(x, z - 3 * j), (x + 1, z - 3 * j - 3)], c, 2.8)
-    disc(1080 if lake else 1080, 204 if not night else 170, 102 if not night else 54, sun)
-    if not night:
-        for x, y, w in [
-            (370, 156, 320),
-            (660, 224, 215),
-            (1200, 249, 435),
-            (580, 138, 163),
-            (1450, 130, 112),
-            (59, 290, 510),
-            (903, 87, 190),
-        ]:
-            poly(
-                [
-                    (x - w * 0.6, y + 7),
-                    (x - w * 0.1, y - 8),
-                    (x + w * 0.03, y - 15),
-                    (x + w * 0.12, y - 13),
-                    (x + w * 0.17, y - 7),
-                    (x + w * 0.28, y - 4),
-                    (x + w * 0.61, y + 4),
-                    (x + w * 0.04, y + 3),
-                ],
-                "#ffebc9" if not alpine else "#e1eced",
-            )
-            line([(x - w * 0.25, y + 15), (x + w * 0.3, y + 14)], "#ffebd1", 1.8)
+
+
+def castle(x, y, s):
+    """Château de Chillon on its rock, seen across the water."""
+    wall, shade, roof, dim = "#f4dcb6", "#c39a7c", "#a9553f", "#7d3b34"
+
+    def body(a, w, h, cut=0.62):
+        rect(x + a * s, y - h * s, w * s, h * s, wall)
+        rect(x + (a + w * cut) * s, y - h * s, w * (1 - cut) * s, h * s, shade)
+
+    def cone(a, w, h, top):
+        poly(
+            [
+                (x + (a - 4) * s, y - h * s),
+                (x + (a + w / 2) * s, y - top * s),
+                (x + (a + w + 4) * s, y - h * s),
+            ],
+            roof,
+        )
+        poly(
+            [
+                (x + (a + w * 0.58) * s, y - h * s),
+                (x + (a + w / 2) * s, y - top * s),
+                (x + (a + w + 4) * s, y - h * s),
+            ],
+            dim,
+        )
+
+    def ridgeroof(a, w, h, top):
+        poly(
+            [
+                (x + (a - 4) * s, y - h * s),
+                (x + (a + 12) * s, y - top * s),
+                (x + (a + w - 12) * s, y - top * s),
+                (x + (a + w + 4) * s, y - h * s),
+            ],
+            roof,
+        )
+        poly(
+            [
+                (x + (a + w * 0.7) * s, y - h * s),
+                (x + (a + w * 0.72) * s, y - top * s),
+                (x + (a + w - 12) * s, y - top * s),
+                (x + (a + w + 4) * s, y - h * s),
+            ],
+            dim,
+        )
+
+    poly(
+        [
+            (x - 26 * s, y + 9 * s),
+            (x - 12 * s, y - 13 * s),
+            (x + 120 * s, y - 18 * s),
+            (x + 282 * s, y - 12 * s),
+            (x + 300 * s, y + 9 * s),
+        ],
+        "#3c5560",
+    )
+    body(112, 46, 176)
+    cone(112, 46, 176, 226)
+    body(0, 262, 62, 0.7)
+    body(18, 92, 98)
+    ridgeroof(18, 92, 98, 132)
+    body(150, 100, 92)
+    ridgeroof(150, 100, 92, 124)
+    for a, w, h, top in [(-8, 34, 88, 136), (84, 32, 82, 128), (164, 32, 82, 126), (236, 34, 90, 138)]:
+        body(a, w, h)
+        cone(a, w, h, top)
+    for a in range(12, 252, 21):
+        rect(x + a * s, y - 46 * s, 3.4 * s, 10 * s, "#54606a")
+    for a, h in [(128, 158), (128, 134), (40, 84), (64, 84), (182, 80), (212, 80)]:
+        rect(x + a * s, y - h * s, 5 * s, 9 * s, "#54606a")
+
+
+def village(x, y, s, church=True):
+    """A handful of steep-roofed houses round a white church."""
+    for i in range(11):
+        a, w, h = x + i * 21 * s, random.uniform(17, 26) * s, random.uniform(13, 24) * s
+        rect(a, y - h, w, h, random.choice(["#fbe9c9", "#f0d3a8", "#ead9c0"]))
+        rect(a + w * 0.62, y - h, w * 0.38, h, "#b99c80")
+        poly(
+            [(a - 3 * s, y - h), (a + w * 0.5, y - h - 15 * s), (a + w + 3 * s, y - h)],
+            random.choice(["#b2583f", "#8f4838", "#c26d4b"]),
+        )
+        rect(a + w * 0.25, y - h * 0.62, 3.2 * s, 5 * s, "#46616c")
+    if church:
+        a = x + 96 * s
+        rect(a, y - 44 * s, 56 * s, 44 * s, "#fff3da")
+        poly(
+            [
+                (a - 3 * s, y - 44 * s),
+                (a + 8 * s, y - 66 * s),
+                (a + 50 * s, y - 66 * s),
+                (a + 60 * s, y - 44 * s),
+            ],
+            "#8f4838",
+        )
+        rect(a - 19 * s, y - 78 * s, 21 * s, 78 * s, "#fff3da")
+        rect(a - 7 * s, y - 78 * s, 9 * s, 78 * s, "#d5b795")
+        poly([(a - 22 * s, y - 78 * s), (a - 8.5 * s, y - 132 * s), (a + 5 * s, y - 78 * s)], "#5b6d72")
+        disc(a - 9 * s, y - 67 * s, 5 * s, "#46616c")
+
+
+def road(pts, wide=(2.5, 12), paint="#ead6ad", edge=None):
+    for shade, drop in ((edge, 0.62), (paint, 0)):
+        for i, (a, b) in enumerate(zip(pts, pts[1:]) if shade else ()):
+            w = wide[0] + (wide[1] - wide[0]) * i / len(pts)
+            line([(a[0], a[1] + w * drop), (b[0], b[1] + w * drop)], shade, w)
+            disc(b[0], b[1] + w * drop, w * 0.48, shade)
+
+
+def geneva():
+    ridge(
+        [
+            (0, 330),
+            (170, 262),
+            (330, 345),
+            (470, 300),
+            (640, 398),
+            (760, 352),
+            (880, 402),
+            (985, 268),
+            (1012, 300),
+            (1040, 238),
+            (1068, 285),
+            (1100, 222),
+            (1132, 276),
+            (1168, 214),
+            (1204, 268),
+            (1240, 232),
+            (1290, 330),
+            (1420, 292),
+            (1600, 372),
+        ],
+        "#7c80ab",
+        "#b39fbd",
+        "#fff0df",
+        12,
+    )
+    ridge(
+        [(0, 470), (300, 420), (560, 500), (820, 452), (1040, 508), (1290, 452), (1600, 486)],
+        "#575f8d",
+        "#8d82a3",
+        rough=11,
+    )
+    poly([(0, 548), (520, 536), (980, 552), (1600, 538), (1600, 580), (0, 580)], "#3e5475")
+    water(566, "#f4b9a1", "#3b6a94", ["#ffe0bd", "#5f7fa8", "#f0a48c", "#ffd0ad"])
+    castle(1092, 616, 1.02)
+    for i in range(16):
+        y = 632 + i * 7
+        w = 270 * (1 - i / 22)
+        line(
+            [(1232 - w * random.uniform(0.35, 0.55), y), (1232 + w * random.uniform(0.35, 0.55), y)],
+            "#c98f86" if i % 2 else "#e8bd9f",
+            1.7,
+        )
+    sails([(842, 676, 0.72), (742, 612, 0.4)], "#e06a4c")
+    vineyard(
+        [(0, 330), (180, 402), (390, 520), (560, 640), (690, 742)],
+        [(0, 742), (300, 748), (690, 800)],
+        8,
+        ["#a9a057", "#97964f"],
+        "#4f7340",
+        "#9db35a",
+        "#d8c3a0",
+    )
+
+
+def biel():
+    ridge(
+        [
+            (0, 430),
+            (300, 392),
+            (470, 400),
+            (590, 352),
+            (680, 392),
+            (790, 340),
+            (880, 386),
+            (960, 356),
+            (1050, 398),
+            (1190, 330),
+            (1290, 380),
+            (1390, 346),
+            (1480, 392),
+            (1600, 362),
+        ],
+        "#9dbccb",
+        "#c3d5d8",
+        "#fffaf0",
+        9,
+    )
+    poly([(0, 452), (1600, 446), (1600, 580), (0, 580)], "#b9d3cc")
+    poly(curve((420, 505), (780, 452), (1200, 498), (1600, 446)) + [(1600, 580), (420, 580)], "#7fae8f")
+    poly(curve((420, 540), (860, 506), (1240, 536), (1600, 500)) + [(1600, 580), (420, 580)], "#5b9479")
+    water(562, "#a9ddd0", "#1d7f86", ["#f2f4d8", "#3a8f92", "#c5ebd9", "#7cc4bb"])
+    # St. Peter's Island and the low spit that joins it to Erlach
+    poly(
+        [
+            (960, 610),
+            (1070, 598),
+            (1150, 574),
+            (1250, 568),
+            (1350, 588),
+            (1450, 600),
+            (1600, 603),
+            (1600, 614),
+            (960, 614),
+        ],
+        "#3d7a5a",
+    )
+    for x in range(1062, 1392, 9):
+        pine(
+            x + random.uniform(-3, 3),
+            606 - 26 * m.sin((x - 1050) / 350 * m.pi),
+            random.uniform(22, 44),
+            random.choice(["#2f6a50", "#46835d", "#5f9a63"]),
+        )
+    rect(1204, 575, 46, 17, "#fff1d4")
+    poly([(1199, 575), (1212, 560), (1243, 560), (1255, 575)], "#a9553f")
+    sails([(1190, 690, 0.95), (770, 646, 0.6), (1420, 652, 0.55)], "#e0a23f")
+    vineyard(
+        [(0, 300), (190, 352), (400, 462), (560, 590), (700, 738)],
+        [(0, 746), (300, 750), (700, 800)],
+        9,
+        ["#8fb25c", "#7ea553"],
+        "#3f7a45",
+        "#b7d06a",
+        "#e6d9b8",
+    )
+    village(262, 640, 1.18)
+
+
+def chasseral():
+    # The Alps above a sea of fog
+    ridge(
+        [
+            (0, 430),
+            (300, 420),
+            (430, 352),
+            (512, 404),
+            (600, 330),
+            (690, 396),
+            (770, 344),
+            (850, 402),
+            (930, 360),
+            (1040, 420),
+            (1600, 470),
+        ],
+        "#8fb0c8",
+        "#bfd2db",
+        "#fffaf0",
+        11,
+    )
+    poly(curve((0, 474), (420, 452), (700, 486), (1600, 462)) + [(1600, 700), (0, 700)], "#eef2ea")
+    for i in range(46):
+        x, y, w = random.uniform(150, 1100), random.uniform(484, 604), random.uniform(60, 260)
+        line(
+            [(x, y), (x + w, y - 1)],
+            random.choice(["#ffffff", "#dbe6e6", "#cfdfe2"]),
+            random.uniform(1.5, 5),
+        )
+    crest = curve((520, 640), (820, 470), (930, 286), (1130, 268)) + curve(
+        (1130, 268), (1290, 250), (1440, 300), (1600, 268)
+    )
+    poly(crest + [(1600, H), (520, H)], "#8fae6b")
+    band = [(x, y + 24 + 9 * m.sin(x / 23)) for x, y in crest if x > 905]
+    poly([(x, y + 5) for x, y in crest if x > 905] + [(x, y + 26) for x, y in band][::-1], "#d9d2bb")
+    for x, y in band[::2]:
+        line([(x, y - 10), (x + random.uniform(-5, 7), y + random.uniform(4, 25))], "#aaa893", 1.6)
+    # The transmitter on the crest
+    x, y = 1158, 272
+    poly([(x - 8, y), (x - 4.5, y - 124), (x + 4.5, y - 124), (x + 8, y)], "#f5f0e2")
+    poly([(x + 1, y), (x + 1, y - 124), (x + 4.5, y - 124), (x + 8, y)], "#b7bdb8")
+    for h, w in [(56, 15), (72, 13), (88, 12), (104, 10)]:
+        rect(x - w, y - h, 2 * w, 5, "#e8e3d2")
+        rect(x + 2, y - h, w - 2, 5, "#9aa5a3")
+    for k in range(6):
+        rect(x - 2, y - 124 - 9 * (k + 1), 4, 9, "#d8432f" if k % 2 == 0 else "#fbf3df")
+    rect(x + 26, y - 13, 54, 16, "#f3e3c2")
+    poly([(x + 21, y - 13), (x + 32, y - 25), (x + 74, y - 25), (x + 85, y - 13)], "#8f4838")
+    poly(curve((560, 640), (900, 560), (1200, 420), (1600, 470)) + [(1600, H), (560, H)], "#a9c077")
+    poly(curve((470, 700), (840, 610), (1230, 560), (1600, 640)) + [(1600, H), (470, H)], "#7fa562")
+    poly(curve((520, 770), (900, 700), (1300, 700), (1600, 730)) + [(1600, H), (520, H)], "#c6c877")
+    # Dry-stone walls over the pastures
+    for a, b, c, d in [
+        ((948, 378), (1060, 430), (1200, 440), (1390, 372)),
+        ((720, 584), (960, 545), (1200, 500), (1590, 552)),
+        ((610, 706), (900, 646), (1250, 640), (1590, 690)),
+    ]:
+        w = curve(a, b, c, d, 90)
+        line([(p, q + 2.4) for p, q in w], "#7f8b72", 4.4)
+        line(w, "#ece6d1", 3)
+    for x, y, h in [
+        (1002, 420, 34),
+        (1030, 428, 44),
+        (1238, 404, 40),
+        (1262, 400, 30),
+        (1340, 432, 52),
+        (1490, 404, 46),
+        (900, 520, 52),
+        (930, 528, 66),
+        (1110, 512, 46),
+        (1420, 520, 72),
+        (1448, 526, 56),
+        (770, 640, 76),
+        (1296, 620, 84),
+        (1330, 628, 62),
+        (1012, 640, 58),
+    ]:
+        pine(x, y, h, "#33624f", "#5c8a5c")
+    road(
+        curve((1190, 286), (1360, 350), (1000, 372), (1090, 430), 40)
+        + curve((1090, 430), (1220, 500), (1560, 470), (1330, 560), 40)
+        + curve((1330, 560), (1080, 640), (720, 650), (1060, 840), 50),
+        (2.2, 15),
+        "#f2e2bd",
+        "#6f8a57",
+    )
+
+
+def tremola():
+    ridge(
+        [(0, 420), (210, 210), (380, 330), (520, 226), (660, 372), (800, 300), (930, 392), (1600, 420)],
+        "#7f93a8",
+        "#a9b6bd",
+        "#fff3e2",
+        20,
+    )
+    # The slope that carries the road
+    ridge(
+        [(560, 640), (760, 470), (930, 300), (1080, 196), (1230, 128), (1400, 226), (1600, 190)],
+        "#5f7d78",
+        "#87a092",
+        "#f6ecdb",
+        17,
+    )
+    poly(
+        curve((520, 700), (820, 560), (900, 300), (1210, 208))
+        + curve((1210, 208), (1360, 250), (1480, 300), (1600, 292))
+        + [(1600, H), (520, H)],
+        "#7f9a7c",
+    )
+    for _ in range(330):
+        x, y = random.uniform(760, 1600), random.uniform(240, 770)
+        if y < slope(curve((520, 700), (820, 560), (900, 300), (1210, 208)) + [(1600, 292)], x) + 14:
+            continue
+        r = random.uniform(2, 9)
+        poly(
+            [(x - r, y), (x - r * 0.4, y - r * 0.9), (x + r * 0.7, y - r * 0.6), (x + r, y)],
+            random.choice(["#a7b09c", "#66816f", "#b9bba6", "#577267"]),
+        )
+    # Hairpins, one above the other
+    pts, y = [(742, 806)], 742
+    for k in range(13):
+        u = k / 12
+        step = 62 * (1 - u) + 17 * u
+        x, out, r = (1010 + 118 * u, -1, step * 0.27) if k % 2 else (1420 - 128 * u, 1, step * 0.27)
+        a = (x, y + r)
+        pts += [across(pts[-1], a, q) for q in np.linspace(0.06, 0.94, 14)]
+        pts += [(x + out * 1.7 * r * m.sin(q), y + r * m.cos(q)) for q in np.linspace(0, m.pi, 16)]
+        y -= step
+    pts += curve(pts[-1], (pts[-1][0] - 60, pts[-1][1] - 8), (1330, 232), (1366, 226), 20)
+    road(pts[::-1], (3.2, 13), "#f0dfc0", "#4e645f")
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        w = 13 - 9.5 * i / len(pts)
+        if i % 2 == 0 and w > 5:
+            line([across(a, b, 0.3), across(a, b, 0.6)], "#c5b495", w * 0.5)
+    for x, y, h in [
+        (700, 700, 70),
+        (742, 684, 92),
+        (800, 712, 64),
+        (850, 690, 80),
+        (905, 716, 56),
+        (640, 716, 84),
+        (1500, 700, 74),
+        (1462, 730, 60),
+    ]:
+        pine(x, y, h, "#2f5a56", "#5f8a6b")
+
+
+def scheidegg():
+    ridge(
+        [(0, 430), (210, 300), (360, 392), (520, 330), (700, 430), (1600, 420)],
+        "#6f9fb0",
+        "#9fc1c4",
+        "#fff7e4",
+        16,
+    )
+    # The north wall of the Wetterhorn
+    top = [
+        (600, 474),
+        (690, 372),
+        (742, 330),
+        (806, 226),
+        (846, 188),
+        (900, 128),
+        (948, 96),
+        (990, 122),
+        (1032, 168),
+        (1076, 152),
+        (1118, 176),
+        (1164, 214),
+        (1214, 198),
+        (1268, 238),
+        (1330, 292),
+        (1408, 330),
+        (1500, 402),
+        (1600, 440),
+    ]
+    poly(top + [(1600, 640), (600, 640)], "#3f6377")
+    poly(
+        [
+            (948, 96),
+            (990, 122),
+            (1032, 168),
+            (1010, 300),
+            (1042, 430),
+            (1000, 560),
+            (900, 560),
+            (872, 430),
+            (922, 300),
+        ],
+        "#527a8a",
+    )
+    poly(
+        [(1076, 152), (1118, 176), (1164, 214), (1150, 330), (1190, 470), (1110, 470), (1084, 320)],
+        "#4b7283",
+    )
+    for x, _ in [(q, 0) for q in range(640, 1500, 11)]:
+        y = slope(top, x)
+        k = random.uniform(30, 190)
+        line(
+            [(x, y + random.uniform(24, 60)), (x + random.uniform(-10, 14), y + 40 + k)],
+            random.choice(["#2e4f62", "#5d8595", "#35586b", "#6d94a0"]),
+            random.uniform(1.2, 3.4),
+        )
+    snow = [(q, slope(top, q)) for q in range(806, 1300, 7)]
+    poly(
+        snow + [(x, y + 16 + 24 * abs(m.sin(x / 31)) + random.uniform(0, 20)) for x, y in snow][::-1],
+        "#fdf6e6",
+    )
+    poly(
+        [
+            (1012, 196),
+            (1052, 186),
+            (1104, 198),
+            (1136, 232),
+            (1122, 262),
+            (1100, 252),
+            (1086, 292),
+            (1070, 268),
+            (1050, 322),
+            (1036, 276),
+            (1016, 258),
+        ],
+        "#e4eeea",
+    )
+    for x, y in [(1022, 262), (1044, 290), (1062, 252), (1084, 272), (1108, 240)]:
+        line([(x, y - 40), (x + 3, y - 6)], "#b9d0d3", 2)
+    poly(curve((420, 560), (760, 470), (1000, 520), (1600, 452)) + [(1600, H), (420, H)], "#4f8a63")
+    poly(curve((420, 610), (800, 540), (1200, 590), (1600, 520)) + [(1600, H), (420, H)], "#7fb069")
+    poly(curve((420, 700), (820, 610), (1180, 690), (1600, 612)) + [(1600, H), (420, H)], "#a4c56e")
+    for x, y, h in [
+        (640, 560, 60),
+        (668, 566, 84),
+        (704, 556, 66),
+        (742, 552, 90),
+        (1290, 560, 74),
+        (1322, 552, 96),
+        (1360, 556, 70),
+        (1400, 546, 88),
+        (1448, 540, 76),
+        (846, 552, 50),
+        (872, 556, 62),
+    ]:
+        pine(x, y, h, "#285a50", "#4f8a63")
+    pts = (
+        curve((1392, 498), (1210, 520), (1010, 512), (1050, 562), 40)
+        + curve((1050, 562), (1100, 612), (1500, 580), (1400, 650), 40)
+        + curve((1400, 650), (1290, 720), (860, 690), (700, 790), 50)
+    )
+    road(pts, (2.6, 17), "#efe0bd", "#5c8f55")
+    # The yellow post bus
+    x, y = 1186, 604
+    rect(x, y - 25, 72, 21, "#ffc928")
+    rect(x, y - 9, 72, 4, "#d8432f")
+    rect(x + 4, y - 22, 58, 8, "#28505f")
+    rect(x + 64, y - 22, 7, 11, "#28505f")
+    for a in (14, 57):
+        disc(x + a, y - 3, 5, "#1b3340")
+    for x, y, s in [(880, 640, 1.0), (948, 654, 0.8)]:
+        rect(x, y - 22 * s, 42 * s, 22 * s, "#8a5a3a")
+        rect(x + 27 * s, y - 22 * s, 15 * s, 22 * s, "#603c2c")
+        poly([(x - 7 * s, y - 21 * s), (x + 20 * s, y - 40 * s), (x + 49 * s, y - 21 * s)], "#5a4038")
+        rect(x + 8 * s, y - 14 * s, 6 * s, 6 * s, "#ffe9b0")
+
+
+def cinder(x, y, wide, high, rim, base, lit, glow):
+    """A volcano of loose cinder with a notch in its rim, lit from the left."""
+    left, right, top = x - rim * wide, x + rim * wide, y - high
+    flank = curve(
+        (x - wide, y), (x - wide * 0.62, y - high * 0.12), (left - wide * 0.1, top + 6), (left, top), 24
+    )
+    lee = curve(
+        (right, top + 10),
+        (right + wide * 0.1, top + 16),
+        (x + wide * 0.62, y - high * 0.12),
+        (x + wide, y),
+        24,
+    )
+    bowl = curve(
+        (left, top),
+        (left + rim * wide * 0.7, top + high * 0.2),
+        (x, top + high * 0.24),
+        (right, top + 10),
+        16,
+    )
+    poly(flank + bowl + lee, base)
+    poly(flank + bowl[:7] + [(x - wide * 0.08, y - high * 0.42), (x - wide * 0.22, y)], lit)
+    poly(
+        flank[8:] + bowl[:4] + [(x - wide * 0.24, y - high * 0.55), (x - wide * 0.52, y - high * 0.16)], glow
+    )
+    poly(bowl + [(x + rim * wide * 0.3, top + 4)], blend(base, "#201a20", 0.35))
+    for i in range(15):
+        a = random.uniform(-0.9, 0.9)
+        t, u = random.uniform(0.2, 0.45), random.uniform(0.6, 0.94)
+        inner, outer = x + a * rim * wide, x + a * wide * 0.92
+        line(
+            [
+                (inner + (outer - inner) * t, top + high * (t + 0.06)),
+                (inner + (outer - inner) * u, top + high * u),
+            ],
+            blend(lit if a < 0 else base, "#201a20", 0.22),
+            random.uniform(1.2, 2.6),
+        )
+
+
+def datepalm(x, y, h, c, light=None, trunk=None):
+    lean = random.uniform(-0.06, 0.06) * h
+    poly(
+        [
+            (x - h * 0.022, y),
+            (x + lean - h * 0.013, y - h),
+            (x + lean + h * 0.013, y - h),
+            (x + h * 0.022, y),
+        ],
+        trunk or c,
+    )
+    x, y = x + lean, y - h
+    for i in (0, 12, 1, 11, 2, 10, 3, 9, 4, 8, 5, 7, 6):
+        a = m.pi * (1.13 - 1.26 * i / 12) + random.uniform(-0.05, 0.05)
+        r = h * random.uniform(0.36, 0.44)
+        tip = (x + r * m.cos(a), y - r * 0.8 * m.sin(a) + r * 0.36)
+        bow = (x + r * 0.5 * m.cos(a), y - r * 1.05 * m.sin(a) - r * 0.08)
+        spine = [across(across((x, y), bow, t), across(bow, tip, t), t) for t in np.linspace(0, 1, 13)]
+        # Leaflets hang from the spine like the teeth of a comb.
+        comb = []
+        for k, ((x0, y0), (x1, y1)) in enumerate(zip(spine, spine[1:])):
+            drop = h * 0.085 * m.sin(m.pi * (0.1 + 0.85 * (k + 1) / 12)) ** 0.7
+            comb += [(x1 + (x1 - x) * 0.05, y1 + drop), (x1, y1 + drop * 0.35)]
+        poly(spine + comb[::-1], light if light and m.cos(a) < 0.3 and i % 2 else c)
+        line(spine, blend(light or c, "#ffffff", 0.12) if light else c, h * 0.006)
+
+
+def cubes(x, y, s, count):
+    """White flat-roofed houses with green shutters, and the church that looks over them."""
+    for i in range(count):
+        a, w, h = x + i * 31 * s, random.uniform(26, 38) * s, random.choice([13, 14, 15, 23]) * s
+        b = y + random.uniform(-3, 3) * s
+        rect(a, b - h, w, h, "#fffaf0")
+        rect(a + w * 0.62, b - h, w * 0.38, h, "#cfc4c1")
+        rect(a, b - h - 1.6 * s, w, 1.8 * s, "#ffffff")
+        for k in (0.12, 0.38, 0.72):
+            rect(a + w * k, b - h * 0.62, 3.6 * s, 5.4 * s, "#2f7355")
+        rect(a + w * 0.2, b - h - 6 * s, 3 * s, 6 * s, "#ffffff")
+        disc(a + w * 0.2 + 1.5 * s, b - h - 6.5 * s, 2.4 * s, "#ffffff")
+    a = x + (count * 0.42) * 31 * s
+    rect(a, y - 34 * s, 30 * s, 34 * s, "#fffaf0")
+    rect(a + 19 * s, y - 34 * s, 11 * s, 34 * s, "#cfc4c1")
+    rect(a - 2 * s, y - 62 * s, 14 * s, 62 * s, "#fffaf0")
+    rect(a + 7 * s, y - 62 * s, 5 * s, 62 * s, "#cfc4c1")
+    rect(a + 1 * s, y - 56 * s, 5 * s, 9 * s, "#4b4347")
+    poly([(a - 4 * s, y - 62 * s), (a + 5 * s, y - 73 * s), (a + 14 * s, y - 62 * s)], "#4b4347")
+
+
+def timanfaya():
+    grad(560, 740, "#5fa9bd", "#1f6f92")
+    poly([(0, 566), (1010, 566), (1120, 604), (960, 660), (0, 700)], "#b98a66")
+    for x, wide, high, rim, tones in [
+        (1130, 250, 150, 0.24, ("#9a6a6a", "#c08a78", "#dba98c")),
+        (330, 330, 238, 0.2, ("#83454a", "#b65a45", "#e0835a")),
+        (905, 330, 214, 0.27, ("#a14f3f", "#cf6a43", "#f29a62")),
+        (560, 250, 142, 0.34, ("#5b3b48", "#83505a", "#a96c66")),
+        (60, 250, 168, 0.3, ("#a55f43", "#d58a52", "#f3b978")),
+        (735, 150, 84, 0.36, ("#6d3f45", "#9c5548", "#c8784f")),
+    ]:
+        cinder(x, 574, wide, high, rim, *tones)
+    for _ in range(170):
+        x, y = random.uniform(1080, W), random.uniform(572, 690)
+        line([(x, y), (x + random.uniform(6, 70), y)], random.choice(["#d9eee2", "#2f86a3", "#8fcbd0"]), 1.4)
+    sails([(1395, 640, 0.62), (1210, 604, 0.36)], "#e0603f")
+    # The lava reached the sea, and lies there as it cooled
+    edge = [(0, 612)]
+    while edge[-1][0] < 1180:
+        x = edge[-1][0] + random.uniform(9, 26)
+        edge.append((x, 606 + 0.04 * x + random.uniform(-9, 7)))
+    poly(edge + [(1330, 700), (1600, 716), (1600, H), (0, H)], "#3d3038")
+    for _ in range(900):
+        x = random.uniform(0, W)
+        y = random.uniform(max(630, 0.04 * x + 622), 806)
+        w = random.uniform(5, 22) * (0.4 + (y - 600) / 170)
+        tone = random.choice(["#2b2229", "#57444b", "#4a3a42", "#6b5452", "#332830"])
+        poly(
+            [(x - w, y), (x - w * 0.3, y - w * 0.42), (x + w * 0.5, y - w * 0.34), (x + w, y + w * 0.06)],
+            tone,
+        )
+    # Vines in their pits, each behind half a ring of stones
+    for row in range(6):
+        y = 668 + row * 23 + row * row * 1.4
+        k = 0.6 + row * 0.17
+        for i in range(12):
+            x = 26 + (i + 0.5 * (row % 2)) * 62 * k
+            if x > 700 - row * 22:
+                break
+            egg(x, y, 23 * k, 9.5 * k, "#8a6d66")
+            egg(x, y + 3.2 * k, 21 * k, 7.6 * k, "#221b22")
+            egg(x, y + 0.6 * k, 11 * k, 5.6 * k, "#5f9a43")
+            egg(x - 3 * k, y - 1 * k, 6.5 * k, 3.4 * k, "#a5cf5a")
+    cubes(1085, 690, 1.35, 11)
+    for x, y, h in [(1062, 700, 92), (1180, 694, 74), (1328, 692, 98), (1424, 696, 80), (1500, 700, 104)]:
+        datepalm(x, y, h, "#2f6a4a", "#6fa652", "#7a5a48")
+    pts = curve((1080, 640), (840, 640), (760, 672), (930, 700)) + curve(
+        (930, 700), (1130, 732), (1080, 770), (900, 792)
+    )
+    road(pts, (3, 16), "#ead6ad", "#241c23")
+
+
+def classic(theme):
+    night, lake, green, alpine = (theme == k for k in ("aurora", "zurich", "buchenegg", "alpine"))
     if alpine:
         pc = [
             (0, 505),
@@ -529,6 +1178,97 @@ def poster(theme):
             line([pts[a], pts[a + 1]], "#ead6ad", 3 + a / 7)
         if green:
             town(695, 590, 0.72, True)
+
+
+BACKDROPS = {
+    "leman": (geneva, ("#7fa3d4", "#ffd6b4", "#fff2d4")),
+    "bielersee": (biel, ("#8fcbd6", "#fdf2cf", "#fff6d8")),
+    "chasseral": (chasseral, ("#5fb0dc", "#fdf4d6", "#fff3c9")),
+    "tremola": (tremola, ("#7aa3c4", "#f9dcba", "#fff0cf")),
+    "scheidegg": (scheidegg, ("#4a9fb8", "#e6f0dc", "#fff5cc")),
+    "lanzarote": (timanfaya, ("#5cabd0", "#ffe4bd", "#fff3cf")),
+}
+
+
+# Where the sun or moon stands, and how large it is
+SUNS = {
+    "aurora": (1080, 170, 54),
+    "leman": (735, 246, 66),
+    "bielersee": (1130, 214, 84),
+    "chasseral": (760, 214, 74),
+    "tremola": (720, 222, 70),
+    "scheidegg": (560, 206, 70),
+    "lanzarote": (690, 226, 78),
+}
+
+
+def poster(theme):
+    global img, draw
+    random.seed(123 + len(theme))
+    img = Image.new("RGB", (W * S, H * S))
+    draw = ImageDraw.Draw(img)
+    night = theme == "aurora"
+    alpine = theme == "alpine"
+    backdrop, new = BACKDROPS.get(theme, (None, None))
+    sky, glow, sun = (
+        new
+        or {
+            "zurich": ("#80cadd", "#ffdeb4", "#fff1c9"),
+            "buchenegg": ("#fac48b", "#fff0bc", "#ffecba"),
+            "alpine": ("#4a96c6", "#cbe4ea", "#fff5cc"),
+            "aurora": ("#100f3a", "#9b7fa7", "#f6ecff"),
+        }[theme]
+    )
+    grad(0, 615, sky, glow)
+    if night:
+        for i in range(620):
+            disc(
+                random.randrange(W),
+                random.randrange(570),
+                random.uniform(0.25, 1.8),
+                random.choice(["#999dc0", "#dad8d0", "#918fc4"]),
+            )
+        for i in range(3):
+            for x in range(0, W, 2):
+                u = x / 180 + i * 1.53
+                z = 145 + 65 * i + 78 * m.sin(u) + 25 * m.sin(u * 2.6) - x * 0.03
+                for j in range(50):
+                    v = j / 50
+                    c = blend(
+                        blend(sky, glow, max(0, (z - 3 * j) / 615)),
+                        ["#65ffd8", "#41e0b6", "#b490ff"][i],
+                        (0.6 + 0.25 * m.cos(u * 4)) * (1 - v) ** 2,
+                    )
+                    line([(x, z - 3 * j), (x + 1, z - 3 * j - 3)], c, 2.8)
+    disc(*SUNS.get(theme, (1080, 204, 102)), sun)
+    if not night:
+        for x, y, w in [
+            (370, 156, 320),
+            (660, 224, 215),
+            (1200, 249, 435),
+            (580, 138, 163),
+            (1450, 130, 112),
+            (59, 290, 510),
+            (903, 87, 190),
+        ]:
+            poly(
+                [
+                    (x - w * 0.6, y + 7),
+                    (x - w * 0.1, y - 8),
+                    (x + w * 0.03, y - 15),
+                    (x + w * 0.12, y - 13),
+                    (x + w * 0.17, y - 7),
+                    (x + w * 0.28, y - 4),
+                    (x + w * 0.61, y + 4),
+                    (x + w * 0.04, y + 3),
+                ],
+                "#ffebc9" if not alpine else "#e1eced",
+            )
+            line([(x - w * 0.25, y + 15), (x + w * 0.3, y + 14)], "#ffebd1", 1.8)
+    if backdrop:
+        backdrop()
+    else:
+        classic(theme)
     for i in range(9):
         x = random.randint(457, 924)
         y = random.randint(126, 272)
@@ -541,7 +1281,13 @@ def poster(theme):
     # foreground
     dark = "#102c3a" if not night else "#0c1431"
     pineC = "#185154" if not night else "#112345"
-    for x in list(range(-30, 520, 18)) + list(range(1490, 1670, 24)):
+    vines = theme in ("leman", "bielersee")
+    dry = theme == "lanzarote"
+    for x in (
+        []
+        if dry
+        else list(range(1490, 1670, 24)) if vines else list(range(-30, 520, 18)) + list(range(1490, 1670, 24))
+    ):
         pine(
             x,
             805 + random.randrange(-5, 25),
@@ -560,8 +1306,11 @@ def poster(theme):
         (1558, 490),
         (1495, 280),
         (1610, 696),
-    ]:
+    ][10 if dry else 7 if vines else 0 :]:
         pine(x, 848, h, dark, "#17464c" if not night else None)
+    if dry:
+        for x, h in [(-6, 560), (96, 420), (1572, 470), (1496, 300)]:
+            datepalm(x, 860, h, dark, "#1f5450")
     poly(
         [
             (0, 693),
@@ -579,7 +1328,17 @@ def poster(theme):
     for i in range(150):
         x = random.randrange(W)
         y = 810 + min(x, 880) / 28
-        pine(x, y, random.randrange(25, 80), dark)
+        if dry:
+            # Low shrubs, and now and then the columns of a cactus
+            r = random.randrange(8, 26)
+            for k in range(9):
+                a = m.pi * (k + 0.5) / 9
+                line([(x, y - 18), (x + r * m.cos(a), y - 24 - r * m.sin(a))], dark, 3.4)
+            if i % 13 == 0:
+                for k in range(-3, 4):
+                    line([(x + k * 7, y), (x + k * 9, y - random.uniform(52, 96))], dark, 6.5)
+        else:
+            pine(x, y, random.randrange(25, 80), dark)
     poly(
         [(0, 724), (690, 803), (1600, 838), (1600, 970), (0, 970)], "#41515a" if not night else "#282542"
     )
@@ -602,6 +1361,23 @@ def poster(theme):
 
 
 if __name__ == "__main__":
+    themes = [
+        "zurich",
+        "leman",
+        "bielersee",
+        "buchenegg",
+        "chasseral",
+        "scheidegg",
+        "tremola",
+        "alpine",
+        "lanzarote",
+        "aurora",
+    ]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("course", nargs="*", help="draw only these, for example leman")
+    parser.add_argument("--to", type=Path, default=DEST, help="folder for the pictures")
+    args = parser.parse_args()
+    DEST = args.to
     DEST.mkdir(parents=True, exist_ok=True)
-    for theme in ["zurich", "buchenegg", "alpine", "aurora"]:
+    for theme in args.course or themes:
         poster(theme)

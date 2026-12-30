@@ -4,6 +4,13 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+### Courses
+
+- **Five new Swiss courses, on real roads.** Two by the water: **Lake Geneva** from the Château de Chillon to Lausanne (28.9 km), and **Lake Biel** all the way round (40.9 km). Three climbs: the **Chasseral** (18.5 km, 1,119 m up), the **Grosse Scheidegg** (17.8 km, 1,374 m up) and the Gotthard Pass on the cobbles of the old **Tremola** road (12.4 km, 936 m up).
+- **Lanzarote.** 175 km round the volcanic island with 2,480 m of climbing, on the bike course of its Ironman triathlon as mapped in 2020. It has a landscape of its own: lava and volcanoes, white houses and palms, the vines of La Geria in their pits of black ash, and the Atlantic.
+- **The new scenery follows the real road.** Vineyards, villages, woods, lava and the sea lie beside the road where they really do. The bends, the houses and the mountains are made up. Zürich, Buchenegg and the Furka Pass keep their landscape built from survey data.
+- **Imported GPX courses stay on the home screen** until you remove them, as many as you like. They used to be gone when you closed the tab. They are kept in the browser or in the app, and are not uploaded.
+
 ### What you see
 
 - **The drone turns with the road.** It looks into a bend before you reach it. On the sharp corners of Zürich the road ahead stays in the picture, and the camera swings round more calmly.
@@ -15,6 +22,10 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 - **The app remembers your trainer.** In the Viro app you choose your trainer, heart-rate strap and handlebars once. After a reload, or the next time you open the app, **Reconnect trainer** is enough, on the screen or on the phone, and the strap and handlebars come back when the ride starts. Chrome and Edge do not allow this and still ask after a reload.
 - **A nearly full disk no longer empties the home screen.** Viro’s server could not even read your plan and your rides then. Now it can, and if the ride log really cannot be opened, the home screen says so. A ride that could not be saved stays in the browser and is sent again later, as before.
+
+### Good to know
+
+- The new climbs are steeper than the ones before them. The limits on your trainer stay the same: slopes from −5% to +8%, and at most 800 W in ERG.
 
 ## 2026-12-30: Viro 0.3.0
 

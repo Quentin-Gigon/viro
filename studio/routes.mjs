@@ -70,11 +70,15 @@ export function course(raw) {
   // Ridden the other way, every descent is a climb.
   const down = up - (last[1] - first[1]);
   const oneWay = segment([first[2], first[3]], [last[2], last[3]]) > CLOSED;
-  return { ...raw, length, up, down, oneWay, low, peak, maxSlope, gain, map, path, heights };
+  // key: which course it is. The ride logs know every imported one by the same id, "custom".
+  return { key: raw.id, ...raw, length, up, down, oneWay, low, peak, maxSlope, gain, map, path, heights };
 }
+// The real roads in routes/*.json, in the order they are shown: Swiss lakes, hills and high passes, then an island.
+// The ride logs only take these, "aurora" and "custom" (COURSES in bridge/store.py, courses in ios/Ride/RideStore.swift).
+export const ROADS = ['zurich', 'leman', 'bielersee', 'buchenegg', 'chasseral', 'scheidegg', 'tremola', 'alpine', 'lanzarote'];
 export async function getCourses() {
   const routes = await Promise.all(
-    ['zurich', 'buchenegg', 'alpine'].map(async (id) => {
+    ROADS.map(async (id) => {
       const response = await fetch('./routes/' + id + '.json');
       if (!response.ok) throw new Error('Route data unavailable. Reconnect and refresh.');
       // Surveyed WGS84 roads (routes/SOURCES.md): rides on these may carry positions in exports.
@@ -211,12 +215,22 @@ export function parseGpx(text, name = 'My route') {
     const slice = points.slice(Math.max(0, i - 2), i + 3);
     return [x, flat ? 0 : slice.reduce((sum, p) => sum + p[1], 0) / slice.length, lat, lon];
   });
-  return course({
-    id: 'custom',
+  // The same track again is the same course, whatever its file is called.
+  let hash = 0x811c9dc5;
+  for (const c of JSON.stringify(filtered)) hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  return ownCourse({
+    key: 'gpx-' + hash.toString(16),
     name: (doc.querySelector('trk > name, rte > name')?.textContent || name).trim().slice(0, 60),
-    subtitle: flat ? 'GPX · Flat, elevation unavailable' : 'GPX · Smoothed elevation',
-    description: 'Your own route with alpine scenery. The original coordinates stay on this screen.',
-    source: 'Imported GPX',
+    flat,
     points: filtered,
   });
 }
+// A course of the rider's own, just imported or kept by the browser (keepCourse in data.mjs).
+export const ownCourse = (kept) =>
+  course({
+    ...kept,
+    id: 'custom',
+    subtitle: kept.flat ? 'GPX · Flat, elevation unavailable' : 'GPX · Smoothed elevation',
+    description: 'Your own route with alpine scenery. Its coordinates stay in this browser.',
+    source: 'Imported GPX',
+  });

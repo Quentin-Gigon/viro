@@ -26,8 +26,9 @@ Three.js r160 is included under the MIT licence. See vendor/three.LICENSE.
 Barlow and Barlow Condensed © The Barlow Project Authors, SIL Open Font License.
 See fonts/barlow-OFL.txt and fonts/barlowcondensed-OFL.txt.
 
-The Swiss profiles are a separate dataset, under their original terms.
+The course profiles are a separate dataset, under their original terms.
 Road geometry © OpenStreetMap contributors (ODbL) via BRouter.
-Elevation ©swisstopo, swissALTI3D. See routes/SOURCES.md.
+Elevation ©swisstopo, swissALTI3D. On Lanzarote: Obra derivada de MDT05-cob1
+2008-2015 CC-BY 4.0 scne.es. See routes/SOURCES.md.
 Terrain surfaces from Poly Haven (CC0), asphalt_02, leafy_grass and rock_face_03.
 QR Code Generator © 2009 Kazuhiko Arase, MIT. See vendor/qrcode.LICENSE.

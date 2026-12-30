@@ -15,7 +15,10 @@ from zoneinfo import ZoneInfo
 ZONE = ZoneInfo(os.getenv("SIHL_TIMEZONE", "Europe/Zurich"))
 ROOT = Path(os.getenv("SIHL_HOME", "~/Library/Application Support/SihlRide")).expanduser()
 DB = ROOT / "rides.sqlite"
-COURSES = ("zurich", "buchenegg", "alpine", "aurora", "custom")
+COURSES = (
+    "zurich", "leman", "bielersee", "buchenegg", "chasseral", "scheidegg", "tremola", "alpine", "lanzarote",
+    "aurora", "custom",
+)
 MODES = ("guided", "erg", "terrain", "observe")
 MAX_SECONDS = 12 * 3600
 ID = re.compile(r"[A-Za-z0-9_-]{8,80}")

@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
-from build_swiss_routes import ROADS, decode_line
+from build_routes import ROADS, decode_line
 
 STUDIO = Path(__file__).resolve().parents[1] / "studio"
 DEST = STUDIO / "field"

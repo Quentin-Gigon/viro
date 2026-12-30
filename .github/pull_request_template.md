@@ -6,7 +6,7 @@
 
 - [ ] `python3 -m unittest discover -s tests`
 - [ ] `node --test tests/*.test.mjs ios/Tests/Bridge.test.mjs`
-- [ ] `python3 tools/build_swiss_routes.py --check` and `python3 tools/stamp_cache.py --check`
+- [ ] `python3 tools/build_routes.py --check` and `python3 tools/stamp_cache.py --check`
 - [ ] Browser tests (`tests/browser_smoke.py`, `tests/scenery_smoke.py`), if the app changed
 - [ ] Rode it on a real trainer: <!-- which trainer, computer and browser -->
 - [ ] Only tested with Preview or the simulated trainer

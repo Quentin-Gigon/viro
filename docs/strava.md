@@ -36,7 +36,7 @@ The summary shows what went wrong in plain words, followed by Strava’s own mes
 
 ## Privacy
 
-Nothing is sent to Strava until you press **Send to Strava**. Rides on the Swiss courses include the public course map by default, so Strava can draw the route. Turn that off in **Ride settings → Add the Swiss course map to ride files and Strava**.
+Nothing is sent to Strava until you press **Send to Strava**. Rides on the built-in roads include the public course map by default, so Strava can draw the route. Turn that off in **Ride settings → Add the course map to ride files and Strava**.
 
 ## How Send to Strava works
 

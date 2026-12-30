@@ -19,7 +19,7 @@ from requests.adapters import HTTPAdapter
 from shapely.geometry import LineString, box
 from urllib3.util.retry import Retry
 
-from build_swiss_routes import ROADS, decode_line
+from build_routes import ROADS, decode_line
 
 ROOT = Path(__file__).resolve().parents[1]
 COURSES = ("alpine", "buchenegg", "zurich")

@@ -76,9 +76,10 @@ async () => {
 """
 
 # One frame of the stylised scenery. cut: how much the sky changes from one column of pixels to the next, straight
-# behind the rider. The two ends of the painted sky meet there, in the middle of the front view.
+# behind the rider. The two ends of the painted sky meet there, in the middle of the front view. sample: a few hundred
+# colours from all over the picture. bare: leave out what the course file says about the land beside the road.
 LANDSCAPE = """
-async ({ theme, quality, view }) => {
+async ({ course, quality, view, distance = 2500, altitude = 2200, grade = 2, bare = false }) => {
     const { createScenery } = await import('./scenery.mjs');
     const { getCourses } = await import('./routes.mjs');
     const T = await import('./vendor/three.module.js');
@@ -91,12 +92,14 @@ async ({ theme, quality, view }) => {
         if (this.isPerspectiveCamera) camera = this;
         return lookAt.apply(this, at);
     };
-    const profile = (await getCourses()).find((c) => c.id === theme), scene = createScenery(canvas, { theme, quality, profile });
+    const profile = (await getCourses()).find((c) => c.id === course);
+    if (bare) delete profile.land;
+    const scene = createScenery(canvas, { theme: profile.scenery || course, quality, profile });
     const gl = canvas.getContext('webgl2'), pixels = new Uint8Array(w * h * 4), corner = 4 * (w * h - 1) + 3;
     for (let i = 0; i < 200 && pixels[corner] < 255; i++) {
         // See-through until its pictures have arrived.
         if (i) await new Promise((r) => setTimeout(r, 50));
-        scene.render({ distance: 2500, speed: 8, grade: 2, altitude: 2200, progress: 0.3, cadence: 85, view, reducedMotion: true });
+        scene.render({ distance, speed: 8, grade, altitude, progress: 0.3, cadence: 85, view, reducedMotion: true });
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     }
     T.Camera.prototype.lookAt = lookAt;
@@ -110,7 +113,7 @@ async ({ theme, quality, view }) => {
     }
     scene.dispose();
     canvas.remove();
-    return { drawn: pixels[corner] === 255, cut };
+    return { drawn: pixels[corner] === 255, cut, sample: [...pixels].filter((_, i) => i % 1003 === 0) };
 }
 """
 
@@ -143,7 +146,7 @@ def run(folder, save):
     )
     # Each course has a saved ride, so that a ghost rides along in every scene.
     start = int((time.time() - 3600) * 1000)
-    for n, route in enumerate(("zurich", "aurora", "buchenegg", "alpine")):
+    for n, route in enumerate(("zurich", "aurora", "buchenegg", "alpine", "lanzarote")):
         store.save_ride(
             {
                 "id": "best-ride-" + route,
@@ -181,6 +184,7 @@ def run(folder, save):
             (390, 844, "aurora"),
             (844, 390, "buchenegg"),
             (1024, 768, "alpine"),
+            (820, 1180, "lanzarote"),
         ]:
             page = browser.new_page(
                 viewport={"width": w, "height": h},
@@ -277,19 +281,40 @@ def run(folder, save):
             assert all(any(max(abs(a - b) for a, b in zip(c, want)) <= 2 for want in allowed) for c in shown), (side, colours)
             assert len(shown) >= len(allowed), "The rider has no shadow in the sun"
         print("PASS shadows", flush=True)
-        for theme in ("zurich", "buchenegg", "alpine", "aurora"):
+        # Places where no tree or house covers the sky behind the rider.
+        for theme, distance in (("zurich", 2500), ("buchenegg", 2500), ("alpine", 2500), ("aurora", 2500), ("lanzarote", 9000)):
             for quality in ("high", "low"):
                 for view in ("follow", "front"):
-                    seen = page.evaluate(LANDSCAPE, {"theme": theme, "quality": quality, "view": view})
+                    spot = {"course": theme, "distance": distance, "quality": quality, "view": view}
+                    seen = page.evaluate(LANDSCAPE, spot)
                     assert seen["drawn"] and not errors, (theme, quality, view, errors)
                     assert view != "front" or seen["cut"] < 15, f"The sky is cut in two behind the rider, {theme}: {seen}"
             print("PASS stylised", theme, flush=True)
+        # The land beside the road shows in the picture: vines, houses, woods, cobbles, lava and the sea.
+        for course, distance in (
+            ("leman", 16000), ("bielersee", 8000), ("chasseral", 500), ("scheidegg", 4200), ("tremola", 9000),
+            ("lanzarote", 36800), ("lanzarote", 161000),
+        ):
+            spot = {"course": course, "distance": distance, "altitude": 1000, "quality": "high", "view": "first"}
+            shown, bare = page.evaluate(LANDSCAPE, spot), page.evaluate(LANDSCAPE, {**spot, "bare": True})
+            assert shown["drawn"] and bare["drawn"] and not errors, (course, errors)
+            changed = sum(abs(a - b) > 9 for a, b in zip(shown["sample"], bare["sample"])) / len(bare["sample"])
+            assert changed > 0.05, f"Nothing along {course} but {changed:.0%} of the picture"
+            print("PASS land beside the road", course, distance, f"{changed:.0%}", flush=True)
+        # On a climb the horizon drops, but not by the sea: boats and shore would hang in the air.
+        moved = {}
+        for distance in (36800, 48000):
+            spot = {"course": "lanzarote", "distance": distance, "quality": "high", "view": "first"}
+            flat, climb = (page.evaluate(LANDSCAPE, {**spot, "grade": grade})["sample"] for grade in (0, 6))
+            moved[distance] = sum(abs(a - b) > 9 for a, b in zip(flat, climb)) / len(flat)
+        assert moved[36800] < 0.2 < moved[48000], f"The sea leaves the shore on a climb: {moved}"
+        print("PASS sea on a climb", moved, flush=True)
         page.close()
         browser.close()
     app.shutdown()
     app.server_close()
     assert not errors, errors
-    assert len(store.agenda()["history"]) == 4, "A preview was saved"
+    assert len(store.agenda()["history"]) == 5, "A preview was saved"
 
 
 if __name__ == "__main__":
