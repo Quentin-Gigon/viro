@@ -2,7 +2,7 @@
 
 All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
-## Unreleased
+## 2026-12-30: Viro 0.3.0
 
 ### Riding
 
