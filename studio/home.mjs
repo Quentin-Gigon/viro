@@ -20,6 +20,7 @@ import {
   num,
   summaryStats,
 } from './ui.mjs';
+import { surveyed } from './landscapes.mjs';
 import { total, library, locked, timeText, RAMP } from './workouts.mjs';
 import { coachAdvice, summarize, rampResult } from './session.mjs';
 import { review, attachReview } from './review.mjs';
@@ -163,7 +164,7 @@ export function routeDetails(s) {
     <h3>${esc(r.subtitle)}</h3><p>${about(r)}</p>
     <div class="summary-metrics">${detail('Distance', km(r.length) + ' km')}${detail('Climbing', num(r.up) + ' m')}${detail('Max grade', r.maxSlope.toFixed(1) + '%')}</div>
     <div class="map-pair">${miniMap(r)}${profile(r)}</div>
-    <p>${r.id === 'aurora' ? 'An imagined course.' : r.id === 'custom' ? 'The track and elevation come from your GPX.' : 'The map and elevation use road data. The moving landscape is an illustration.'} ${s.mode === 'terrain' ? 'Hill feel is set to ' + s.settings.hills + '%.' : 'The slope changes your virtual speed. It does not change your resistance.'} </p>
+    <p>${r.id === 'aurora' ? 'An imagined course.' : r.id === 'custom' ? 'The track and elevation come from your GPX.' : surveyed(r) ? 'The road, the elevation and the landscape come from survey data and aerial photos. Small things such as windows and plants are made up.' : 'The map and elevation use road data. The moving landscape is an illustration.'} ${s.mode === 'terrain' ? 'Hill feel is set to ' + s.settings.hills + '%.' : 'The slope changes your virtual speed. It does not change your resistance.'} </p>
     <small>${routeCredit(r)}${removal(r)}</small>`,
   );
 }

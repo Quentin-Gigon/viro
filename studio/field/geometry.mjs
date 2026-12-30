@@ -85,10 +85,11 @@ export function eyeAt(field,ridden,speed=0,reduced=false){
   const f=center(field,d-3.5*way),g=center(field,d+8.5*way);
   const dx=g.x-f.x, dz=g.z-f.z, len=Math.hypot(dx,dz)||1;
   const moving=reduced?0:Math.min(1,speed*.18);
-  const line=Math.min(p.width*.55,1.46);
+  // A survey course knows both edges of its road, and so where one rides (survey/lane.mjs).
+  const line=field.beside?field.beside(d,way):Math.min(p.width*.55,1.46);
   const offset=line+moving*.01*Math.sin(d*1.3);
   const x=p.x-tz/norm*offset,z=p.z+tx/norm*offset;
-  const y=p.y+1.56-line*.013+moving*.003*Math.sin(d*2.6);
+  const y=p.y+1.56-line*(field.crown||.013)+moving*.003*Math.sin(d*2.6);
   const slope=(g.y-f.y)/Math.max(3,len);
   const bend=(tx*dz-tz*dx)/(len*norm);
   // Both directions share the same centreline where the rider turns round.

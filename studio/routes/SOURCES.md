@@ -18,13 +18,15 @@ Zürich turns on Seestrasse in Küsnacht at 6,427.7 m. The return uses some diff
 
 Each point holds `[distanceMetres, altitudeMetres, latitude, longitude]`. Use the first value for progress and grade. It measures cumulative horizontal distance along the full road line. Joining only the exported coordinates cuts corners on hairpins. Coordinates are WGS84 decimal degrees. Heights are metres above sea level, in Switzerland in the LN02 datum. Ascent sums positive height differences, and sample grade is 100 times height change divided by distance change.
 
-The six newer courses have no surveyed landscape. `scenery` names the drawn one they use, and `land` lists what lies beside the road, as `[from, to]` in metres: vineyards (`vines`), villages (`town`), woods, lava, sand, and the sea on the left or right (`seaLeft`, `seaRight`). `cobbles` is the road itself. The drawing follows that. Its bends, houses and mountains are made up.
+Each course rides through a landscape built from survey data: see [the newer ones](../survey/README.md) and [the first three](../field/BUILDINGS.md). Where a landscape cannot be loaded, the course gets drawn scenery instead. `scenery` names the one that suits it, and `land` lists what lies beside the road, as `[from, to]` in metres: vineyards (`vines`), villages (`town`), woods, lava, sand, and the sea on the left or right (`seaLeft`, `seaRight`). `cobbles` is the road itself. The drawing follows that. Its bends, houses and mountains are made up.
 
 ## Credits and reuse
 
 **Roads © OpenStreetMap contributors (ODbL 1.0) via BRouter · Elevation ©swisstopo (swissALTI3D)**
 
 On Lanzarote: **Roads and land © OpenStreetMap contributors (ODbL 1.0) via BRouter and OpenFreeMap · Elevation: Obra derivada de MDT05-cob1 2008-2015 CC-BY 4.0 scne.es**
+
+The landscapes add more sources, listed in [credits.txt](../credits.txt). What their files take from OpenStreetMap, such as shops, benches and vineyards, is under the ODbL too.
 
 Keep the credits visible with the routes and retain these notices when distributing the data. Link the OpenStreetMap credit to [openstreetmap.org/copyright](https://www.openstreetmap.org/copyright). The OpenStreetMap-derived route database and archived road geometry are available under the [Open Data Commons Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The repository's MIT software licence does not replace the data licences.
 
@@ -73,6 +75,8 @@ Lanzarote uses [MDT05](https://centrodedescargas.cnig.es/CentroDescargas/mdt05),
 Vineyards, villages and woods come from swisstopo's [base map tiles](https://docs.geo.admin.ch/visualize-data/vector-tiles.html) (`ch.swisstopo.base.vt`), read on 29 December 2026 and under the same terms as the heights. Every 10 m, [land_use.py](../../tools/land_use.py) looks up to 45 m to the land side of a lake road, and to both sides of any other. Vineyards and woods count when they cover enough of that strip, villages when several houses stand in it. Stretches under 150 m go to their longer neighbour. The tiles have no fixed edition, so the result is kept as `LAND` in the builder. The cobbles on the Tremola are the stretch with `surface=sett` in OpenStreetMap.
 
 On Lanzarote all of it comes from OpenStreetMap, in [OpenFreeMap](https://openfreemap.org/)’s tiles of 27 December 2026. Lava is the protected land of Timanfaya, Los Volcanes and La Corona, because the map hardly shows the lava itself. The sea counts when it lies within 250 m of the road.
+
+The course maps in the app (`studio/art/map-*.webp`) lie on aerial photos: [SWISSIMAGE](https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10) in Switzerland, the IGN’s BD ORTHO in France beside Lake Geneva, and the 2024 photo of the Gobierno de Canarias on Lanzarote. Slopes are shaded with the same height models. [maps.py](../../tools/survey/maps.py) makes them.
 
 ## Rebuild and check
 

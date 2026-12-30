@@ -118,6 +118,37 @@ async ({ course, quality, view, distance = 2500, altitude = 2200, grade = 2, bar
 """
 
 
+# One frame of a landscape from survey data, half a kilometre into the course, in the middle of it and near its end.
+# colours: how many different ones a picture has, so that a blank or a black one does not pass.
+SURVEYED = """
+async ({ course, quality, views }) => {
+    const { openLandscape } = await import('./landscapes.mjs');
+    const { getCourses } = await import('./routes.mjs');
+    const canvas = document.createElement('canvas'), w = 640, h = 400;
+    canvas.style.cssText = `position:fixed;inset:0;width:${w}px;height:${h}px;z-index:9`;
+    document.body.append(canvas);
+    const profile = (await getCourses()).find((c) => c.id === course);
+    const scene = await openLandscape(canvas, { profile, quality });
+    const gl = canvas.getContext('webgl2'), seen = [];
+    for (const [k, view] of views.entries()) {
+        const distance = [500, profile.length / 2, profile.length - 300][k];
+        await scene.settle(distance);
+        for (let i = 0; i < 2; i++) scene.render({ distance, speed: 0, cadence: 85, view, reducedMotion: true, still: true });
+        const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight, pixels = new Uint8Array(width * height * 4);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        const colours = new Set();
+        for (let i = 0; i < pixels.length; i += 4 * 37) colours.add((pixels[i] >> 3) * 1024 + (pixels[i + 1] >> 3) * 32 + (pixels[i + 2] >> 3));
+        seen.push({ distance: Math.round(distance), view, colours: colours.size, error: gl.getError() });
+    }
+    const left = () => scene.info.memory.geometries + scene.info.memory.textures;
+    const used = left();
+    scene.dispose();
+    canvas.remove();
+    return { seen, used, left: left() };
+}
+"""
+
+
 def run(folder, save):
     os.environ["SIHL_HOME"] = str(folder)
     import server
@@ -172,7 +203,8 @@ def run(folder, save):
         browser = pw.chromium.launch(
             headless=True,
             executable_path=os.getenv("CHROMIUM_BIN") or None,
-            args=["--enable-web-bluetooth"],
+            # On a Mac with the graphics chip, as in a ride. Without one a landscape takes minutes to draw.
+            args=["--enable-web-bluetooth", *(["--use-angle=metal"] if sys.platform == "darwin" else [])],
         )
 
         def screen(name):
@@ -192,7 +224,7 @@ def run(folder, save):
                 has_touch=w < 1100,
                 reduced_motion="reduce" if w == 390 else "no-preference",
             )
-            page.set_default_timeout(9500)
+            page.set_default_timeout(30000)
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on(
                 "console",
@@ -266,6 +298,67 @@ def run(folder, save):
             )
             screen("review-" + route)
             print("PASS", route, w, h, flush=True)
+            page.close()
+
+        # Every landscape from survey data that is built, in both qualities.
+        page = browser.new_page(viewport={"width": 640, "height": 400}, service_workers="block")
+        page.set_default_timeout(120000)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        # Three.js only warns about a shader that does not compile. The browser's own notes are about this test.
+        notes = ("Service Worker registration blocked", "GPU stall due to ReadPixels")
+        page.on("console", lambda e: errors.append(e.text) if e.type in ("error", "warning") and not any(n in e.text for n in notes) else None)
+        page.goto(url, wait_until="networkidle")
+        surveyed = sorted(p.parent.name for p in (ROOT / "studio").glob("survey/*/course.json"))
+        for course in surveyed:
+            for quality in ("high", "low"):
+                spot = {"course": course, "quality": quality, "views": ["follow", "drone", "front"]}
+                got = page.evaluate(SURVEYED, spot)
+                assert not errors, (course, quality, errors)
+                assert all(s["colours"] > 200 and not s["error"] for s in got["seen"]), (course, quality, got)
+                assert got["left"] <= 2 < got["used"], f"{course} leaves {got['left']} of {got['used']} textures and shapes behind"
+            print("PASS surveyed", course, got, flush=True)
+        page.close()
+
+        # A course keeps the drawn scenery when its landscape is not there, is damaged, or comes without the ground.
+        broken = {"missing": ("**", 404), "damaged": ("road.bin*", 200), "without ground": ("1-*.bin*", 404)}
+        for what, (files, status) in broken.items():
+            page = browser.new_page(viewport={"width": 640, "height": 400}, service_workers="block")
+            page.set_default_timeout(120000)
+            told = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda e: told.append(e.text))
+            page.route("**/survey/tremola/" + files, lambda r: r.fulfill(status=status, body=b"no landscape"))
+            page.add_init_script("localStorage.setItem('sihl-settings',JSON.stringify({mirror:false,sounds:false}))")
+            page.goto(url, wait_until="networkidle")
+            page.locator('[data-id="tremola"]').first.click()
+            page.evaluate(TRACK_MOTION)
+            page.locator("[data-action=demo]").click()
+            page.wait_for_function("() => motion.paints > 3")
+            assert any("Surveyed scenery unavailable" in t for t in told) and not errors, (what, told, errors)
+            assert not page.evaluate("document.querySelector('#ride').classList.contains('flat-view')"), what
+            print("PASS landscape", what, flush=True)
+            page.close()
+
+        # A tablet takes the graphics away from an app in the background. The landscape comes back.
+        if surveyed:
+            page = browser.new_page(viewport={"width": 1024, "height": 768}, service_workers="block")
+            page.set_default_timeout(120000)
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.add_init_script("localStorage.setItem('sihl-settings',JSON.stringify({mirror:false,sounds:false}))")
+            page.goto(url, wait_until="networkidle")
+            page.locator(f'[data-id="{surveyed[0]}"]').first.click()
+            page.evaluate(TRACK_MOTION)
+            page.locator("[data-action=demo]").click()
+            page.wait_for_function("() => motion.paints > 3")
+            page.evaluate(
+                "() => { window.graphics = document.querySelector('#landscape').getContext('webgl2').getExtension('WEBGL_lose_context'); graphics.loseContext(); }"
+            )
+            page.wait_for_function("() => document.querySelector('#ride').classList.contains('flat-view')")
+            before = page.evaluate("motion.paints")
+            page.evaluate("graphics.restoreContext()")
+            page.wait_for_function("n => motion.paints > n + 3", arg=before)
+            assert not page.evaluate("document.querySelector('#ride').classList.contains('flat-view')") and not errors, errors
+            print("PASS lost graphics", surveyed[0], flush=True)
             page.close()
 
         page = browser.new_page(viewport={"width": 640, "height": 400}, service_workers="block")

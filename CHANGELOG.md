@@ -7,9 +7,28 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 ### Courses
 
 - **Five new Swiss courses, on real roads.** Two by the water: **Lake Geneva** from the Château de Chillon to Lausanne (28.9 km), and **Lake Biel** all the way round (40.9 km). Three climbs: the **Chasseral** (18.5 km, 1,119 m up), the **Grosse Scheidegg** (17.8 km, 1,374 m up) and the Gotthard Pass on the cobbles of the old **Tremola** road (12.4 km, 936 m up).
-- **Lanzarote.** 175 km round the volcanic island with 2,480 m of climbing, on the bike course of its Ironman triathlon as mapped in 2020. It has a landscape of its own: lava and volcanoes, white houses and palms, the vines of La Geria in their pits of black ash, and the Atlantic.
-- **The new scenery follows the real road.** Vineyards, villages, woods, lava and the sea lie beside the road where they really do. The bends, the houses and the mountains are made up. Zürich, Buchenegg and the Furka Pass keep their landscape built from survey data.
+- **Lanzarote.** 175 km round the volcanic island with 2,480 m of climbing, on the bike course of its Ironman triathlon as mapped in 2020. You ride past lava and volcanoes, white villages and palms, the vines of La Geria in their pits of black ash, and the Atlantic.
+- **The new courses ride through the real landscape.** Swiss and Canarian survey data and aerial photos give the ground, the bends, the houses with their roofs, every larger tree, the vineyards and the walls beside the road, all where they really stand. The road has its real width and lines, and the Tremola its cobbles, walls and stone posts. Small things are made up, such as windows, flowers and what is written above a shop. [What is measured and what is not](studio/survey/README.md) lists it all.
+- **Course maps are aerial pictures.** The map of each real course, before and during a ride, now shows the lakes, woods, villages and mountains it runs through.
 - **Imported GPX courses stay on the home screen** until you remove them, as many as you like. They used to be gone when you closed the tab. They are kept in the browser or in the app, and are not uploaded.
+
+### What you see
+
+- **A new rider.** The rider is now a whole person on a road bike, with a face, glasses and a helmet with vents, hands on the hoods, and legs that turn as fast as yours. The front view used to show a blank shape under the helmet.
+- **The drone turns with the road.** It looks into a bend before you reach it. On the sharp corners of Zürich the road ahead stays in the picture, and the camera swings round more calmly.
+- **In the stylised landscape, the front view has its own mountains.** It used to show a mirror image of the view ahead, so the same peaks and landmarks appeared twice. There is no longer a cut in the sky behind you either.
+- Your shadow no longer darkens the shade of a tree a second time.
+
+### Riding and saving
+
+- **The app remembers your trainer.** In the Viro app you choose your trainer, heart-rate strap and handlebars once. After a reload, or the next time you open the app, **Reconnect trainer** is enough, on the screen or on the phone, and the strap and handlebars come back when the ride starts. Chrome and Edge do not allow this and still ask after a reload.
+- **A nearly full disk no longer empties the home screen.** Viro’s server could not even read your plan and your rides then. Now it can, and if the ride log really cannot be opened, the home screen says so. A ride that could not be saved stays in the browser and is sent again later, as before.
+
+### Good to know
+
+- The new climbs are steeper than the ones before them. The limits on your trainer stay the same: slopes from −5% to +8%, and at most 800 W in ERG.
+
+## 2026-12-30: Viro 0.3.0
 
 ### Riding
 
@@ -23,20 +42,12 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 - **The climbs no longer end in a jump.** At the top of Buchenegg and the Furka Pass you now turn round and ride back down, where Viro used to put you back at the start. The map in Strava and Garmin follows the road back too, without a straight line across it. Imported routes that do not return to their start work the same way, and at the end of a lap on the Zürich lakefront you turn round instead of flipping over.
 - **Rest your legs on a descent.** On a free ride, rolling downhill without pedalling no longer pauses the ride.
 - **Ride against your best ride.** On a course you have ridden before, your best ride comes along as a pale ghost, with a blue mark above its head when it is further away and on the road profile and the map. The panel still says how far you are ahead or behind, now to the metre. Your best ride is the quickest over the whole course. Until now a short sprint could count as the best.
-- **The app remembers your trainer.** In the Viro app you choose your trainer, heart-rate strap and handlebars once. After a reload, or the next time you open the app, **Reconnect trainer** is enough, on the screen or on the phone, and the strap and handlebars come back when the ride starts. Chrome and Edge do not allow this and still ask after a reload.
 - **Watts per kilogram** next to your power, from the weight in **Ride settings**.
 - **Between two rides**, **Reconnect trainer** on the home screen calls the trainer you used last, without the browser’s list of devices. A heart-rate strap or handlebars that went to sleep come back when the next ride starts.
 - You can raise the target above a coach’s power ceiling by hand. The ceiling limits the coach’s plan, not you.
 - Your power, cadence and heart rate stay live while a ride is paused, so you can see that the trainer hears you.
 - The camera stays out of buildings. In the drone view it no longer flies through a footbridge on the Zürich lakefront, and in the front view no longer into a house on Buchenegg. It comes closer to you there and goes back afterwards.
 - The ride panel fits every screen. It no longer runs off the side of wide ones, the step keeps its name on long rides, and on phones the buttons stay round, on the panel and within reach in the map view too. Messages appear above it, so “Press again” no longer hides the button you should press.
-
-### What you see
-
-- **The drone turns with the road.** It looks into a bend before you reach it. On the sharp corners of Zürich the road ahead stays in the picture, and the camera swings round more calmly.
-- **The rider has a face.** The front view now shows a face, glasses and a helmet with vents, where there was only a blank shape under the helmet.
-- **In the stylised landscape, the front view has its own mountains.** It used to show a mirror image of the view ahead, so the same peaks and landmarks appeared twice. There is no longer a cut in the sky behind you either.
-- Your shadow no longer darkens the shade of a tree a second time.
 
 ### After the ride
 
@@ -45,7 +56,6 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 ### On the Mac
 
 - The bicycle menu-bar app has the Viro icon again, instead of a blank one. Build it again with `macos/build.sh` to get it.
-- **A nearly full disk no longer empties the home screen.** Viro’s server could not even read your plan and your rides then. Now it can, and if the ride log really cannot be opened, the home screen says so. A ride that could not be saved stays in the browser and is sent again later, as before.
 
 ### What Viro sends to the trainer
 
@@ -54,7 +64,7 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 - In a ramp test, the ERG target goes up by 6% of your FTP every minute. When your legs give up, it drops to 65 W at once and climbs to the cool-down as you spin again.
 - On the way back from a climb in **Terrain**, the trainer gets the slope of the descent, at half strength like every descent.
 - When you leave the page, Viro now waits for the release before it drops the connection.
-- The limits are the same as before, also on the steeper new courses: slopes from −5% to +8%, and at most 800 W in ERG.
+- The limits are the same as before: slopes from −5% to +8%, and at most 800 W in ERG.
 
 All of this has been tested against a simulated trainer, heart-rate strap and handlebars, not yet on a real bike.
 

@@ -446,8 +446,8 @@ function about() {
    <h3>On the bike</h3><p>${button('controls', 'See what every handlebar button, key and phone button does', 'inline')}. If the ride pauses because you stopped pedalling, pedal again to carry on. Stop if anything hurts.</p>
    <h3>Data & accuracy</h3><p>Power comes from the trainer. Heart rate and cadence need sensor data. Speed, distance and ascent are virtual. Average power includes coasting. Target time counts readings within 10% or 10 W, whichever is larger.</p>
    <p>Your coach only suggests. Coach power and heart-rate limits are alerts, never locks: you always have the last say. Gear changes use Zwift virtual gears on trainers that support them, otherwise simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this browser. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
-   <h3>Credits</h3><p>Built on Jamie Marsland’s Golden Hour Ride. Three.js, Barlow by Jeremy Tribby, Poly Haven surface textures. <a href="./credits.txt" target="_blank" rel="noopener">Licences and credits</a>.</p>
-   <p>Roads © OpenStreetMap contributors via BRouter. Elevation ©swisstopo, and on Lanzarote: ${SPAIN}. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
+   <h3>Credits</h3><p>Built on Jamie Marsland’s Golden Hour Ride. Three.js, Barlow by Jeremy Tribby, surfaces, sky and plants from Poly Haven, the rider from MakeHuman. <a href="./credits.txt" target="_blank" rel="noopener">Licences and credits</a>.</p>
+   <p>Roads © OpenStreetMap contributors via BRouter. Elevation and landscape ©swisstopo, and on Lanzarote: ${SPAIN}, landscape: Fuente: Gobierno de Canarias. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
   );
 }
 // Positions for exports and Strava: on by default, switchable under Ride settings, and only

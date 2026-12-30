@@ -10,13 +10,17 @@ Viro is a plain web app with a small Python server. There is no build step and n
 | `bridge/store.py` | SQLite storage for dated plans and completed rides, in `SIHL_HOME` (default `~/Library/Application Support/SihlRide`). |
 | `bridge/coach.py`, `bridge/coach_report.py` | Command line for a coach to publish dated sessions, and a read-only adapter to merge rides into other records. See [coach.md](coach.md). |
 | `bridge/private_config.py` | Writes the private config (`private.json`) for Tailscale access, keeping any `strava` section. |
-| `studio/` | The app: ES modules, CSS, fonts, course data and vendored Three.js. `app.mjs` is the entry point. `bluetooth.mjs` handles FTMS and Cycling Power, `zwift.mjs` the experimental Zwift virtual shifting, `controls.mjs` the handlebars, `actions.mjs` what every button, key and phone control does, `session.mjs` the ride clock and its pauses, `ride.mjs` the ride screen, `remote.mjs` the phone remote, `lobby.mjs` the home screen as the phone sees it, `export.mjs` FIT and TCX, `strava.mjs` uploads, `camera.mjs` and `rider.mjs` the views, `ghost.mjs` the best ride as a ghost. |
+| `studio/` | The app: ES modules, CSS, fonts, course data and vendored Three.js. `app.mjs` is the entry point. `bluetooth.mjs` handles FTMS and Cycling Power, `zwift.mjs` the experimental Zwift virtual shifting, `controls.mjs` the handlebars, `actions.mjs` what every button, key and phone control does, `session.mjs` the ride clock and its pauses, `ride.mjs` the ride screen, `remote.mjs` the phone remote, `lobby.mjs` the home screen as the phone sees it, `export.mjs` FIT and TCX, `strava.mjs` uploads, `camera.mjs` the views, `figure.mjs` the rider (`rider.mjs` until it has loaded), `ghost.mjs` the best ride as a ghost. `landscapes.mjs` picks the landscape of a course: from survey data in [`survey/`](../studio/survey/README.md) and `field/`, or drawn by `scenery.mjs`. |
 | `studio/sw.js` | Service worker for offline preview. Its asset list is stamped by `tools/stamp_cache.py`. |
 | `Start Viro.command` | Mac double-click launcher. |
 | `macos/` | `build.sh` builds the bicycle menu-bar host (`~/Applications/Viro.app`), which starts and stops the server. `build_rider.sh` builds Viro Rider, a local Mac build of the app. `release.sh` builds the Mac app people download. See [release.md](release.md). |
 | `ios/` | The Viro app for iPhone, iPad and Mac (Mac Catalyst). It carries `studio/` inside it and serves it at `viro://app/` (`LocalSite.swift`), with its own ride log (`RideStore.swift`) that follows `bridge/store.py`. It can also show your own server. `install.sh` puts it on your own iPhone or iPad, and `release.sh` uploads it to TestFlight. See [ios/README.md](../ios/README.md). |
 | `tests/` | Python and Node unit tests, Playwright browser tests and a simulated trainer (`fake-bluetooth.js`). |
-| `tools/` | Course and scenery builders, poster illustrations, cache stamping and the README’s controls table. |
+| `tools/` | Course builder, poster illustrations, cache stamping and the README’s controls table. `tools/survey/` builds the landscapes, `tools/landscapes.py` fetches them ready-made, and [`tools/rider/`](../tools/rider/README.md) builds the rider. |
+
+### The landscapes
+
+The landscapes in `studio/survey/<course>/` are not in git. `python3 tools/landscapes.py` fetches them (about 400 MB). Without them the courses have drawn scenery, and the tests of the landscapes are skipped. [release.md](release.md#publish-landscapes) says how to publish new ones.
 
 ### Adding or changing a control
 
@@ -26,7 +30,7 @@ Viro is a plain web app with a small Python server. There is no build step and n
 
 ### Adding a course
 
-`tools/build_routes.py` turns a road line from BRouter and a national height model into `studio/routes/<id>.json`. `tools/land_use.py` finds the vineyards, villages, woods, lava and sea beside that road for the drawn scenery. A course also needs a picture (`tools/illustrate.py`), road signs (`studio/landmarks.mjs`) and a place in three lists: `ROADS` in `studio/routes.mjs`, `COURSES` in `bridge/store.py` and `courses` in `ios/Ride/RideStore.swift`. `tests/routes.test.mjs` says what is missing. Sources and credits belong in [SOURCES.md](../studio/routes/SOURCES.md).
+`tools/build_routes.py` turns a road line from BRouter and a national height model into `studio/routes/<id>.json`. `tools/land_use.py` finds the vineyards, villages, woods, lava and sea beside that road for the drawn scenery. The [landscape guide](../studio/survey/README.md) says how to build a landscape from survey data. Without one, the course rides through drawn scenery. A course also needs a picture (`tools/illustrate.py`), road signs (`studio/landmarks.mjs`) and a place in three lists: `ROADS` in `studio/routes.mjs`, `COURSES` in `bridge/store.py` and `courses` in `ios/Ride/RideStore.swift`. `tests/routes.test.mjs` says what is missing. Sources and credits belong in [SOURCES.md](../studio/routes/SOURCES.md).
 
 ### Origins
 

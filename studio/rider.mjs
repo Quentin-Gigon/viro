@@ -1,5 +1,6 @@
 /**
- * A procedural low-poly cyclist on a road bike. No downloaded assets.
+ * A cyclist on a road bike. The one in figure.mjs is shown as soon as it has loaded. Until then, and where it cannot
+ * be loaded, a simple one made in this file rides. Both move in the same way.
  *
  * createRiders() builds the shared geometry once per scene. Each spawn() is a
  * cheap instance: shared buffers, one small material for its kit colour and a
@@ -9,6 +10,7 @@
  * bottom bracket. All palette values are display sRGB.
  */
 import * as THREE from './vendor/three.module.js';
+import { createFigure, figureMaterial, loadFigure } from './figure.mjs';
 
 const { PI, sin, cos, atan2, acos, hypot, min, max, exp } = Math;
 const clamp = (x, lo, hi) => min(max(x, lo), hi);
@@ -385,6 +387,7 @@ function shadowMaterial(tint, ground) {
  * options.ground the same for the road: glsl defines float groundShade(vec3 world), and tint is what the road is
  *                multiplied by in full shade
  * options.shadow display-RGB multiplier for the rider's own shadow on the road
+ * options.plain  true keeps the simple rider
  */
 export function createRiders(scene, options = {}) {
   const low = !!options.low;
@@ -405,11 +408,19 @@ export function createRiders(scene, options = {}) {
   }
   const darken = shadowMaterial(shadowTint, options.ground);
   const riders = new Set();
+  let figure = null, gone = false;
+  if (globalThis.document && !options.plain) {
+    loadFigure().then((loaded) => {
+      if (gone) return;
+      figure = loaded;
+      for (const r of riders) r.dress();
+    }, (error) => console.warn('The simple rider stays:', error.message));
+  }
 
   function spawn({ ghost = false, color = ghost ? GHOST : 0xd52b1e } = {}) {
-    const material = riderMaterial(options.shade, color, ghost);
+    let material = riderMaterial(options.shade, color, ghost);
     // A ghost draws its depth first. Then only its nearest surface shows, not every part behind it.
-    const depth = ghost ? riderMaterial(options.shade, color, true) : null;
+    let depth = ghost ? riderMaterial(options.shade, color, true) : null;
     if (ghost) depth.colorWrite = false;
     const root = new THREE.Group();
     root.name = 'Rider';
@@ -453,7 +464,7 @@ export function createRiders(scene, options = {}) {
     const shadowRoot = new THREE.Group();
     shadowRoot.name = 'Rider shadow';
     shadowRoot.matrixAutoUpdate = false;
-    const casters = [];
+    let casters = [], detailed = null;
     if (ghost) {
       // It has no shadow.
     } else if (low) {
@@ -474,6 +485,49 @@ export function createRiders(scene, options = {}) {
       });
     }
     scene.add(shadowRoot);
+
+    /** The simple rider makes way for the one in detail. */
+    function dress() {
+      if (detailed) return;
+      const mesh = (g, m, skeleton) => {
+        const made = skeleton ? new THREE.SkinnedMesh(g, m) : new THREE.Mesh(g, m);
+        if (skeleton) made.bind(skeleton, new THREE.Matrix4());
+        made.frustumCulled = false;
+        return made;
+      };
+      const old = [material, depth];
+      const kit = material.userData.kit.value.getHex();
+      material = figureMaterial(figure, { shade: options.shade, kit, ghost });
+      if (ghost) {
+        depth = figureMaterial(figure, { shade: options.shade, kit, ghost });
+        depth.colorWrite = false;
+      }
+      bike.clear();
+      detailed = createFigure(figure, (g, skeleton) => {
+        const made = mesh(g, material, skeleton);
+        if (ghost) {
+          const first = mesh(g, depth, skeleton);
+          first.renderOrder = AFTER_SKY;
+          made.renderOrder = AFTER_SKY + 1;
+          made.add(first);
+        }
+        return made;
+      });
+      bike.add(detailed.root);
+      for (const m of old) m?.dispose();
+      if (!ghost && !low) {
+        shadowRoot.clear();
+        casters = Object.values(detailed.meshes).map((part) => {
+          const m = mesh(part.geometry, darken, part.skeleton);
+          // Bones already put their points where they are in the world.
+          if (part.skeleton) m.bindMode = 'detached';
+          m.matrixAutoUpdate = false;
+          m.renderOrder = 5;
+          shadowRoot.add(m);
+          return [part, m];
+        });
+      }
+    }
 
     let crankAngle = 0, wheelAngle = 0, lean = 0, rpm = 0, shown = true;
     const basis = new THREE.Matrix4();
@@ -524,11 +578,16 @@ export function createRiders(scene, options = {}) {
       lean += (wantLean - lean) * (1 - exp(-dt * 4));
       if (!Number.isFinite(lean)) lean = 0;
 
-      rear.rotation.x = front.rotation.x = -wheelAngle;
-      crank.rotation.x = -crankAngle;
-      // The right crank (local +Y arm at angle 0) leads the left by half a turn.
-      poseLeg(legs[1], crankAngle);
-      poseLeg(legs[0], crankAngle + PI);
+      if (detailed) {
+        detailed.pose({ crank: crankAngle, wheel: wheelAngle, turn: pose.turn, lean, rpm, dt });
+        for (const m of [material, depth]) m?.userData.sun.value.copy(pose.sun);
+      } else {
+        rear.rotation.x = front.rotation.x = -wheelAngle;
+        crank.rotation.x = -crankAngle;
+        // The right crank (local +Y arm at angle 0) leads the left by half a turn.
+        poseLeg(legs[1], crankAngle);
+        poseLeg(legs[0], crankAngle + PI);
+      }
 
       const f = pose.forward;
       right.crossVectors(f, up).normalize();
@@ -577,7 +636,8 @@ export function createRiders(scene, options = {}) {
         );
         // Maps every point down-sun onto the plane n.x + w = 0.
         for (const [part, shade] of casters) {
-          shade.matrix.multiplyMatrices(flatten, part.matrixWorld);
+          if (part.isSkinnedMesh) shade.matrix.copy(flatten);
+          else shade.matrix.multiplyMatrices(flatten, part.matrixWorld);
         }
       }
       shadowRoot.visible = shown && (low || dot > 0.05);
@@ -592,6 +652,7 @@ export function createRiders(scene, options = {}) {
     function dispose() {
       scene.remove(root);
       scene.remove(shadowRoot);
+      detailed?.dispose();
       material.dispose();
       depth?.dispose();
       mark?.material.dispose();
@@ -605,9 +666,11 @@ export function createRiders(scene, options = {}) {
       setColor(hex) {
         material.userData.kit.value.set(hex);
       },
+      dress,
       dispose,
     };
     riders.add(instance);
+    if (figure) dress();
     return instance;
   }
 
@@ -618,8 +681,9 @@ export function createRiders(scene, options = {}) {
       return [...riders].flatMap((r) => [r.root, r.shadow]);
     },
     dispose() {
+      gone = true;
       for (const r of [...riders]) r.dispose();
-      for (const g of Object.values(geometry)) g.dispose();
+      for (const g of [...Object.values(geometry), ...Object.values(figure?.parts || {})]) g.dispose();
       blobGeometry?.dispose();
       darken.dispose();
     },
