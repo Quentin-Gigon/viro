@@ -214,6 +214,8 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
         } else { PhoneRemote.shared.close() } // Your own server has its own phone remote.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.allowsInlineMediaPlayback = true
+        // Chimes and spoken cues only. A ride started on the phone has no tap on this screen to unlock them.
+        configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.allowsAirPlayForMediaPlayback = false
         let content = configuration.userContentController
         content.add(rules)

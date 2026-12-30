@@ -38,17 +38,20 @@ function mixPose(a, b, t) {
  *   rider: {x,y,z} road contact point, heading {x,z} unit horizontal direction
  *   eye:   the first-person pose the scene already computes {position, target, roll}
  *   options.dt seconds since the last frame, options.reduced (Reduce Motion),
- *   options.floor(x,z) ground height or NaN, options.aspect width/height.
+ *   options.floor(x,z) ground height or NaN, options.aspect width/height,
+ *   options.clear(a,b) how much of the way from a to b is free of buildings, 0..1.
  */
 export function createRig() {
   let smooth = null; // smoothed horizontal heading angle
   let last = null; // last rider position, to detect seeks and lap wraps
   let current = null, previous = null, blend = 1;
   let side = -1, sideHold = 0;
+  let reach = 1; // how far out the camera is, 1 being its usual place
 
   function heading(rider, dt, reduced) {
     const target = atan2(rider.heading.x, -rider.heading.z);
-    const jumped = !last || hypot(rider.x - last.x, rider.z - last.z) > 40;
+    const moved = last ? hypot(rider.x - last.x, rider.z - last.z) : Infinity;
+    const jumped = moved > 40;
     if (smooth == null || jumped) smooth = target;
     else {
       let delta = target - smooth;
@@ -58,7 +61,7 @@ export function createRig() {
       smooth += delta * (1 - exp(-dt / (reduced ? 0.22 : 0.42)));
     }
     last = { x: rider.x, z: rider.z };
-    return { jumped, angle: smooth };
+    return { jumped, moved, angle: smooth };
   }
 
   function lift(p, floor, clearance) {
@@ -132,10 +135,28 @@ export function createRig() {
     };
   }
 
+  // Where a house or a bridge comes between the rider and the camera, the camera moves in towards the rider. It looks
+  // 4 m up the road and moves in over that distance, never stays behind a wall, and goes back once the way is free.
+  function dodge(view, shot, rider, moved, { clear, reduced }) {
+    if (!clear || view === 'first') {
+      reach = 1;
+      return shot;
+    }
+    const free = (ahead) => {
+      const x = rider.heading.x * ahead, z = rider.heading.z * ahead, at = shot.position;
+      return clear({ x: rider.x + x, y: rider.y + 1.3, z: rider.z + z }, { x: at.x + x, y: at.y, z: at.z + z });
+    };
+    const now = free(0), soon = min(now, free(4)), goal = soon < 1 ? min(reach, soon) : 1;
+    reach = max(0.25, min(now, reduced ? soon : reach + clamp(goal - reach, -0.2 * moved, 0.07 * moved)));
+    if (reach >= 1) return shot;
+    const { x, y, z } = shot.position;
+    return { ...shot, position: { x: lerp(rider.x, x, reach), y: lerp(rider.y + 1.3, y, reach), z: lerp(rider.z, z, reach) } };
+  }
+
   return {
     place(view, rider, eye, options = {}) {
       const dt = clamp(options.dt || 0, 0, 0.1);
-      const { jumped, angle } = heading(rider, dt, options.reduced);
+      const { jumped, moved, angle } = heading(rider, dt, options.reduced);
       sideHold -= dt;
       if (view !== current) {
         // Reduce Motion and the first frame cut; everything else swoops.
@@ -145,10 +166,10 @@ export function createRig() {
       }
       if (jumped || options.reduced) blend = 1;
       const next = raise(view, pose(view, rider, eye, angle, options), options);
-      if (blend >= 1) return next;
+      if (blend >= 1) return dodge(view, next, rider, moved, options);
       blend = min(1, blend + dt / 0.75);
       const from = raise(previous, pose(previous, rider, eye, angle, options), options);
-      return mixPose(from, next, ease(blend));
+      return dodge(view, mixPose(from, next, ease(blend)), rider, moved, options);
     },
     get view() {
       return current;
@@ -157,7 +178,7 @@ export function createRig() {
     looksBack: (view) => view === 'front',
     reset() {
       smooth = last = current = previous = null;
-      blend = 1;
+      blend = reach = 1;
     },
   };
 }

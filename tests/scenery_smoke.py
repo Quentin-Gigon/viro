@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -18,7 +19,7 @@ TRACK_MOTION = """
 async () => {
     const { RideView } = await import('./ride.mjs');
     const create = RideView.prototype.createView;
-    window.motion = { frames: 0, positions: [], paints: 0, reduced: null };
+    window.motion = { frames: 0, positions: [], paints: 0, ghosts: 0, reduced: null };
     RideView.prototype.createView = async function() {
         await create.call(this);
         const render = this.scene.render;
@@ -26,6 +27,7 @@ async () => {
         this.scene.render = frame => {
             render(frame);
             motion.paints++;
+            if (frame.ghost) motion.ghosts++;
             motion.reduced = frame.reducedMotion;
             if (moving()) motion.positions.push(frame.distance);
         };
@@ -65,6 +67,28 @@ def run(folder, save):
             "cadence": [83, 95],
         }
     )
+    # Each course has a saved ride, so that a ghost rides along in every scene.
+    start = int((time.time() - 3600) * 1000)
+    for n, route in enumerate(("zurich", "aurora", "buchenegg", "alpine")):
+        store.save_ride(
+            {
+                "id": "best-ride-" + route,
+                "title": "Best ride",
+                "courseName": route,
+                "route": route,
+                "mode": "terrain",
+                "source": "trainer",
+                "startedAt": start + n * 300000,
+                "endedAt": start + n * 300000 + 120000,
+                "elapsed": 120,
+                "distance": 840,
+                "ascent": 0,
+                "samples": [
+                    {"t": t, "at": start + n * 300000 + t * 1000, "distance": 7 * t, "speed": 7, "watts": 200, "rpm": 85}
+                    for t in range(1, 121)
+                ],
+            }
+        )
     url = f"http://127.0.0.1:{app.server_port}/"
     errors = []
     with sync_playwright() as pw:
@@ -127,6 +151,7 @@ def run(folder, save):
             assert len(positions) >= 0.9 * metrics["frames"] > 2
             assert positions == sorted(positions)
             assert len(set(positions)) >= 0.9 * len(positions), "Scenery stutters between trainer ticks"
+            assert metrics["ghosts"], "The best ride is missing"
             assert page.evaluate(
                 "!!document.querySelector('#landscape')?.getContext('webgl2') && !document.querySelector('#ride').classList.contains('flat-view')"
             )
@@ -168,7 +193,7 @@ def run(folder, save):
     app.shutdown()
     app.server_close()
     assert not errors, errors
-    assert not store.agenda()["history"]
+    assert len(store.agenda()["history"]) == 4, "A preview was saved"
 
 
 if __name__ == "__main__":

@@ -16,13 +16,13 @@ p.write_bytes(plistlib.dumps(dict(CFBundleName='Viro', CFBundleExecutable='SihlR
 PY
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-mkdir "$tmp/Sihl.iconset"
+mkdir "$tmp/Viro.iconset"
 for size in 16 32 128 256 512; do
-  sips -z "$size" "$size" -s format png studio/mark.svg --out "$tmp/Sihl.iconset/icon_${size}x${size}.png" >/dev/null
+  sips -z "$size" "$size" -s format png studio/mark.svg --out "$tmp/Viro.iconset/icon_${size}x${size}.png" >/dev/null
   twice=$((size*2))
-  sips -z "$twice" "$twice" -s format png studio/mark.svg --out "$tmp/Sihl.iconset/icon_${size}x${size}@2x.png" >/dev/null
+  sips -z "$twice" "$twice" -s format png studio/mark.svg --out "$tmp/Viro.iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
-iconutil -c icns "$tmp/Sihl.iconset" -o "$app/Contents/Resources/Sihl.icns"
+iconutil -c icns "$tmp/Viro.iconset" -o "$app/Contents/Resources/Viro.icns"
 xcrun swiftc -swift-version 5 -parse-as-library -O macos/Host.swift -o "$app/Contents/MacOS/SihlRide"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"

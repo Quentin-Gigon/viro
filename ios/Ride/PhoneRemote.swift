@@ -1,15 +1,23 @@
 import Foundation
 import Network
 
-/// The ride on screen, and the buttons a phone has pressed for it. The same rules as `Live` in
-/// `bridge/server.py`. Nothing here is saved.
+/// The ride on screen, or the home screen before one, and the buttons a phone has pressed for it. The same
+/// rules as `Live` in `bridge/server.py`. Nothing here is saved.
 final class LiveRide {
-    private static let actions: Set<String> = ["up", "down", "pause", "ease", "camera", "erg"]
+    /// What a phone may ask for in each phase. The rider's screen decides: it knows if the trainer is safe.
+    private static let presses: [String: Set<String>] = [
+        "home": ["start", "workout", "course", "mode"],
+        "active": ["up", "down", "ease", "erg", "skip", "pause", "finish", "camera", "focus", "audio"],
+        "waiting": ["finish", "camera", "focus", "audio"],
+        "paused": ["resume", "finish"],
+    ]
+    /// These come with the id of what was picked.
+    private static let picks: Set<String> = ["workout", "course", "mode"]
     private var value: [String: Any]?
     private var key: String?
     private var last: TimeInterval = 0
     private var counter = 0
-    private var commands: [(n: Int, action: String, time: TimeInterval)] = []
+    private var commands: [(n: Int, action: String, pick: String?, time: TimeInterval)] = []
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private var id: String? { value?["id"] as? String }
 
@@ -19,7 +27,18 @@ final class LiveRide {
         commands.removeAll()
     }
 
-    func read() -> [String: Any]? { now - last > 9 ? nil : value }
+    /// Who gets the phone: a trainer ride, then a preview, then a home screen with a trainer, then one without.
+    private static func rank(_ value: [String: Any]) -> Int {
+        if value["phase"] as? String == "home" { return value["ready"] as? Bool == true ? 1 : 0 }
+        return value["demo"] as? Bool == true ? 2 : 3
+    }
+
+    /// The ride or preview that is open, or nil. Only the phone asks for the home screen as well: everything else
+    /// takes an answer here to mean that somebody is riding.
+    func read(home: Bool = false) -> [String: Any]? {
+        guard let value, now - last <= 9, home || value["phase"] as? String != "home" else { return nil }
+        return value
+    }
 
     /// Finishing a ride ends its live screen, even if the rider's own close packet went missing.
     func recorded(_ ride: String?) { if let ride, ride == id { clear() } }
@@ -31,50 +50,66 @@ final class LiveRide {
             return [:]
         }
         guard let next = data["value"] as? [String: Any], let ride = next["id"] as? String,
-              let demo = next["demo"] as? Bool, let phase = next["phase"] as? String,
-              ["active", "waiting", "paused"].contains(phase),
-              let size = try? JSONSerialization.data(withJSONObject: next).count, size < 2800 else {
+              next["demo"] is Bool, let phase = next["phase"] as? String,
+              Self.presses[phase] != nil,
+              let size = try? JSONSerialization.data(withJSONObject: next).count, size < (phase == "home" ? 7000 : 2800) else {
             throw RideStore.Failure.invalid("Invalid live screen")
         }
-        if read() == nil || (value?["demo"] as? Bool == true && !demo) {
+        let open = read(home: true)
+        if open == nil || data["key"] as? String != key || id != ride {
+            if let open, Self.rank(next) <= Self.rank(open) {
+                // A preview in a second window must not hijack an ongoing trainer ride.
+                return ["busy": true, "commands": [Any]()]
+            }
             key = UUID().uuidString
             commands.removeAll()
-        } else if data["key"] as? String != key || id != ride {
-            return ["busy": true, "commands": [Any]()]
         }
         let ack = (data["ack"] as? NSNumber)?.intValue ?? 0
         last = now
         value = next
         commands.removeAll { $0.n <= ack || last - $0.time >= 4 }
-        return ["key": key ?? "", "commands": commands.map { ["n": $0.n, "action": $0.action] as [String: Any] }]
+        return ["key": key ?? "", "commands": commands.map { command in
+            var packet: [String: Any] = ["n": command.n, "action": command.action]
+            packet["pick"] = command.pick
+            return packet
+        }]
     }
 
     func press(_ data: [String: Any]) throws {
-        guard let live = read(), let ride = data["id"] as? String, ride == id else {
+        guard let live = read(home: true), let ride = data["id"] as? String, ride == id else {
             throw RideStore.Failure.invalid("Ride ended")
         }
-        guard let action = data["action"] as? String, Self.actions.contains(action) else {
-            throw RideStore.Failure.invalid("Invalid button")
+        guard let phase = live["phase"] as? String, let action = data["action"] as? String,
+              Self.presses[phase]?.contains(action) == true else {
+            throw RideStore.Failure.invalid("Not possible right now")
         }
-        guard live["phase"] as? String == "active" else { throw RideStore.Failure.invalid("Ride not active") }
-        if action == "pause" { commands.removeAll() }
+        var pick: String?
+        if Self.picks.contains(action) {
+            pick = data["pick"] as? String
+            guard pick?.range(of: #"\A[A-Za-z0-9_-]{1,80}\z"#, options: .regularExpression) != nil else {
+                throw RideStore.Failure.invalid("Invalid choice")
+            }
+        }
+        // These end whatever came before them. A shift must not follow a pause.
+        if ["pause", "resume", "finish"].contains(action) { commands.removeAll() }
         guard commands.count < 4 else { throw RideStore.Failure.invalid("Wait for the rider screen") }
         counter += 1
-        commands.append((counter, action, now))
+        commands.append((counter, action, pick, now))
     }
 }
 
-/// Answers a phone on the same Wi-Fi, so it can follow and steer the ride without any server.
+/// Answers a phone on the same Wi-Fi, so it can start, follow and steer a ride without any server.
 ///
 /// It listens only after the rider opens Phone remote. A phone gets the remote's own page and
-/// nothing else of the app: no ride history, settings or Bluetooth. The live numbers and the buttons
-/// need the random key in the QR code, which is new each time the app starts. Main queue only.
+/// nothing else of the app: no ride history, settings or Bluetooth. The workouts and courses to choose from,
+/// the live numbers and the buttons need the random key in the QR code, which is new each time the app starts.
+/// Main queue only.
 final class PhoneRemote {
     static let shared = PhoneRemote()
     /// Everything remote.html loads. Fonts and the Home Screen icon come on top.
     private static let pages: Set<String> = [
         "/remote.html", "/remote-page.mjs", "/remote.mjs", "/ui.mjs", "/data.mjs", "/workouts.mjs",
-        "/bluetooth.mjs", "/zwift.mjs",
+        "/actions.mjs", "/bluetooth.mjs", "/zwift.mjs",
         "/style.css", "/ride.css", "/mark.svg", "/art/icon-192.png",
     ]
     private static let policy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
@@ -223,7 +258,7 @@ final class PhoneRemote {
             guard Self.same(headers["x-viro-key"] ?? "", key) else { return json(403, ["error": "Scan the code in Viro again."]) }
             seen = ProcessInfo.processInfo.systemUptime
             switch (method, path) {
-            case ("GET", "/api/live"): return json(200, live.read() ?? NSNull())
+            case ("GET", "/api/screen"): return json(200, live.read(home: true) ?? NSNull())
             case ("POST", "/api/press"):
                 guard let data = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
                     return json(400, ["error": "Expected JSON object"])

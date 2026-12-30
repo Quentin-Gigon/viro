@@ -1,7 +1,9 @@
 // Offline exports of one indoor cycling session. Only measured fields are copied.
 // Absolute times are Unix milliseconds. The ride and sample timers exclude pauses.
 // Positions come only from a public surveyed course passed by the caller: each
-// sample's virtual distance is placed on that course, repeating it lap by lap.
+// sample's virtual distance is placed on that course, lap by lap or there and back.
+import { place } from './routes.mjs';
+
 const APP = 'Viro';
 const U16_MAX = 0xfffe, U32_MAX = 0xfffffffe; // all ones means unavailable in FIT
 
@@ -23,7 +25,7 @@ export function coursePositions(ride, course) {
   const length = points[points.length - 1][0];
   if (!(length > 0) || !points.every(p => Number.isFinite(p[0]) && Math.abs(p[2]) <= 90 && Math.abs(p[3]) <= 180)) return null;
   return ride.samples.map(({ distance }) => {
-    const m = distance % length;
+    const m = place({ length, oneWay: course.oneWay }, distance).meters;
     let a = 0, b = points.length - 1;
     while (b > a + 1) {
       const mid = (a + b) >> 1;

@@ -121,12 +121,14 @@ export function addVerge(field,verge,options,uniforms){
     }
     tiles.delete(k);
   }
-  let previous;
-  return {root,update(d){
+  let previous,facing;
+  return {root,update(d,way){
     const base=Math.floor(d/(segment*distance));
-    if(base===previous)return;
+    if(base===previous&&way===facing)return;
     previous=base;
-    const first=Math.max(0,base-1),last=base+(low?3:4);
+    facing=way;
+    const ahead=low?3:4;
+    const first=Math.max(0,base-(way<0?ahead:1)),last=base+(way<0?1:ahead);
     for(const k of tiles.keys())if(k<first||k>last)remove(k);
     for(let k=first;k<=last;k++)if(!tiles.has(k))tiles.set(k,grow(k));
   },dispose(){

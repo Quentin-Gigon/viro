@@ -36,6 +36,9 @@ self.addEventListener('install', event => {
     await cache.addAll(assets.map(path => new Request(path, { cache: 'reload' })));
     await self.skipWaiting();
   })());
+  // API requests are none of this worker's business. If they had to pass through it, a page that is being reloaded
+  // could not tell the phone remote that it is gone.
+  event.addRoutes?.({ condition: { urlPattern: '/api/*' }, source: 'network' });
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {

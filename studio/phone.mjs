@@ -21,9 +21,9 @@ export async function appPhonePanel(s) {
     'Phone remote',
     '<div id="phoneCode"></div><p id="phoneState" role="status">Getting the code ready…</p>' +
       '<p>Scan the code with your phone’s camera. Both devices need the same Wi-Fi. If your Mac asks about incoming connections, choose Allow.</p>' +
-      '<p>Your phone shows live numbers, gears, ERG, camera and pause. Resume and finish here.</p>' +
+      '<p>Choose and start a ride on the phone or here. The first time, connect the trainer on this screen. During a ride the phone shows live numbers and the controls: shift, ERG, pause, resume, next step, view and finish.</p>' +
       (!s.settings.mirror
-        ? '<p class="notice">Turn on “Allow phone remote during rides” in Ride settings first.</p>'
+        ? '<p class="notice">Turn on “Allow phone remote” in Ride settings first.</p>'
         : '') +
       '<div class="row split"><span></span>' +
       button('close', icon('check') + 'Done', 'primary') +
@@ -46,7 +46,7 @@ export async function appPhonePanel(s) {
       shown = url;
     }
     const line = state.phone
-      ? 'Phone connected. Start your ride.'
+      ? 'Phone connected. Choose your ride there or here.'
       : state.error || (url ? 'Waiting for your phone…' : 'Getting the code ready…');
     if ($('phoneState').textContent !== line) $('phoneState').textContent = line;
     await new Promise((resolve) => setTimeout(resolve, url ? 1000 : 250));
@@ -67,9 +67,9 @@ export function phonePanel(s) {
         ? 'Scan with your phone or iPad. Keep both devices on the same private network.'
         : 'This server is local to your computer. To connect a second device, set up private HTTPS first.') +
       '</p>' +
-      '<p>Start the ride on your Mac. Your second screen shows live numbers, gear controls and pause. Resume and finish on the Mac.</p>' +
+      '<p>Choose and start a ride on the phone or here. The first time, connect the trainer on this screen. During a ride the phone shows live numbers and the controls: shift, ERG, pause, resume, next step, view and finish.</p>' +
       (!s.settings.mirror
-        ? '<p class="notice">Enable the phone remote in Ride settings first.</p>'
+        ? '<p class="notice">Turn on “Allow phone remote” in Ride settings first.</p>'
         : '') +
       '<div class="row split">' +
       button('useRemote', 'Use this screen as remote', 'textbutton') +

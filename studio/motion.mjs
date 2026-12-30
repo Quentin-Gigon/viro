@@ -3,6 +3,20 @@
 const delay = 0.24;
 const snapshot = ({ elapsed: time, distance, speed }) => ({ time, distance, speed });
 
+// Where a bike is at a time between two known points {time, distance, speed}.
+export function between(a, b, time) {
+  const dt = b.time - a.time,
+    x = (time - a.time) / dt;
+  const travel = b.distance - a.distance;
+  // Cubic Hermite interpolation matches the speed at each tick. Limiting the slopes
+  // keeps motion monotone even if coasting comes to a complete stop mid-tick.
+  const start = Math.min(a.speed * dt, 3 * travel);
+  const end = Math.min(b.speed * dt, 3 * travel);
+  const distance =
+    a.distance + x * (start + x * (3 * travel - 2 * start - end + x * (start + end - 2 * travel)));
+  return { time, distance, speed: a.speed + (b.speed - a.speed) * x };
+}
+
 export class RideMotion {
   constructor(run) {
     this.reset(run);
@@ -29,17 +43,6 @@ export class RideMotion {
     if (time <= p[0].time) return p[0];
     if (time >= last.time) return last;
     const i = p.findIndex((point) => point.time >= time);
-    const a = p[i - 1],
-      b = p[i];
-    const dt = b.time - a.time,
-      x = (time - a.time) / dt;
-    const travel = b.distance - a.distance;
-    // Cubic Hermite interpolation matches the speed at each tick. Limiting the slopes
-    // keeps motion monotone even if coasting comes to a complete stop mid-tick.
-    const start = Math.min(a.speed * dt, 3 * travel);
-    const end = Math.min(b.speed * dt, 3 * travel);
-    const distance =
-      a.distance + x * (start + x * (3 * travel - 2 * start - end + x * (start + end - 2 * travel)));
-    return { time, distance, speed: a.speed + (b.speed - a.speed) * x };
+    return between(p[i - 1], p[i], time);
   }
 }

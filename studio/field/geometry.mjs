@@ -1,5 +1,7 @@
 // Each vertex uses local east, absolute orthometric height and local south.
 // The route axis is the same geodesic distance the session and FIT exporter use.
+import {place} from '../routes.mjs';
+
 export const mapped = (id) => ['alpine','buchenegg','zurich'].includes(id);
 
 export function decodeGround(buffer, id) {
@@ -50,12 +52,37 @@ export function center(field,d){
   return {x:sample(0),y:sample(1),z:sample(2),width:sample(3)};
 }
 
+// The road position after so many metres of riding, and which way the rider faces: 1 along the route line, -1
+// against it. A one-way course (field.oneWay) is ridden there and back, the others lap by lap.
+export function onRoad(field,ridden){
+  const {meters,back}=place({length:field.info.length,oneWay:field.oneWay},ridden);
+  return {d:meters,way:back?-1:1};
+}
+
+// The nearest place where the rider turns round, if it is under 15 m away. delta counts metres since that turn.
+// Zürich's own line turns at Küsnacht, and a new lap turns at Bürkliplatz. One-way courses turn at both ends.
+// Every ride begins facing the right way, so there is no turn at its start.
+function turnNear(field,ridden){
+  const {id,length}=field.info;
+  const turns=field.oneWay?[[length,length,-12],[2*length,0,12]]:id==='zurich'?[[6427.7,6427.7,-12],[length,length,-12]]:[];
+  const cycle=field.oneWay?2*length:length;
+  for(const [at,d,before] of turns){
+    const lap=Math.round((ridden-at)/cycle), delta=ridden-at-lap*cycle;
+    if(lap<0||Math.abs(delta)>=15)continue;
+    const end=center(field,d), start=center(field,d+before);
+    const mag=Math.hypot(end.x-start.x,end.z-start.z);
+    return {delta,end,ex:(end.x-start.x)/mag,ez:(end.z-start.z)/mag,rise:(end.y-start.y)/mag};
+  }
+  return null;
+}
+
 // At a bend the rider looks through the turn. This only changes the view.
 // A camera never cuts directly between the 18 m profile sample points.
-export function eyeAt(field,d,speed=0,reduced=false){
-  const p=center(field,d),a=center(field,d-2.75),b=center(field,d+2.75);
+export function eyeAt(field,ridden,speed=0,reduced=false){
+  const {d,way}=onRoad(field,ridden);
+  const p=center(field,d),a=center(field,d-2.75*way),b=center(field,d+2.75*way);
   const tx=b.x-a.x,tz=b.z-a.z, norm=Math.hypot(tx,tz)||1;
-  const f=center(field,d-3.5),g=center(field,d+8.5);
+  const f=center(field,d-3.5*way),g=center(field,d+8.5*way);
   const dx=g.x-f.x, dz=g.z-f.z, len=Math.hypot(dx,dz)||1;
   const moving=reduced?0:Math.min(1,speed*.18);
   const line=Math.min(p.width*.55,1.46);
@@ -63,14 +90,12 @@ export function eyeAt(field,d,speed=0,reduced=false){
   const x=p.x-tz/norm*offset,z=p.z+tx/norm*offset;
   const y=p.y+1.56-line*.013+moving*.003*Math.sin(d*2.6);
   const slope=(g.y-f.y)/Math.max(3,len);
-  const turn=(tx*dz-tz*dx)/(len*norm);
-  // Both directions share the same centreline at the Küsnacht turnaround.
+  const bend=(tx*dz-tz*dx)/(len*norm);
+  // Both directions share the same centreline where the rider turns round.
   // Draw a U-turn between the lanes, without changing the logged distance.
-  const delta=d-6427.7;
-  if(field.info.id==='zurich' && Math.abs(delta)<15){
-    const start=center(field,6415.7), end=center(field,6427.7);
-    const mag=Math.hypot(end.x-start.x,end.z-start.z);
-    const ex=(end.x-start.x)/mag, ez=(end.z-start.z)/mag;
+  const turn=turnNear(field,ridden);
+  if(turn){
+    const {delta,end,ex,ez,rise}=turn;
     const ease=t=>t*t*(3-2*t);
     const u=ease(Math.min(1,Math.max(0,.5+delta/17)));
     const theta=Math.PI*u;
@@ -81,9 +106,9 @@ export function eyeAt(field,d,speed=0,reduced=false){
     const mix=(a,b)=>a+(b-a)*blend;
     return {x:mix(x,end.x+ex*forward-ez*lateral),y,z:mix(z,end.z+ez*forward+ex*lateral),
       dx:mix(dx/len,ex*Math.cos(theta)+ez*Math.sin(theta)),
-      dz:mix(dz/len,ez*Math.cos(theta)-ex*Math.sin(theta)),dy:slope-.047,roll:0};
+      dz:mix(dz/len,ez*Math.cos(theta)-ex*Math.sin(theta)),dy:mix(slope,rise*Math.cos(theta))-.047,roll:0};
   }
-  return {x,y,z,dx:dx/len,dz:dz/len,dy:slope-.047,roll:-turn*moving*.19};
+  return {x,y,z,dx:dx/len,dz:dz/len,dy:slope-.047,roll:-bend*moving*.19};
 }
 
 // Build a sparse lookup over near triangles so structures and trees can be
@@ -123,19 +148,20 @@ export function surfaceHeight(field) {
 
 // Where the bike touches the road: the same lane line as the eye, on the
 // road surface, with its travel direction and the bend it is riding.
-export function rideAt(field,d){
-  const here=eyeAt(field,d,0,true), a=eyeAt(field,Math.max(0,d-1.6),0,true),
-        b=eyeAt(field,Math.min(field.info.length,d+1.6),0,true);
+// aside: metres to the left of that line, for somebody else on the road.
+export function rideAt(field,ridden,aside=0){
+  const near=m=>eyeAt(field,Math.max(0,ridden+m),0,true);
+  const here=near(0), a=near(-1.6), b=near(1.6);
   const ground=p=>p.y-1.56;
   const dx=b.x-a.x,dz=b.z-a.z,flat=Math.hypot(dx,dz)||1;
   const rise=(ground(b)-ground(a))/flat;
   const norm=Math.hypot(1,rise);
-  const p=eyeAt(field,Math.max(0,d-4),0,true), q=eyeAt(field,Math.min(field.info.length,d+4),0,true);
+  const p=near(-4), q=near(4);
   const h1=Math.atan2(here.x-p.x,-(here.z-p.z)), h2=Math.atan2(q.x-here.x,-(q.z-here.z));
   let turn=h2-h1;
   turn=((turn+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
   const span=Math.hypot(here.x-p.x,here.z-p.z)+Math.hypot(q.x-here.x,q.z-here.z);
-  return {x:here.x,y:ground(here),z:here.z,
+  return {x:here.x+aside*dz/flat,y:ground(here),z:here.z-aside*dx/flat,
     heading:{x:dx/flat,z:dz/flat},
     forward:{x:dx/flat/norm,y:rise/norm,z:dz/flat/norm},
     turn:span>.01?2*turn/span:0};

@@ -9,7 +9,7 @@
  */
 import * as THREE from './vendor/three.module.js';
 import {landmarks} from './landmarks.mjs';
-import {createRiders} from './rider.mjs';
+import {createRiders,PASSING} from './rider.mjs';
 import {createRig,turnRate} from './camera.mjs';
 
 const { PI, sin, cos, abs, min, max, sqrt, floor } = Math;
@@ -1015,12 +1015,13 @@ function populate(index,route,materials,low) {
   return group;
 }
 
-// A single movable board serves the next roadside landmark, even on repeated laps.
+// A single movable board serves the next roadside landmark, even on repeated laps and on the way back.
 // Drawing the text locally keeps place names sharp on phones and avoids extra fonts.
 function wayfinding(scene, route, profile) {
   if (!profile) return;
-  const signs=landmarks(profile);
-  if(!signs.length)return;
+  const legs=[landmarks(profile)];
+  if(!legs[0].length)return;
+  if(profile.oneWay)legs.push(landmarks(profile,true));
   const panel=document.createElement('canvas');
   panel.width=768;panel.height=300;
   const ctx=panel.getContext('2d');
@@ -1041,9 +1042,9 @@ function wayfinding(scene, route, profile) {
   scene.add(group);
   return {
     update(distance){
-      const m=mod(distance,profile.length);
-      const next=signs.find(s=>s.meters>=m);
-      const board=next||signs[0];
+      const leg=floor(distance/profile.length), m=distance-leg*profile.length;
+      const next=legs[mod(leg,legs.length)].find(s=>s.meters>=m);
+      const board=next||legs[mod(leg+1,legs.length)][0];
       const ahead=board.meters-m+(next?0:profile.length);
       group.visible=ahead<116;
       if(!group.visible)return;
@@ -1255,7 +1256,7 @@ float sceneShade(vec3 world) {
   float d=step(texture2D(shadeMap,base+vec2(texel)).r,p.z-.0009);
   return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
 }`}:null});
-  const rider = riders.spawn({color:0xd52b1e});
+  const rider = riders.spawn({color:0xd52b1e}), ghost = riders.spawn({ghost:true});
   const rig = createRig();
   const contact = new THREE.Vector3(), travel = new THREE.Vector3();
   let clock = 0;
@@ -1325,6 +1326,17 @@ float sceneShade(vec3 world) {
     rider.setVisible(headX*headX+headY*headY+headZ*headZ>.55);
     rider.update({position:contact,forward:travel,turn:bike.turn,speed:frame.speed,
       cadence:frame.cadence,coasting:frame.coasting,dt,sun:sunward});
+    const other = frame.ghost, ahead = other ? other.distance-d : 0;
+    // Only where the road is built, behind the rider and ahead.
+    ghost.setVisible(!!other && ahead>(rig.looksBack(view)?-96:-28) && ahead<(count-1)*sectionLength);
+    if (ghost.root.visible) {
+      const s = other.distance, line = riderLine-PASSING, at = along(s);
+      at.x -= PASSING;
+      at.y = route.ground(s,line/route.span(s));
+      travel.set(route.slope(s),(route.y(s+1.5)-route.y(s-1.5))/3,-1).normalize();
+      ghost.update({...other,position:at,forward:travel,turn:turnRate(along(s-4),along(s),along(s+4)),
+        dt,sun:sunward,camera:camera.position});
+    }
     shared.rider.value.set(bx,by+1.62,0);
     const sun = shared.sun.value;
     marker.set(sin(sun.x),sun.y-riseAngle,-cos(sun.x)).add(camera.position).project(camera);

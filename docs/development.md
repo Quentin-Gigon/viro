@@ -6,17 +6,23 @@ Viro is a plain web app with a small Python server. There is no build step and n
 
 | Part | What it does |
 | --- | --- |
-| `bridge/server.py` | Python standard-library HTTP server. Listens on `127.0.0.1:8791`, serves `studio/` and a small JSON API (`/api/agenda`, `/api/ride`, `/api/live`, `/api/press`, `/api/feedback`, `/api/strava/*`, `/api/health`). Optional owner-only access through Tailscale Serve. |
+| `bridge/server.py` | Python standard-library HTTP server. Listens on `127.0.0.1:8791`, serves `studio/` and a small JSON API (`/api/agenda`, `/api/ride`, `/api/live`, `/api/screen`, `/api/press`, `/api/feedback`, `/api/strava/*`, `/api/health`). Optional owner-only access through Tailscale Serve. |
 | `bridge/store.py` | SQLite storage for dated plans and completed rides, in `SIHL_HOME` (default `~/Library/Application Support/SihlRide`). |
 | `bridge/coach.py`, `bridge/coach_report.py` | Command line for a coach to publish dated sessions, and a read-only adapter to merge rides into other records. See [coach.md](coach.md). |
 | `bridge/private_config.py` | Writes the private config (`private.json`) for Tailscale access, keeping any `strava` section. |
-| `studio/` | The app: ES modules, CSS, fonts, course data and vendored Three.js. `app.mjs` is the entry point. `bluetooth.mjs` handles FTMS and Cycling Power, `zwift.mjs` the experimental Zwift virtual shifting, `controls.mjs` the handlebars, `export.mjs` FIT and TCX, `strava.mjs` uploads, `camera.mjs` and `rider.mjs` the views. |
+| `studio/` | The app: ES modules, CSS, fonts, course data and vendored Three.js. `app.mjs` is the entry point. `bluetooth.mjs` handles FTMS and Cycling Power, `zwift.mjs` the experimental Zwift virtual shifting, `controls.mjs` the handlebars, `actions.mjs` what every button, key and phone control does, `session.mjs` the ride clock and its pauses, `ride.mjs` the ride screen, `remote.mjs` the phone remote, `lobby.mjs` the home screen as the phone sees it, `export.mjs` FIT and TCX, `strava.mjs` uploads, `camera.mjs` and `rider.mjs` the views, `ghost.mjs` the best ride as a ghost. |
 | `studio/sw.js` | Service worker for offline preview. Its asset list is stamped by `tools/stamp_cache.py`. |
 | `Start Viro.command` | Mac double-click launcher. |
 | `macos/` | `build.sh` builds the bicycle menu-bar host (`~/Applications/Viro.app`), which starts and stops the server. `build_rider.sh` builds Viro Rider, a local Mac build of the app. `release.sh` builds the Mac app people download. See [release.md](release.md). |
 | `ios/` | The Viro app for iPhone, iPad and Mac (Mac Catalyst). It carries `studio/` inside it and serves it at `viro://app/` (`LocalSite.swift`), with its own ride log (`RideStore.swift`) that follows `bridge/store.py`. It can also show your own server. `install.sh` puts it on your own iPhone or iPad, and `release.sh` uploads it to TestFlight. See [ios/README.md](../ios/README.md). |
 | `tests/` | Python and Node unit tests, Playwright browser tests and a simulated trainer (`fake-bluetooth.js`). |
-| `tools/` | Course and scenery builders, poster illustrations and cache stamping. |
+| `tools/` | Course and scenery builders, poster illustrations, cache stamping and the README’s controls table. |
+
+### Adding or changing a control
+
+`studio/actions.mjs` is the only list of what a rider can do during a ride and which button, key or phone control does it. The handlebars, the keyboard, the phone remote, the **Controls** screen and the README read it. After a change, run `node tools/controls_table.mjs` to update the README. A phone may only press what fits the ride, or the home screen before it, at that moment: that rule is in `Live.PRESSES` in `bridge/server.py` and in `LiveRide.presses` in `ios/Ride/PhoneRemote.swift`, and the tests check that the two agree.
+
+`GET /api/live` answers with the ride or preview that is open, and with `null` when nobody is riding, so a script can use it to find a quiet moment for an update or a restart. `GET /api/screen` is for the phone and also shows the home screen before a ride.
 
 ### Origins
 
@@ -65,7 +71,7 @@ python3 -m venv .venv
 .venv/bin/python tests/scenery_smoke.py
 ```
 
-Use `CHROMIUM_BIN` to override the test browser executable. [verify_fit.py](../tests/verify_fit.py) validates exports against the Garmin FIT SDK and XML schemas. The [Apple guide](../ios/README.md) covers native builds and tests. Course rebuild instructions are [with the data](../studio/routes/SOURCES.md) and [scenery notes](../studio/field/BUILDINGS.md). [The poster generator](../tools/illustrate.py) uses Pillow and NumPy.
+`tests/reconnect.test.mjs` runs dropouts and reconnecting against the same simulated devices in Node, in under a second. `browser_smoke.py` rides through them in the browser and takes about three minutes. Use `CHROMIUM_BIN` to override the test browser executable. [verify_fit.py](../tests/verify_fit.py) validates exports against the Garmin FIT SDK and XML schemas. The [Apple guide](../ios/README.md) covers native builds and tests. Course rebuild instructions are [with the data](../studio/routes/SOURCES.md) and [scenery notes](../studio/field/BUILDINGS.md). [The poster generator](../tools/illustrate.py) uses Pillow and NumPy.
 
 ## Private hosting, coach and Strava
 

@@ -268,7 +268,7 @@ for (const openBike of [false, true]) test('Viro handlebar setup uses ' + (openB
   if (openBike) {
     assert.equal(write.characteristic, 'd273f683-d548-419d-b9d1-fa0472345229');
     event('bars', 'd273f680-d548-419d-b9d1-fa0472345229', 'd273f681-d548-419d-b9d1-fa0472345229', [1, 1, 1]);
-    assert.deepEqual(presses, [1]);
+    assert.deepEqual(presses, [{ button: '', action: 'up' }]);
   } else {
     assert.equal(write.service, uuid(0xfc82));
     assert.equal(Buffer.from(write.data, 'base64').toString(), 'RideOn');

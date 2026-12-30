@@ -2,7 +2,7 @@
 
 Viro is a free indoor cycling app for your smart trainer. You ride real roads, a fantasy valley or any GPX route you import, with workouts and gears. Three Swiss courses come built in. [Download the Mac app](#download-the-app), or run Viro in your web browser to add a phone remote and a coach. No account, no subscription, and your rides stay on your own computer.
 
-![Riding along Lake Zürich: the rider from behind, live power, cadence, speed and gear at the bottom, the road profile at the top right](docs/images/ride-zurich.webp)
+![Riding along Lake Zürich: the rider from behind, live power, heart rate, cadence, speed and gear at the bottom, the road profile at the top right](docs/images/ride-zurich.webp)
 
 | | |
 | --- | --- |
@@ -56,7 +56,7 @@ The app is new. It has passed the automated tests, but nobody has ridden a real 
 Be aware of how far testing goes today:
 
 - **On real hardware:** Viro is developed and ridden on a Mac with a Wahoo KICKR CORE and Zwift Ride handlebars.
-- **Only against a simulated trainer:** everything else. The automated tests drive Viro in Chrome with a simulated trainer, heart-rate strap and handlebars. Other trainer brands, Edge, and Windows or Linux have not been tried.
+- **Only against a simulated trainer:** everything else, including reconnecting after a dropout and the handlebar buttons other than the shifters and Y. The automated tests drive Viro in Chrome with a simulated trainer, heart-rate strap and handlebars. Other trainer brands, Edge, and Windows or Linux have not been tried.
 - **Zwift-style virtual shifting is experimental.** On a trainer that speaks Zwift’s own protocol (Zwift Hub, KICKR CORE with Zwift Cog), Viro offers 24 virtual gears. This has only been tested against a simulated trainer so far. On every other trainer, or if anything goes wrong, Viro uses its 18 simulated gears instead, without pausing your ride.
 
 If you ride Viro on other equipment, please [tell us how it went](#roadmap-feedback-and-contributing).
@@ -104,41 +104,77 @@ Choose a mode with the mode button on the home screen (it shows **Terrain** or *
 - **Flat road:** the trainer stays flat. You choose the effort with the gears.
 - **Terrain:** you feel the hills. **Ride settings → Hill feel** sets how much of the real gradient you feel.
 - **ERG:** for workouts with power targets. The trainer holds the target power for you, whatever gear or cadence. Start pedalling before the first block.
-
-**Switch ERG on or off during a ride** with the **ERG** button next to the gears, the **E** key or the phone remote. Switched on in a ride without targets, ERG holds about the power you were just riding (at least 100 W), and the − and + buttons change it by 5 W. Switched off, you ride with gears again and the workout targets stay on screen as a guide. The switch lasts for that ride. It is not available in **Sensors only** mode, where Viro never controls the trainer.
 - **Sensors only:** Viro records but never changes the resistance. Use this if another app controls the trainer.
+
+**Switch ERG on or off during a ride** with the **ERG** button next to the gears, **B** on Zwift Ride handlebars, the **E** key or the phone remote. Switched on in a ride without targets, ERG holds about the power you were just riding (at least 100 W), and the − and + buttons change it by 5 W. Switched off, you ride with gears again and the workout targets stay on screen as a guide. The switch lasts for that ride. It is not available in **Sensors only** mode, where Viro never controls the trainer.
 
 ### Gears
 
-Shift with the **−** and **+** buttons, the left and right arrow keys, the phone remote, or Zwift Ride handlebar shifters. In ERG, the same buttons lower or raise the target by 5 watts. See [What has been tested](#what-has-been-tested) about virtual shifting.
+Shift with the **−** and **+** buttons, the arrow keys, the phone remote, or Zwift Ride handlebar shifters. In ERG, the same buttons lower or raise the target by 5 watts. See [What has been tested](#what-has-been-tested) about virtual shifting.
+
+### Controls
+
+Everything you need during a ride is on the handlebars, the keyboard and your phone, so you never have to get off the bike to reach the screen.
+
+<!-- Written by tools/controls_table.mjs. Change studio/actions.mjs instead. -->
+
+| What it does | Zwift Ride handlebars | Keyboard | Phone remote |
+| --- | --- | --- | --- |
+| Pause the ride, or carry on | A | **Space** | Pause ride · Resume ride |
+| Shift easier (in ERG: 5 W less) | Left shifters or left paddle | **←** **↓** **−** | − |
+| Shift harder (in ERG: 5 W more) | Right shifters or right paddle | **→** **↑** **+** | + |
+| Switch ERG on or off | B | **E** | ERG |
+| Lower the target by 5 W | D-pad down | **,** |  |
+| Raise the target by 5 W | D-pad up | **.** |  |
+| Go to the next workout step | D-pad right, twice | **N**, twice | Next step |
+| Change the view | Y | **C** | Change view |
+| Behind, rider’s eyes, side, front or drone view |  | **1 to 5** |  |
+| Hide or show the panels | Z | **H** | Hide panels · Show panels |
+| Switch chimes and spoken cues on or off | D-pad left | **M** | Cues |
+| Finish and save | Orange button, twice | **Q**, twice | Finish ride |
+| Pause only |  | **Esc** |  |
+| Full screen |  | **F** |  |
+| Show this list |  | **?** |  |
+
+<!-- End of the controls table -->
+
+**Twice** means press it again within a few seconds. A stray press never skips a step or ends your ride. On the phone, Viro asks first.
+
+The same list is in Viro: choose **Devices → Controls**, or press **?** during a ride. With your handlebars paired, press any button there and its row lights up, so you can check your own bars. Either orange button works, and Viro leaves the on/off buttons alone. OpenBikeControl buttons can shift, change the target, go to the next step, pause, switch ERG, change the view and hide the panels.
+
+### Pausing and carrying on
+
+Viro pauses by itself when you stop pedalling (after 6 seconds, or 2 seconds in ERG), when the trainer or its power signal drops out, and when Viro is hidden. Rolling down a hill on a free ride does not count as stopping. **To carry on, just pedal.** After about a second the ride goes on, starting from a light load. **A** on the handlebars, **Space** and **Resume** on the screen or phone work too.
+
+A pause you choose yourself waits until you carry on yourself. If you would rather press Resume every time, switch off **Ride settings → Carry on by pedalling after an automatic pause**.
+
+**If the trainer drops out**, Viro keeps calling it back for up to 10 minutes, so you do not have to pair it again. As soon as it answers, Viro first eases the resistance, and then you pedal to carry on. Until then the trainer may hold its last resistance. If the pedals feel heavy, stop pedalling. A heart-rate strap or handlebars that drop out come back by themselves too, and your ride goes on meanwhile.
 
 ### Views and the camera
 
 ![Three camera views of the same bend: rider's eyes, side and drone](docs/images/cameras.webp)
 
-Five views: behind the rider (the default), the rider’s eyes, side, front and drone.
-
-| Key | What it does |
-| --- | --- |
-| **C** | Next camera view (the camera button on screen and the Y button on Zwift Ride bars do the same) |
-| **1** to **5** | Behind, eyes, side, front, drone |
-| **←** **→** or **−** **+** | Shift easier or harder (in ERG: target −5 or +5 W) |
-| **E** | Switch ERG on or off |
-| **Space** or **Esc** | Pause |
-| **H** | Hide or show the panels |
-| **F** | Full screen |
+Five views: behind the rider (the default), the rider’s eyes, side, front and drone. **C**, the camera button and **Y** on Zwift Ride handlebars go to the next one, and **1** to **5** pick one.
 
 Viro remembers your view on each device. On a slower computer, choose **Light 3D** or **Map and workout only** in **Ride settings → Scenery**.
 
+### Your best ride as a ghost
+
+![Climbing the Furka Pass 25 m behind the ghost of an earlier ride, which has a blue mark above its head](docs/images/ghost.webp)
+
+Ride a course again, and your best ride on it comes along as a pale ghost. The ride panel says how far you are ahead or behind, and a blue line on the road profile shows where the ghost is. Your best ride is the one that reached the end of the course in the shortest time. [How the ghost works](docs/ride-details.md#your-best-ride-as-a-ghost)
+
 ### Workouts and ERG
 
-The **Workouts** tab has a library of rides, from a 20-minute easy spin to longer endurance and tempo sessions. You can build your own workout block by block, or import a `.zwo` file (the workout format Zwift uses). Set your FTP (the power you can hold for about an hour) in **Ride settings** first, because workout targets are based on it. Click **Load workout**, then pair and ride. Choose **ERG** if you want the trainer to hold the targets for you, or switch it on and off as you ride.
+The **Workouts** tab has a library of rides, from a 20-minute easy spin to longer endurance and tempo sessions. You can build your own workout block by block, or import a `.zwo` file (the workout format Zwift uses). Set your FTP (the power you can hold for about an hour) in **Ride settings** first, because workout targets are based on it. If you do not know it, ride the **Ramp test** in the library: the power goes up every minute until you cannot hold it, and Viro [works out your FTP](docs/ride-details.md#finding-your-ftp-the-ramp-test) from that. Click **Load workout**, then pair and ride. Choose **ERG** if you want the trainer to hold the targets for you, or switch it on and off as you ride.
 
 ### Phone remote
 
-![Viro's phone layout and the phone remote](docs/images/phone.webp)
+![Choosing a ride on the phone, the remote during the ride, and Viro itself on a phone](docs/images/phone.webp)
 
-The phone remote shows your power, heart rate, cadence and time, and lets you shift, pause, switch ERG on or off, or change the view. Click **Phone remote** on the home screen. In the Viro app, scan the code with your phone on the same Wi-Fi and start riding: no account and nothing to install. If you run Viro in your browser instead, a second window on the same computer works straight away, and a real phone needs a free private link with Tailscale: see [Phone remote](docs/phone-remote.md).
+Your phone can run the whole ride. Choose a workout and a course on it and press **Start ride**. During the ride it shows your power, heart rate, cadence and time, and has every [control](#controls) you need, from shifting and ERG to pausing, carrying on and finishing. Afterwards you can start the next one. After you open Viro, you need the rider screen just once, to connect the trainer.
+
+Click **Phone remote** on the home screen. In the Viro app, scan the code with your phone on the same Wi-Fi: no account and nothing to install. If you run Viro in your browser instead, a second window on the same computer works straight away, and a real phone needs a free private link with Tailscale: see [Phone remote](docs/phone-remote.md).
 
 ### If you have a coach
 
@@ -147,10 +183,10 @@ Viro can show a dated session that a coach (or you, wearing your coach hat) publ
 ### Courses and your own routes
 
 - **Zürich Lakefront** (12.9 km, mostly flat): from Bürkliplatz along the lake to Küsnacht and back.
-- **Buchenegg** (3.8 km, 290 m up) and **Furka Pass** (12.3 km, 890 m up): one-way climbs.
+- **Buchenegg** (3.8 km, 290 m up) and **Furka Pass** (12.3 km, 890 m up): one-way climbs. At the top you turn round and ride back down.
 - **Aurora Valley** (10 km): a fictional loop under the northern lights.
 
-The built-in Swiss roads, distances and climbs come from OpenStreetMap and swisstopo data. The scenery is an artistic illustration, not a photo, and courses repeat from the start when you reach the end.
+The built-in Swiss roads, distances and climbs come from OpenStreetMap and swisstopo data. The scenery is an artistic illustration, not a photo.
 
 **Your own route:** click **Import GPX** on the home screen and choose a `.gpx` file (for example exported from Strava, Komoot or Garmin). It must be one continuous track between 100 m and 600 km. If the file has no elevations, the route is flat. The route stays in that browser tab and is not uploaded anywhere.
 
@@ -173,7 +209,9 @@ More detail on modes, gears, scenery and recording: [How Viro rides, saves and r
 
 **The trainer is no longer paired after I reloaded the page.** That is normal. Reloading the page drops the Bluetooth connection, and Chrome may ask you to choose the trainer again. Avoid reloading during a ride. If it happens, Viro keeps an interrupted ride: open **History** to resume it or save what you rode.
 
-**I want to close the laptop.** Pause or finish the ride first. Closing the lid, switching apps or hiding the window pauses Viro and can drop Bluetooth, and a trainer that loses its connection may keep its last resistance. If resistance feels wrong, stop pedalling and give the trainer a moment to let go.
+**The trainer dropped out in the middle of a ride.** Viro pauses and [calls it back by itself](#pausing-and-carrying-on). Pedal to wake the trainer, and close any app that may have taken it, on every device nearby. If it still does not come back, click **Choose the trainer again** on the pause screen. Your ride so far is safe.
+
+**I want to close the laptop.** Pause or finish the ride first. Closing the lid, switching apps or hiding the window pauses Viro and can drop Bluetooth, and a trainer that loses its connection may keep its last resistance. If resistance feels wrong, stop pedalling and give the trainer a moment to let go. When you come back, Viro reconnects to the trainer. Then pedal to carry on.
 
 **Start Viro says another program may be using port 8791.** Viro may already be running in another Terminal window, or another app uses that port. Close other Terminal windows running Viro and try again. The message shows where the log file is.
 

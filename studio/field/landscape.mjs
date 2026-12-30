@@ -3,8 +3,8 @@
  * No telemetry, workout state or trainer commands are handled here.
  */
 import * as THREE from '../vendor/three.module.js';
-import {mapped,loadGround,eyeAt,rideAt,surfaceHeight} from './geometry.mjs';
-import {createRiders} from '../rider.mjs';
+import {mapped,loadGround,onRoad,eyeAt,rideAt,surfaceHeight} from './geometry.mjs';
+import {createRiders,PASSING} from '../rider.mjs';
 import {createRig} from '../camera.mjs';
 import {loadBuildings} from './buildings.mjs';
 import {loadStreets,streetMaps,addStreets} from './street.mjs';
@@ -96,10 +96,10 @@ function sunlight(scene,renderer,uniforms,hidden,low) {
   uniforms.texel.value=1/size;
   let last=-Infinity;
   return {
-    update(field,d){
-      if(Math.abs(last-d)<20)return;
-      last=d;
-      const pos=eyeAt(field,Math.min(field.info.length,d+23));
+    update(field,ridden){
+      if(Math.abs(last-ridden)<20)return;
+      last=ridden;
+      const pos=eyeAt(field,ridden+23);
       light.position.set(pos.x,pos.y,pos.z).addScaledVector(uniforms.sun.value,134);
       light.lookAt(pos.x,pos.y,pos.z);
       light.updateMatrixWorld();
@@ -146,6 +146,7 @@ export async function createField(canvas,{profile,quality}){
   clouds.wrapT=THREE.ClampToEdgeWrapping;
   const {info}=field;
   if(Math.abs(info.length-profile.length)>.5)throw Error('Course geometry revision mismatch');
+  field.oneWay=profile.oneWay;
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(55,1,.145,23500);
   const sun=new THREE.Vector3(-.66,.986,.59).normalize();
   scene.fog=new THREE.FogExp2(0xb1c9df,.00038);
@@ -153,7 +154,7 @@ export async function createField(canvas,{profile,quality}){
   light.position.copy(sun);
   scene.add(light,new THREE.HemisphereLight(0xe6f2ff,0xb8b1a4,1.84));
   const options={scene,east:info.east,north:info.north,heightAt:surfaceHeight(field),low};
-  const layers=[buildings(options),trees(options),addStreets(field,roads,options,surface)];
+  const town=buildings(options),layers=[town,trees(options),addStreets(field,roads,options,surface)];
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:low?'low-power':'high-performance'});
   const uniforms=Object.fromEntries(Object.entries({
     ...streetMaps(roads,textures),nearTile,farTile,surface,weather,clouds,span:new THREE.Vector2(...info.valley),
@@ -195,7 +196,7 @@ float sceneShade(vec3 p){
   float d=step(texture2D(depthAtlas,base+vec2(texel)).r,z);
   return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
 }`}});
-  const rider=riders.spawn({color:0xd52b1e});
+  const rider=riders.spawn({color:0xd52b1e}),ghost=riders.spawn({ghost:true});
   const shadow=sunlight(scene,renderer,uniforms,()=>[sky,land,road.group,verge.root,...riders.objects],low);
   const rig=createRig(),heightAt=options.heightAt;
   const floor=(x,z)=>heightAt(info.east+x,info.north-z);
@@ -212,14 +213,15 @@ float sceneShade(vec3 p){
       camera.fov=Math.min(78,Math.max(36,2*Math.atan(1.055/Math.max(1.3,ratio))*180/Math.PI));
       camera.updateProjectionMatrix();
     }
-    const d=Math.max(0,Number.isFinite(frame.distance)?frame.distance:0)%info.length;
+    const ridden=Math.max(0,Number.isFinite(frame.distance)?frame.distance:0);
+    const {d,way}=onRoad(field,ridden);
     const now=performance.now(),dt=clock?Math.min(.1,(now-clock)/1000):0;
     clock=now;
-    const p=eyeAt(field,d,frame.speed||0,frame.reducedMotion);
-    const bike=rideAt(field,d);
+    const p=eyeAt(field,ridden,frame.speed||0,frame.reducedMotion);
+    const bike=rideAt(field,ridden);
     const view=frame.view||'first';
     const eye={position:{x:p.x,y:p.y,z:p.z},target:{x:p.x+p.dx,y:p.y+p.dy,z:p.z+p.dz},roll:p.roll};
-    const shot=rig.place(view,bike,eye,{dt,reduced:frame.reducedMotion||frame.still,floor,aspect:ratio,fov:camera.fov});
+    const shot=rig.place(view,bike,eye,{dt,reduced:frame.reducedMotion||frame.still,floor,clear:town.clear,aspect:ratio,fov:camera.fov});
     camera.position.set(shot.position.x,shot.position.y,shot.position.z);
     camera.lookAt(shot.target.x,shot.target.y,shot.target.z);
     if(shot.roll)camera.rotateZ(shot.roll);
@@ -229,11 +231,16 @@ float sceneShade(vec3 p){
     rider.setVisible(hx*hx+hy*hy+hz*hz>.55);
     rider.update({position:bike,forward:bike.forward,turn:bike.turn,speed:frame.speed,
       cadence:frame.cadence,coasting:frame.coasting,dt,sun});
+    // By its place on the road, not by the metres ridden: it may well be on its way back already.
+    const other=frame.ghost,at=other&&rideAt(field,other.distance,PASSING);
+    ghost.setVisible(!!at&&Math.hypot(at.x-bike.x,at.z-bike.z)<400);
+    if(ghost.root.visible)
+      ghost.update({...other,position:at,forward:at.forward,turn:at.turn,dt,sun,camera:camera.position});
     uniforms.seconds.value=frame.reducedMotion?0:frame.time||0;
     road.update(d);
-    verge.update(d);
+    verge.update(d,way);
     for(const layer of layers)layer.update(info.east+camera.position.x,info.north-camera.position.z,camera);
-    shadow.update(field,d);
+    shadow.update(field,ridden);
     renderer.render(scene,camera);
   }
   function dispose(){

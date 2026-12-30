@@ -1,6 +1,7 @@
 // Course cues for the illustrated scenery. Distances follow the bundled profiles.
 // The summit and turnaround stay tied to the original end and turning point.
-export function landmarks(route) {
+// back: the way back of a one-way course, measured from its turn. Only the place where it started has a sign there.
+export function landmarks(route, back = false) {
   const n = route.length;
   const cues = {
     zurich: [
@@ -38,7 +39,8 @@ export function landmarks(route) {
       [n - 36, 'Aurora', 'Valley loop'],
     ],
   };
-  return (cues[route.id] || [])
+  const signs = cues[route.id] || [];
+  return (back ? signs.slice(0, 1).map(([meters, ...words]) => [n - meters, ...words]) : signs)
     .filter(([meters]) => meters >= 0 && meters < n)
     .map(([meters, name, caption]) => ({ meters, name, caption }));
 }

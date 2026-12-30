@@ -20,6 +20,8 @@ function nightLoop() {
     points: p,
   };
 }
+// A course that ends this many metres from its start is a loop. A recorded one rarely closes exactly.
+const CLOSED = 250;
 export function course(raw) {
   const points = raw.points;
   let up = 0,
@@ -52,7 +54,9 @@ export function course(raw) {
     padX = (240 - w * scale) / 2,
     padY = (140 - h * scale) / 2;
   const map = points.map((p) => [padX + (p[3] - minLon) * cos * scale, padY + (maxLat - p[2]) * scale]);
-  const length = points[points.length - 1][0];
+  const first = points[0],
+    last = points[points.length - 1],
+    length = last[0];
   const path = map.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1)).join('');
   const heights = points
     .map(
@@ -63,7 +67,10 @@ export function course(raw) {
         (51 - ((y - low) * 44) / Math.max(1, peak - low)).toFixed(2),
     )
     .join('');
-  return { ...raw, length, up, low, peak, maxSlope, gain, map, path, heights };
+  // Ridden the other way, every descent is a climb.
+  const down = up - (last[1] - first[1]);
+  const oneWay = segment([first[2], first[3]], [last[2], last[3]]) > CLOSED;
+  return { ...raw, length, up, down, oneWay, low, peak, maxSlope, gain, map, path, heights };
 }
 export async function getCourses() {
   const routes = await Promise.all(
@@ -76,9 +83,19 @@ export async function getCourses() {
   );
   return [...routes, course(nightLoop())];
 }
+// Where a ridden distance is on a course. A loop begins again. A one-way course goes there and back, as its road
+// does: the rider turns round at the end, and again at the start. meters: from the start of the course.
+// left: to the end of the loop, or to the next turn. turn: metres to the nearest turn, ahead or behind.
+export function place({ length, oneWay }, distance) {
+  const legs = Math.floor(distance / length),
+    ridden = clamp(distance - legs * length, 0, length),
+    left = length - ridden;
+  if (!oneWay) return { lap: legs, back: false, meters: ridden, left, turn: Infinity };
+  const back = legs % 2 === 1;
+  return { lap: legs >> 1, back, meters: back ? left : ridden, left, turn: legs ? Math.min(ridden, left) : left };
+}
 export function locate(route, distance) {
-  const lap = Math.floor(distance / route.length),
-    m = distance % route.length,
+  const { lap, back, meters: m, left, turn } = place(route, distance),
     points = route.points;
   let a = 0,
     b = points.length - 1;
@@ -90,12 +107,19 @@ export function locate(route, distance) {
   const t = (m - points[a][0]) / (points[b][0] - points[a][0]);
   const lerp = (x, y) => x + (y - x) * t;
   const grade = (i) => (100 * (points[i + 1][1] - points[i][1])) / (points[i + 1][0] - points[i][0]);
-  const slope = lerp(grade(a), grade(Math.min(b, points.length - 2)));
+  // Turning round takes the rider across the road, where it is level.
+  const slope = lerp(grade(a), grade(Math.min(b, points.length - 2))) * Math.min(1, turn / 8);
+  const altitude = lerp(points[a][1], points[b][1]),
+    gain = lerp(route.gain[a], route.gain[b]);
+  // The way back climbs what the way out went down from here to the end.
+  const climbed = back ? 2 * route.up - gain - (points[points.length - 1][1] - altitude) : gain;
   return {
-    grade: clamp(slope, -20, 20),
-    altitude: lerp(points[a][1], points[b][1]),
+    grade: clamp(back ? 0 - slope : slope, -20, 20),
+    altitude,
     lap,
-    ascent: lap * route.up + lerp(route.gain[a], route.gain[b]),
+    back,
+    left,
+    ascent: lap * (route.oneWay ? route.up + route.down : route.up) + climbed,
     progress: m / route.length,
     meters: m,
     mapX: lerp(route.map[a][0], route.map[b][0]),
@@ -104,21 +128,22 @@ export function locate(route, distance) {
 }
 // The next summit ahead on this lap: the highest point reached before the road
 // drops 20 m again. Null on descents, flats and within 100 m of the top.
-export function crest(route, meters) {
+// back: the rider is on the way back of a one-way course.
+export function crest(route, meters, back = false) {
   const points = route.points,
     here = locate(route, meters).altitude;
   let top = here,
-    at = meters;
+    run = 0;
   for (let i = 0; i < points.length; i++) {
-    const [x, y] = points[i];
-    if (x <= meters) continue;
+    const [x, y] = points[back ? points.length - 1 - i : i],
+      ahead = back ? meters - x : x - meters;
+    if (ahead <= 0) continue;
     if (y > top) {
       top = y;
-      at = x;
+      run = ahead;
     } else if (top - y > 20) break;
   }
-  const rise = top - here,
-    run = at - meters;
+  const rise = top - here;
   // A real climb: at least 25 m up at 2 % or more on average.
   return rise >= 25 && run >= 100 && rise / run >= 0.02 ? { meters: run, rise } : null;
 }

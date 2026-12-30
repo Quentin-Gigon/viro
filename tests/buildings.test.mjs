@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import * as THREE from '../studio/vendor/three.module.js';
 import { loadBuildings } from '../studio/field/buildings.mjs';
+import { decodeGround, eyeAt, rideAt, surfaceHeight } from '../studio/field/geometry.mjs';
+import { createRig } from '../studio/camera.mjs';
 
 // Reference points on measured roofs near the ends of each corridor, LV95 / LN02.
 const courses = {
@@ -93,6 +96,36 @@ test('Zürich stays clear at rider height and retains the elevated span at Tiefe
   assert.ok(hits[0].distance > 4.1 && hits[0].distance < 4.4);
   layer.dispose();
 });
+
+// Where a camera in its usual place would enter a building or lose the rider behind one.
+for (const [id, view, from, to, aspect] of [
+  ['zurich', 'drone', 10380, 10440, 1.6],
+  ['buchenegg', 'front', 850, 890, 1.6],
+  ['buchenegg', 'front', 850, 890, .5],
+]) {
+  test(`the ${view} camera on ${id} stays out of the houses at ${aspect}:1`, async t => {
+    const packed = gunzipSync(await readFile(new URL('../studio/field/' + id + '/ground.bin', import.meta.url)));
+    const field = decodeGround(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength), id);
+    field.oneWay = id !== 'zurich';
+    const { east, north } = field.info, heightAt = surfaceHeight(field);
+    const town = (await localFactory(t, id))({ scene: new THREE.Scene(), east, north, heightAt, low: true });
+    const floor = (x, z) => heightAt(east + x, north - z);
+    const usual = createRig(), rig = createRig();
+    let blocked = 0;
+    for (let ridden = from; ridden < to; ridden += 8 / 60) {
+      const eye = eyeAt(field, ridden, 8, true), rider = rideAt(field, ridden);
+      const pose = { position: eye, target: { x: eye.x + eye.dx, y: eye.y + eye.dy, z: eye.z + eye.dz } };
+      const options = { dt: 1 / 60, floor, aspect, fov: 55 };
+      town.update(east + rider.x, north - rider.z);
+      const seen = ({ position }) => town.clear({ x: rider.x, y: rider.y + 1.3, z: rider.z }, position);
+      if (seen(usual.place(view, rider, pose, options)) < 1) blocked++;
+      const free = seen(rig.place(view, rider, pose, { ...options, clear: town.clear }));
+      assert.ok(free > .999, `${Math.round(ridden)} m: only ${free.toFixed(2)} of the way is free`);
+    }
+    assert.ok(blocked > 5, 'the usual place is fine here, so this shows nothing');
+    town.dispose();
+  });
+}
 
 test('unknown courses and damaged inputs do not create substitute buildings', async t => {
   const request = t.mock.method(globalThis, 'fetch', async () => new Response(new ArrayBuffer(8)));
