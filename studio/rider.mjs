@@ -36,7 +36,9 @@ const palette = {
   sock: 0xf1efe9,
   shoe: 0xf6f5f2,
   sole: 0x2b2d31,
-  lens: 0x101216,
+  lens: 0x161c26,
+  lips: 0xa9644e,
+  vent: 0x201417,
   saddle: 0x15161a,
   bar: 0x202226,
 };
@@ -110,6 +112,33 @@ function block(parts, at, w, h, d, hex, kit = 0, rotation = null) {
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
+// The helmet: half an ellipsoid in panels that run from the forehead to the back, flat underneath so the face stays
+// free. Some of the panels are vents.
+function helmet(parts, at, sx, sy, sz, tilt) {
+  const panels = 9, rows = 6, from = -0.2, span = PI - 2 * from;
+  const point = (row, panel) => {
+    const t = (PI * row) / rows, a = from + (span * panel) / panels;
+    return [sx * cos(a) * sin(t), sy * sin(a) * sin(t), -sz * cos(t)];
+  };
+  const shells = { kit: [], vent: [] };
+  for (let row = 0; row < rows; row++) {
+    for (let panel = 0; panel < panels; panel++) {
+      const a = point(row, panel), b = point(row, panel + 1), c = point(row + 1, panel + 1), d = point(row + 1, panel);
+      const side = Math.abs(panel - (panels - 1) / 2);
+      const vent = (side === 1 && row > 0 && row < 4) || (side === 3 && row > 1 && row < 4);
+      shells[vent ? 'vent' : 'kit'].push(...a, ...b, ...c, ...a, ...c, ...d);
+    }
+    const [a, b, c, d] = [point(row, 0), point(row + 1, 0), point(row + 1, panels), point(row, panels)];
+    shells.kit.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  const place = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(v(1, 0, 0), tilt), v(1, 1, 1));
+  for (const [name, xyz] of Object.entries(shells)) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+    parts.add(g, place, name === 'kit' ? 0xffffff : palette.vent, name === 'kit' ? 1 : 0);
+  }
+}
+
 // Two-bone solve in the bike's side plane (y,z). Returns the middle joint.
 // bend > 0 puts the knee forward of the hip-ankle line, bend < 0 behind it.
 function joint(a, c, l1, l2, bend, out) {
@@ -182,14 +211,22 @@ function bodyParts(parts, low) {
   // A darker side panel and a white chest band on the jersey.
   tube(parts, v(0, 1.235, -0.07), v(0, 1.275, -0.115), 0.142, 0.145, 0xf2f2f2, s, 0, 1.43);
   blob(parts, v(0, 1.3, -0.17), 0.185, 0.08, 0.1, 0xffffff, d, 1);
-  // Head and helmet, looking up the road.
-  const skull = v(0, 1.445, -0.35);
-  tube(parts, neck, v(0, 1.42, -0.3), 0.045, 0.043, palette.skin, s);
-  blob(parts, skull, 0.083, 0.098, 0.092, palette.skin, d);
-  const tilt = new THREE.Quaternion().setFromAxisAngle(v(1, 0, 0), 0.35);
-  blob(parts, v(0, 1.49, -0.335), 0.108, 0.088, 0.142, 0xffffff, d, 1, tilt);
-  blob(parts, v(0, 1.505, -0.32), 0.07, 0.07, 0.11, 0xfafafa, 0, 0, tilt);
-  block(parts, v(0, 1.445, -0.432), 0.15, 0.033, 0.02, palette.lens);
+  // The head looks up the road. In the front view it is about 35 pixels tall, so the face needs bold features.
+  tube(parts, neck, v(0, 1.43, -0.32), 0.047, 0.045, palette.skin, s);
+  tube(parts, v(0, 1.35, -0.215), v(0, 1.388, -0.262), 0.066, 0.056, 0xffffff, 7, 1);
+  blob(parts, v(0, 1.482, -0.342), 0.078, 0.09, 0.094, palette.skin, 1);
+  tube(parts, v(0, 1.36, -0.402), v(0, 1.452, -0.38), 0.036, 0.066, palette.skin, 7);
+  tube(parts, v(0, 1.462, -0.434), v(0, 1.421, -0.446), 0.006, 0.016, palette.skin, 4);
+  block(parts, v(0, 1.394, -0.436), 0.036, 0.008, 0.009, palette.lips);
+  block(parts, v(0, 1.471, -0.443), 0.05, 0.032, 0.011, palette.lens);
+  for (const x of [-1, 1]) {
+    const turn = new THREE.Quaternion().setFromAxisAngle(v(0, 1, 0), -0.55 * x);
+    block(parts, v(0.045 * x, 1.471, -0.4325), 0.05, 0.032, 0.011, palette.lens, 0, turn);
+    tube(parts, v(0.066 * x, 1.475, -0.42), v(0.08 * x, 1.468, -0.335), 0.005, 0.005, palette.lens, 4);
+    blob(parts, v(0.079 * x, 1.452, -0.33), 0.012, 0.024, 0.017, palette.skin, 0);
+    tube(parts, v(0.081 * x, 1.51, -0.355), v(0.036 * x, 1.368, -0.398), 0.0055, 0.0055, palette.lens, 3);
+  }
+  helmet(parts, v(0, 1.514, -0.322), 0.106, 0.098, 0.15, 0.17);
   // Arms reach the hoods with a soft elbow, pointing slightly outward.
   for (const [i, sh] of shoulder.entries()) {
     const x = i ? 1 : -1;
@@ -304,8 +341,10 @@ function riderMaterial(shade, kit, ghost = false) {
   return m;
 }
 
-function shadowMaterial(tint) {
-  return new THREE.MeshBasicMaterial({
+// The rider's own shadow multiplies the road under it. Where a tree or a house already shades the road, only the part
+// that is still missing is added, so that the overlap is no darker than either shadow alone.
+function shadowMaterial(tint, ground) {
+  const m = new THREE.MeshBasicMaterial({
     // Tints are display RGB, like the scenery shaders that draw the road.
     color: new THREE.Color().setRGB(...tint, THREE.SRGBColorSpace),
     blending: THREE.CustomBlending,
@@ -324,11 +363,27 @@ function shadowMaterial(tint) {
     stencilZPass: THREE.ReplaceStencilOp,
     fog: false,
   });
+  if (!ground) return m;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, ground.uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 riderWorld;')
+      // Flattening a part onto the road scales w too.
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 onRoad = modelMatrix * vec4(transformed, 1.);\nriderWorld = onRoad.xyz / onRoad.w;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 riderWorld;\n' + ground.glsl)
+      .replace('#include <colorspace_fragment>',
+        '#include <colorspace_fragment>\ngl_FragColor.rgb = min(vec3(1.), gl_FragColor.rgb / mix(vec3(1.), vec3(' + ground.tint.map((x) => x.toFixed(4)).join(',') + '), groundShade(riderWorld)));');
+  };
+  m.customProgramCacheKey = () => 'viro-rider-shadow';
+  return m;
 }
 
 /**
  * options.low    fewer facets, no spokes detail, a blob instead of a cast shadow
- * options.shade  {glsl, uniforms, tint}: glsl defines float sceneShade(vec3 world)
+ * options.shade  {glsl, uniforms, tint}: glsl defines float sceneShade(vec3 world), 1 in full shade. It darkens the rider.
+ * options.ground the same for the road: glsl defines float groundShade(vec3 world), and tint is what the road is
+ *                multiplied by in full shade
  * options.shadow display-RGB multiplier for the rider's own shadow on the road
  */
 export function createRiders(scene, options = {}) {
@@ -348,7 +403,7 @@ export function createRiders(scene, options = {}) {
     blobGeometry = new THREE.CircleGeometry(1, 16);
     blobGeometry.rotateX(-PI / 2);
   }
-  const darken = shadowMaterial(shadowTint);
+  const darken = shadowMaterial(shadowTint, options.ground);
   const riders = new Set();
 
   function spawn({ ghost = false, color = ghost ? GHOST : 0xd52b1e } = {}) {

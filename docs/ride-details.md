@@ -56,7 +56,7 @@ Viro cannot reach a trainer that has disconnected, so the trainer decides what h
 
 Viro pauses and calls the same trainer back for up to 10 minutes, without asking you to choose it again. If Viro had loaded the trainer, it eases it first and counts it as back only when the trainer confirms. A trainer that was not loaded gets no command at all. If nothing answers in that time, or you want another trainer, use **Choose the trainer again** on the pause screen.
 
-This happens only during a ride. On the home screen Viro never reconnects by itself, so another app can use the trainer. **Reconnect trainer** there, or on the [phone](phone-remote.md), calls the trainer you used last without the browser’s list of devices. To use a different one, choose it under **Devices**.
+This happens only during a ride. On the home screen Viro never reconnects by itself, so another app can use the trainer. **Reconnect trainer** there, or on the [phone](phone-remote.md), calls the trainer you used last without the list of devices. The Viro app still knows your trainer, strap and handlebars the next time you open it. Chrome and Edge forget them when the page is reloaded. To use a different one, choose it under **Devices**.
 
 ## Gears
 

@@ -40,6 +40,80 @@ async () => {
 }
 """
 
+# The rider's shadow on a road that is half in the sun and half in the shade of a tree, seen from above. Gives the
+# colours that show up on either side.
+SHADOW = """
+async () => {
+    const T = await import('./vendor/three.module.js');
+    const { createRiders } = await import('./rider.mjs');
+    const renderer = new T.WebGLRenderer({ canvas: document.createElement('canvas') }), scene = new T.Scene();
+    renderer.setSize(200, 200, false);
+    const tint = [0.5, 0.6, 0.7], shade = 'float groundShade(vec3 p) { return step(p.x, -0.2); }';
+    scene.add(new T.Mesh(new T.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new T.ShaderMaterial({
+        vertexShader: 'varying vec3 at; void main() { at = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.); }',
+        fragmentShader: shade + `varying vec3 at;
+            void main() { gl_FragColor = vec4(.8 * mix(vec3(1.), vec3(${tint}), groundShade(at)), 1.); }`,
+    })));
+    const riders = createRiders(scene, { shadow: tint, ground: { uniforms: {}, tint, glsl: shade } });
+    const rider = riders.spawn();
+    rider.update({ position: new T.Vector3(), forward: new T.Vector3(0, 0, -1), turn: 0, speed: 8, cadence: 80, dt: 0.05,
+        sun: new T.Vector3(0.5, 0.8, 0).normalize() });
+    rider.root.visible = false;
+    const above = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 1, 20);
+    above.position.y = 10;
+    above.lookAt(0, 0, 0);
+    renderer.render(scene, above);
+    const gl = renderer.getContext(), pixels = new Uint8Array(200 * 200 * 4), sides = { sun: {}, tree: {} };
+    gl.readPixels(0, 0, 200, 200, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    for (let i = 0; i < 40000; i++) {
+        const x = i % 200, side = x < 84 ? sides.tree : x > 88 ? sides.sun : null, rgb = pixels.slice(4 * i, 4 * i + 3).join();
+        if (side) side[rgb] = (side[rgb] || 0) + 1;
+    }
+    riders.dispose();
+    renderer.dispose();
+    return sides;
+}
+"""
+
+# One frame of the stylised scenery. cut: how much the sky changes from one column of pixels to the next, straight
+# behind the rider. The two ends of the painted sky meet there, in the middle of the front view.
+LANDSCAPE = """
+async ({ theme, quality, view }) => {
+    const { createScenery } = await import('./scenery.mjs');
+    const { getCourses } = await import('./routes.mjs');
+    const T = await import('./vendor/three.module.js');
+    const canvas = document.createElement('canvas'), w = 640, h = 400;
+    canvas.style.cssText = `position:fixed;inset:0;width:${w}px;height:${h}px;z-index:9`;
+    document.body.append(canvas);
+    const lookAt = T.Camera.prototype.lookAt;
+    let camera;
+    T.Camera.prototype.lookAt = function (...at) {
+        if (this.isPerspectiveCamera) camera = this;
+        return lookAt.apply(this, at);
+    };
+    const profile = (await getCourses()).find((c) => c.id === theme), scene = createScenery(canvas, { theme, quality, profile });
+    const gl = canvas.getContext('webgl2'), pixels = new Uint8Array(w * h * 4), corner = 4 * (w * h - 1) + 3;
+    for (let i = 0; i < 200 && pixels[corner] < 255; i++) {
+        // See-through until its pictures have arrived.
+        if (i) await new Promise((r) => setTimeout(r, 50));
+        scene.render({ distance: 2500, speed: 8, grade: 2, altitude: 2200, progress: 0.3, cadence: 85, view, reducedMotion: true });
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    }
+    T.Camera.prototype.lookAt = lookAt;
+    const behind = new T.Vector3(0, 0.35, 1).add(camera.position).project(camera);
+    let cut = 0;
+    for (const x of [-1, 0, 1].map((n) => n + Math.round(((behind.x + 1) * w) / 2))) {
+        let step = 0;
+        for (let i = 4 * ((h - 40) * w + x); i < pixels.length; i += 4 * w)
+            for (const c of [0, 1, 2]) step += pixels[i + c] - pixels[i + c - 4];
+        cut = Math.max(cut, Math.abs(step) / 40);
+    }
+    scene.dispose();
+    canvas.remove();
+    return { drawn: pixels[corner] === 255, cut };
+}
+"""
+
 
 def run(folder, save):
     os.environ["SIHL_HOME"] = str(folder)
@@ -189,6 +263,28 @@ def run(folder, save):
             screen("review-" + route)
             print("PASS", route, w, h, flush=True)
             page.close()
+
+        page = browser.new_page(viewport={"width": 640, "height": 400}, service_workers="block")
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda e: errors.append(e.text) if e.type == "error" else None)
+        page.goto(url, wait_until="networkidle")
+        # 80% grey, and the same in the shade.
+        lit, dark = [204, 204, 204], [102, 122, 143]
+        sides = page.evaluate(SHADOW)
+        for side, colours in sides.items():
+            shown = [list(map(int, c.split(","))) for c in colours]
+            allowed = [lit, dark] if side == "sun" else [dark]
+            assert all(any(max(abs(a - b) for a, b in zip(c, want)) <= 2 for want in allowed) for c in shown), (side, colours)
+            assert len(shown) >= len(allowed), "The rider has no shadow in the sun"
+        print("PASS shadows", flush=True)
+        for theme in ("zurich", "buchenegg", "alpine", "aurora"):
+            for quality in ("high", "low"):
+                for view in ("follow", "front"):
+                    seen = page.evaluate(LANDSCAPE, {"theme": theme, "quality": quality, "view": view})
+                    assert seen["drawn"] and not errors, (theme, quality, view, errors)
+                    assert view != "front" or seen["cut"] < 15, f"The sky is cut in two behind the rider, {theme}: {seen}"
+            print("PASS stylised", theme, flush=True)
+        page.close()
         browser.close()
     app.shutdown()
     app.server_close()

@@ -2,6 +2,20 @@
 
 All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
+## Unreleased
+
+### What you see
+
+- **The drone turns with the road.** It looks into a bend before you reach it. On the sharp corners of Zürich the road ahead stays in the picture, and the camera swings round more calmly.
+- **The rider has a face.** The front view now shows a face, glasses and a helmet with vents, where there was only a blank shape under the helmet.
+- **In the stylised landscape, the front view has its own mountains.** It used to show a mirror image of the view ahead, so the same peaks and landmarks appeared twice. There is no longer a cut in the sky behind you either.
+- Your shadow no longer darkens the shade of a tree a second time.
+
+### Riding and saving
+
+- **The app remembers your trainer.** In the Viro app you choose your trainer, heart-rate strap and handlebars once. After a reload, or the next time you open the app, **Reconnect trainer** is enough, on the screen or on the phone, and the strap and handlebars come back when the ride starts. Chrome and Edge do not allow this and still ask after a reload.
+- **A nearly full disk no longer empties the home screen.** Viro’s server could not even read your plan and your rides then. Now it can, and if the ride log really cannot be opened, the home screen says so. A ride that could not be saved stays in the browser and is sent again later, as before.
+
 ## 2026-12-30: Viro 0.3.0
 
 ### Riding

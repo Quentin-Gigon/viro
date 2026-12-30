@@ -99,3 +99,37 @@ struct DeviceRequest {
         return "Pairing lets this ride " + ListFormatter.localizedString(byJoining: labels) + "."
     }
 }
+
+/// A device the rider paired in the copy of Viro inside the app.
+struct PairedDevice: Codable, Equatable {
+    let id: String        // the random ID the page knows it by
+    let peripheral: UUID  // what CoreBluetooth calls it on this device. The page never sees this.
+    let name: String
+    let services: [String]
+
+    var granted: Set<CBUUID> { RideProfile.services.filter { services.contains($0.uuidString) } }
+}
+
+/// The app's own pages get these back after a reload or a restart, so the rider chooses each device once.
+/// Pages from a server never do: there a grant ends with the page.
+enum PairedDevices {
+    static let key = "pairedDevices"
+    static let limit = 8
+
+    static func load(from store: UserDefaults = .standard) -> [PairedDevice] {
+        store.data(forKey: key).flatMap { try? JSONDecoder().decode([PairedDevice].self, from: $0) } ?? []
+    }
+
+    /// Remember a choice. The newest comes first, and the oldest make way.
+    static func add(_ peripheral: UUID, name: String, services: Set<CBUUID>,
+                    to store: UserDefaults = .standard) -> PairedDevice {
+        var list = load(from: store)
+        let before = list.first { $0.peripheral == peripheral }
+        list.removeAll { $0.peripheral == peripheral }
+        let device = PairedDevice(id: before?.id ?? UUID().uuidString, peripheral: peripheral, name: name,
+                                  services: services.union(before?.granted ?? []).map(\.uuidString).sorted())
+        list.insert(device, at: 0)
+        store.set(try? JSONEncoder().encode(Array(list.prefix(limit))), forKey: key)
+        return device
+    }
+}

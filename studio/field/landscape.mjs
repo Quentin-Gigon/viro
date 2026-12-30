@@ -178,24 +178,10 @@ export async function createField(canvas,{profile,quality}){
   const verge=addVerge(field,roads.verge,options,uniforms);
   // The rider reads the same sun-depth atlas as the road, so it darkens
   // under trees and buildings. It is never drawn into that atlas itself.
-  const riders=createRiders(scene,{low,shadow:[.54,.598,.697],shade:{
-    uniforms:{fromSun:uniforms.fromSun,depthAtlas:uniforms.depthAtlas,texel:uniforms.texel},
-    tint:[.54,.598,.697],
-    glsl:`uniform mat4 fromSun;
-uniform sampler2D depthAtlas;
-uniform float texel;
-float sceneShade(vec3 p){
-  vec3 s=(fromSun*vec4(p,1.)).xyz*.5+.5;
-  float w=1.-smoothstep(.388,.497,max(abs(s.x-.5),abs(s.y-.5)));
-  if(w<=.001||s.z<.0||s.z>=1.)return 0.;
-  vec2 grid=s.xy/texel-.5,base=(floor(grid)+.5)*texel,f=fract(grid);
-  float z=s.z-.0009;
-  float a=step(texture2D(depthAtlas,base).r,z);
-  float b=step(texture2D(depthAtlas,base+vec2(texel,0.)).r,z);
-  float c=step(texture2D(depthAtlas,base+vec2(0.,texel)).r,z);
-  float d=step(texture2D(depthAtlas,base+vec2(texel)).r,z);
-  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
-}`}});
+  const atlas={fromSun:uniforms.fromSun,depthAtlas:uniforms.depthAtlas,texel:uniforms.texel},tint=paint.shadeTint;
+  const riders=createRiders(scene,{low,shadow:tint,
+    shade:{uniforms:atlas,tint,glsl:paint.shadeLookup('sceneShade',.0009)},
+    ground:{uniforms:atlas,tint,glsl:paint.shadeLookup('groundShade')}});
   const rider=riders.spawn({color:0xd52b1e}),ghost=riders.spawn({ghost:true});
   const shadow=sunlight(scene,renderer,uniforms,()=>[sky,land,road.group,verge.root,...riders.objects],low);
   const rig=createRig(),heightAt=options.heightAt;
@@ -221,7 +207,8 @@ float sceneShade(vec3 p){
     const bike=rideAt(field,ridden);
     const view=frame.view||'first';
     const eye={position:{x:p.x,y:p.y,z:p.z},target:{x:p.x+p.dx,y:p.y+p.dy,z:p.z+p.dz},roll:p.roll};
-    const shot=rig.place(view,bike,eye,{dt,reduced:frame.reducedMotion||frame.still,floor,clear:town.clear,aspect:ratio,fov:camera.fov});
+    const shot=rig.place(view,bike,eye,{dt,reduced:frame.reducedMotion||frame.still,floor,clear:town.clear,aspect:ratio,fov:camera.fov,
+      road:m=>rideAt(field,ridden+m),speed:frame.speed});
     camera.position.set(shot.position.x,shot.position.y,shot.position.z);
     camera.lookAt(shot.target.x,shot.target.y,shot.target.z);
     if(shot.roll)camera.rotateZ(shot.roll);

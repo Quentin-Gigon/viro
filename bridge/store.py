@@ -6,7 +6,7 @@ import os
 import re
 import sqlite3
 import time
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from statistics import mean
@@ -28,8 +28,11 @@ def today():
 def initialize():
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     with connection() as db:
+        # Ride logs up to 0.2.0 use a write-ahead log. SQLite then makes a helper file for every connection, so on a
+        # nearly full disk even reading the log failed. If another program has it open, the next start changes it.
+        with suppress(sqlite3.OperationalError):
+            db.execute("PRAGMA journal_mode=DELETE").fetchall()
         db.executescript("""
-          PRAGMA journal_mode=WAL;
           CREATE TABLE IF NOT EXISTS plans(day TEXT PRIMARY KEY, data TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS rides(
               id TEXT PRIMARY KEY, started INTEGER NOT NULL, summary TEXT NOT NULL, samples TEXT NOT NULL);

@@ -13,7 +13,7 @@ final class DeviceLink: NSObject, @preconcurrency CBPeripheralDelegate {
         let reply: BridgeReply
     }
 
-    let id = UUID().uuidString
+    let id: String
     let name: String
     var granted: Set<CBUUID> = []
     private let peripheral: CBPeripheral
@@ -28,9 +28,10 @@ final class DeviceLink: NSObject, @preconcurrency CBPeripheralDelegate {
     private var services: [CBUUID: CBService] = [:]
     private var characteristics: [CBUUID: [CBUUID: CBCharacteristic]] = [:]
 
-    init(choice: DevicePicker.Choice, hub: BluetoothHub) {
-        peripheral = choice.peripheral
-        name = choice.name
+    init(id: String, peripheral: CBPeripheral, name: String, hub: BluetoothHub) {
+        self.id = id
+        self.peripheral = peripheral
+        self.name = name
         self.hub = hub
         super.init()
         peripheral.delegate = self

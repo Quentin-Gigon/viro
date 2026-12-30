@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -431,6 +432,51 @@ class BridgeTests(unittest.TestCase):
         ):
             self.assertEqual(route(path)[0], 404, path)
 
+
+    def test_ride_log_without_room(self):
+        # A log from 0.2.0 or earlier becomes one that can be read without writing anything next to it.
+        with store.connection() as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
+        saved = store.save_ride(workout())
+        with store.connection() as other:
+            other.execute("SELECT * FROM rides").fetchall()
+            store.initialize()  # Another program has it open: no error, and the rides are still there.
+            self.assertEqual([r["id"] for r in store.agenda()["history"]], [saved["id"]])
+        store.initialize()
+        with store.connection() as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone(), ("delete",))
+        self.root.chmod(0o500)  # Nothing new can be made in the folder, as on a full disk.
+        try:
+            self.assertEqual([r["id"] for r in store.agenda()["history"]], [saved["id"]])
+        finally:
+            self.root.chmod(0o700)
+
+        # If it cannot be opened at all, the page gets an answer it can show, and keeps the ride for later.
+        app = server.make_server(0)
+        self.addCleanup(app.server_close)
+        threading.Thread(target=app.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(app.shutdown)
+        local = f"127.0.0.1:{app.server_port}"
+
+        def route(path, body=None):
+            conn = HTTPConnection("127.0.0.1", app.server_port, timeout=2)
+            try:
+                headers = {} if body is None else {"Origin": "http://" + local, "Content-Type": "application/json"}
+                conn.request("GET" if body is None else "POST", path, body and json.dumps(body).encode(), headers=headers)
+                response = conn.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                conn.close()
+
+        broken = mock.Mock(side_effect=sqlite3.OperationalError("disk I/O error"))
+        with mock.patch.object(store, "connection", broken), mock.patch("builtins.print") as printed:
+            for status, body in (route("/api/agenda"), route("/api/ride/test-session-01"), route("/api/ride", workout())):
+                self.assertEqual(status, 503)
+                self.assertIn("free disk space", body["error"])
+            self.assertEqual(route("/api/health")[0], 200)
+        self.assertEqual(printed.call_count, 3)
+        self.assertRegex(printed.call_args[0][0], r"^20\d\d-\d\d-\d\d .*disk I/O error")
+        self.assertEqual(route("/api/agenda")[0], 200)
 
     def test_strava_routes(self):
         secret = "s3cr3t" * 7

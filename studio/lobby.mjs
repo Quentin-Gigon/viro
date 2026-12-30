@@ -28,7 +28,7 @@ export function lobby(s, id, { message = '', busy = false, done = '' } = {}) {
     demo: false,
     phase: 'home',
     ready: trainer.connected,
-    known: trainer.known, // it was connected here before, so it needs no chooser and no tap on this screen
+    known: trainer.known, // it was chosen here before, so it needs no chooser and no tap on this screen
     trainer: short(trainer.name, 40),
     busy,
     message: short(message, 200),

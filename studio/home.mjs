@@ -255,21 +255,21 @@ export function history(s) {
 }
 export function devicePanel(s) {
   const supported = !!navigator.bluetooth?.requestDevice;
-  const device = (act, name, shape, connected, reason, btnText) => `<div class="device-row">
-    ${icon(shape, 24)}<div><b>${esc(name)}</b><small id="${act}Info">${esc(reason)}</small></div>
-    ${button(act, connected ? 'Disconnect' : btnText || 'Pair', 'soft', supported ? '' : 'disabled')}</div>`;
-  let remembered = false;
-  try {
-    remembered = !!(navigator.bluetooth?.getDevices && localStorage.getItem('sihl-trainer'));
-  } catch {}
+  // A device chosen before needs no list. The rider can still choose another.
+  const device = (act, item, kind, shape, reason, another) => {
+    const on = item === s.trainer ? item.connected : !!item.dev;
+    return `<div class="device-row">
+    ${icon(shape, 24)}<div><b>${esc((on ? item.dev : item.last)?.name || kind)}</b><small id="${act}Info">${esc(reason)}</small></div>
+    ${button(act, on ? 'Disconnect' : item.known ? 'Reconnect' : 'Pair', 'soft', supported ? '' : 'disabled')}</div>
+   ${item.known ? btn('new' + act[0].toUpperCase() + act.slice(1), another, 'bluetooth', 'textbutton') : ''}`;
+  };
   modal(
     'Devices',
     `${!supported ? '<div class="notice">This browser has no Web Bluetooth. Pair on Mac Chrome, then open the remote here.</div>' : ''}
    <p>Wake the KICKR by pedalling. Close Zwift, Wahoo and any other app connected to the trainer.</p>
-   ${device('trainer', s.trainer.connected ? s.trainer.name : 'Smart trainer', 'bike', s.trainer.connected, 'Power, cadence and resistance', remembered ? 'Reconnect' : 'Pair')}
-   ${remembered && !s.trainer.connected ? btn('newTrainer', 'Choose another trainer', 'bluetooth', 'textbutton') : ''}
-   ${device('strap', s.strap.dev?.name || 'Heart rate', 'heart', !!s.strap.dev, 'Optional Bluetooth strap')}
-   ${device('bars', s.bars.dev?.name || 'Ride handlebars', 'bars', !!s.bars.dev, 'Optional · Zwift Ride or OpenBikeControl')}
+   ${device('trainer', s.trainer, 'Smart trainer', 'bike', 'Power, cadence and resistance', 'Choose another trainer')}
+   ${device('strap', s.strap, 'Heart rate', 'heart', 'Optional Bluetooth strap', 'Choose another strap')}
+   ${device('bars', s.bars, 'Ride handlebars', 'bars', 'Optional · Zwift Ride or OpenBikeControl', 'Choose other handlebars')}
    <p class="sub">Handlebars shift, pause, switch ERG and more: ${button('controls', 'see what each button does', 'inline')}. Some handlebar firmware does not share button data. You can also use the screen, phone or keyboard. If a device drops during a ride, Viro reconnects it.</p>
    <div class="row split">${btn('remote', 'Phone remote', 'phone', 'textbutton')}${btn('close', 'Done', 'check', 'primary')}</div>`,
   );

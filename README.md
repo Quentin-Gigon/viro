@@ -207,7 +207,7 @@ More detail on modes, gears, scenery and recording: [How Viro rides, saves and r
 
 **There is no Connect trainer button, or it says the browser has no Bluetooth.** You are probably in Safari or Firefox. Open `http://localhost:8791/` in Chrome or Edge instead.
 
-**The trainer is no longer paired after I reloaded the page.** That is normal. Reloading the page drops the Bluetooth connection, and Chrome may ask you to choose the trainer again. Avoid reloading during a ride. If it happens, Viro keeps an interrupted ride: open **History** to resume it or save what you rode.
+**The trainer is no longer paired after I reloaded the page.** In the Viro app, press **Reconnect trainer**: the app remembers the devices you paired, also the next time you open it. In Chrome and Edge this is normal. Reloading the page drops the Bluetooth connection, and the browser wants you to choose the trainer again. Avoid reloading during a ride. If it happens, Viro keeps an interrupted ride: open **History** to resume it or save what you rode.
 
 **The trainer dropped out in the middle of a ride.** Viro pauses and [calls it back by itself](#pausing-and-carrying-on). Pedal to wake the trainer, and close any app that may have taken it, on every device nearby. If it still does not come back, click **Choose the trainer again** on the pause screen. Your ride so far is safe.
 

@@ -196,6 +196,11 @@
     return native;
   }
 
+  function granted(choice) {
+    if (!devices.has(choice.id)) devices.set(choice.id, new BluetoothDevice(choice));
+    return devices.get(choice.id);
+  }
+
   const bluetooth = {
     async requestDevice(options) {
       if (navigator.userActivation && !navigator.userActivation.isActive) {
@@ -206,11 +211,11 @@
       }
       const filters = options.filters.map(filterForNative);
       const optionalServices = (options.optionalServices || []).map(serviceID);
-      const choice = await send('requestDevice', { filters, optionalServices });
-      if (!devices.has(choice.id)) devices.set(choice.id, new BluetoothDevice(choice));
-      return devices.get(choice.id);
+      return granted(await send('requestDevice', { filters, optionalServices }));
     }
   };
+  // Only the copy of Viro inside the app gets back what the rider paired before. A page from a server asks again.
+  if (scheme === 'viro:') bluetooth.getDevices = async () => (await send('getDevices')).map(granted);
   Object.defineProperty(navigator, 'bluetooth', { value: bluetooth });
 
   // Main-frame native callbacks carry both a document token and a connection generation.

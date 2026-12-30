@@ -47,6 +47,26 @@ void main(){
   gl_FragColor=vec4(sky,1.);
 }`;
 
+// What full shade multiplies a surface by, and how much of it falls on a point: 0 in the sun, 1 in the shadow of
+// the trees and buildings in the sun-depth atlas.
+export const shadeTint=[.54,.598,.697];
+export const shadeLookup=(name,bias=.00051)=>`uniform sampler2D depthAtlas;
+uniform mat4 fromSun;
+uniform float texel;
+float ${name}(vec3 p) {
+  vec3 s=(fromSun*vec4(p,1.)).xyz*.5+.5;
+  float w=1.-smoothstep(.388,.497,max(abs(s.x-.5),abs(s.y-.5)));
+  if (w<=.001 || s.z<.0 || s.z>=1.) return 0.;
+  vec2 grid=s.xy/texel-.5, base=(floor(grid)+.5)*texel, f=fract(grid);
+  float z=s.z-${bias};
+  float a=step(texture2D(depthAtlas,base).r,z);
+  float b=step(texture2D(depthAtlas,base+vec2(texel,0.)).r,z);
+  float c=step(texture2D(depthAtlas,base+vec2(0.,texel)).r,z);
+  float d=step(texture2D(depthAtlas,base+vec2(texel)).r,z);
+  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
+}
+`;
+
 const groundLight=light+`
 varying vec3 world;
 uniform sampler2D surface;
@@ -61,21 +81,7 @@ vec2 paving(vec2 xz){
   return texture2D(streets,uv/streetSize).rg;
 }
 uniform vec2 span,extent;
-uniform sampler2D depthAtlas;
-uniform mat4 fromSun;
-uniform float texel;
-float shadeAt(vec3 p) {
-  vec3 s=(fromSun*vec4(p,1.)).xyz*.5+.5;
-  float w=1.-smoothstep(.388,.497,max(abs(s.x-.5),abs(s.y-.5)));
-  if (w<=.001 || s.z<.0 || s.z>=1.) return 0.;
-  vec2 grid=s.xy/texel-.5, base=(floor(grid)+.5)*texel, f=fract(grid);
-  float z=s.z-.00051;
-  float a=step(texture2D(depthAtlas,base).r,z);
-  float b=step(texture2D(depthAtlas,base+vec2(texel,0.)).r,z);
-  float c=step(texture2D(depthAtlas,base+vec2(0.,texel)).r,z);
-  float d=step(texture2D(depthAtlas,base+vec2(texel)).r,z);
-  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y)*w;
-}
+`+shadeLookup('shadeAt')+`
 vec3 cover(vec2 p){
   vec2 uv=p/span;
   vec3 detail=texture2D(nearTile,vec2(.5)+uv).rgb;
@@ -83,7 +89,7 @@ vec3 cover(vec2 p){
   return mix(detail,base,smoothstep(.433,.497,max(abs(uv.x),abs(uv.y))));
 }
 vec3 shade(vec3 colour){
-  return colour*mix(vec3(1.),vec3(.54,.598,.697),shadeAt(world));
+  return colour*mix(vec3(1.),vec3(${shadeTint}),shadeAt(world));
 }
 `;
 

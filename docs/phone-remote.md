@@ -4,7 +4,7 @@ With the phone remote you choose a ride, start it and control it from your phone
 
 **Before a ride**, the phone shows what is chosen on the home screen of Viro. Change the **workout** (from your coach, your own or from the library), the **course** or the **trainer mode**, and the rider screen follows. Then press **Start ride** and pedal. Viro puts no load on the trainer until you do.
 
-Each time you open Viro, connect the trainer once on the rider screen, because the list of Bluetooth devices only opens for a click there. After that the phone is enough, for the next ride too. If the trainer went to sleep in between, the button says **Reconnect and start**. In ERG it says **Reconnect trainer**, and you press **Start ride** once the trainer is back. When Viro cannot start the ride, for example because your coach changed the plan, the phone says why.
+Each time you open Viro in Chrome or Edge, connect the trainer once on the rider screen, because the list of Bluetooth devices only opens for a click there. After that the phone is enough, for the next ride too. The Viro app remembers your trainer, so there you do this only before your first ride. If the trainer went to sleep in between, the button says **Reconnect and start**. In ERG it says **Reconnect trainer**, and you press **Start ride** once the trainer is back. When Viro cannot start the ride, for example because your coach changed the plan, the phone says why.
 
 **During a ride**, the phone shows power, heart rate, cadence and time, and has the controls you need:
 

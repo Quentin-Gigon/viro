@@ -112,6 +112,25 @@ struct PolicyChecks {
         check(RideProfile.canWrite(bluetoothID("00000003-19ca-4651-86e5-fa29dcdd09d1")!, in: RideProfile.ride))
         check(RideProfile.canWrite(bluetoothID("d273f683-d548-419d-b9d1-fa0472345229")!, in: RideProfile.openBike))
 
+        // What the rider paired in the app's own pages: newest first, under a random ID that is not CoreBluetooth's.
+        let suite = "viro-policy-checks", saved = UserDefaults(suiteName: suite)!
+        saved.removePersistentDomain(forName: suite)
+        check(PairedDevices.load(from: saved).isEmpty)
+        let trainer = UUID(), strap = UUID()
+        let first = PairedDevices.add(trainer, name: "KICKR test", services: [bluetoothID(ftms)!], to: saved)
+        _ = PairedDevices.add(strap, name: "Strap", services: [bluetoothID(hr)!], to: saved)
+        let again = PairedDevices.add(trainer, name: "KICKR test", services: [bluetoothID(cp)!], to: saved)
+        check(again.id == first.id && again.id != trainer.uuidString)
+        check(again.granted == Set([ftms, cp].compactMap(bluetoothID)))
+        check(PairedDevices.load(from: saved).map(\.peripheral) == [trainer, strap])
+        check(PairedDevices.load(from: saved).first == again)
+        for n in 1...PairedDevices.limit { _ = PairedDevices.add(UUID(), name: "Device \(n)", services: [], to: saved) }
+        check(PairedDevices.load(from: saved).count == PairedDevices.limit)
+        check(!PairedDevices.load(from: saved).contains { $0.peripheral == trainer })
+        saved.set(Data("not a list".utf8), forKey: PairedDevices.key)
+        check(PairedDevices.load(from: saved).isEmpty)
+        saved.removePersistentDomain(forName: suite)
+
         let source = "blob:https://ride.example/" + UUID().uuidString
         let xml = Data("<?xml version=\"1.0\"?>\n<TrainingCenterDatabase xmlns=\"urn:example\"></TrainingCenterDatabase>".utf8)
         let fit = Data([14, 0, 0, 0, 0, 0, 0, 0] + Array(".FIT".utf8) + [0, 0, 0, 0])
@@ -134,6 +153,6 @@ struct PolicyChecks {
         check(file("Lake.zwo", zwo, from: source)?.data == zwo)
         check(file("ride.tcx", zwo, from: source) == nil)
         check(file("ride.zwo", xml, from: source) == nil)
-        print("PASS  HTTPS origins, compiled WebKit rules, BLE filtering, write permissions and ride files")
+        print("PASS  HTTPS origins, compiled WebKit rules, BLE filtering, paired devices, write permissions and ride files")
     }
 }

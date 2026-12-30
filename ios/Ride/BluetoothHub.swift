@@ -4,7 +4,8 @@ import CoreBluetooth
 typealias BridgeReply = @MainActor (Any?, String?) -> Void
 typealias BridgeMessage = [String: Any]
 
-/// Entirely page-scoped. A device ID is an opaque grant, not a CoreBluetooth identifier.
+/// Page-scoped, apart from the devices paired in the app's own pages (PairedDevices).
+/// A device ID is an opaque grant, not a CoreBluetooth identifier.
 @MainActor
 final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
     var isTrusted: () -> Bool = { false }
@@ -14,6 +15,8 @@ final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
     private var picker: DevicePicker?
     private var request: DeviceRequest?
     private var selection: BridgeReply?
+    private var remembers = false // the page that is choosing now is the app's own
+    private var recalls: [BridgeReply] = [] // waiting for Bluetooth to report that it is ready
     private var scanTimer: Timer?
 
     func handle(_ command: String, _ body: BridgeMessage, site: TrustedSite,
@@ -26,10 +29,11 @@ final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
             guard picker == nil, presenter.presentedViewController == nil else {
                 return reply(nil, "InvalidStateError|Another dialog is open.")
             }
-            let chooser = DevicePicker(site: site.label, request: query)
+            let chooser = DevicePicker(site: site, request: query)
             picker = chooser
             request = query
             selection = reply
+            remembers = site.isBuiltIn
             chooser.onScan = { [weak self] in self?.beginScan() }
             chooser.onClose = { [weak self] choice in self?.finish(choice) }
             let sheet = UINavigationController(rootViewController: chooser)
@@ -40,6 +44,15 @@ final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
             expireScan(after: 90)
             return
         }
+        if command == "getDevices" {
+            // With nothing to look for, leave Bluetooth alone: waking it makes the system ask the rider for permission.
+            guard site.isBuiltIn, CBManager.authorization == .allowedAlways, !PairedDevices.load().isEmpty else {
+                return reply([Any](), nil)
+            }
+            recalls.append(reply)
+            wake()
+            return recall()
+        }
         guard let id = body["id"] as? String, let link = links.values.first(where: { $0.id == id }) else {
             return reply(nil, "SecurityError|Pair this device first.")
         }
@@ -49,13 +62,43 @@ final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
     private func beginScan() {
         guard isTrusted(), picker != nil else { return finish(nil) }
         expireScan(after: 45)
-        if let manager {
-            centralManagerDidUpdateState(manager)
-        } else {
-            manager = CBCentralManager(delegate: self, queue: .main, options: [
-                CBCentralManagerOptionShowPowerAlertKey: false
-            ])
+        if let manager { centralManagerDidUpdateState(manager) } else { wake() }
+    }
+
+    /// Bluetooth reports its state soon after this.
+    private func wake() {
+        guard manager == nil else { return }
+        manager = CBCentralManager(delegate: self, queue: .main, options: [
+            CBCentralManagerOptionShowPowerAlertKey: false
+        ])
+    }
+
+    /// Give the app's own page the devices the rider paired before it was loaded. This connects to none of them.
+    private func recall() {
+        guard !recalls.isEmpty, let manager, ![.unknown, .resetting].contains(manager.state) else { return }
+        var found: [BridgeMessage] = []
+        if manager.state == .poweredOn, isTrusted() {
+            let paired = PairedDevices.load()
+            for peripheral in manager.retrievePeripherals(withIdentifiers: paired.map(\.peripheral)) {
+                guard let device = paired.first(where: { $0.peripheral == peripheral.identifier }) else { continue }
+                let link = self.link(to: peripheral, id: device.id, name: device.name)
+                link.granted.formUnion(device.granted)
+                found.append(["id": link.id, "name": link.name])
+            }
         }
+        answerRecalls(found)
+    }
+
+    private func answerRecalls(_ found: [BridgeMessage]) {
+        let waiting = recalls
+        recalls = []
+        for reply in waiting { reply(found, nil) }
+    }
+
+    private func link(to peripheral: CBPeripheral, id: String, name: String) -> DeviceLink {
+        let link = links[peripheral.identifier] ?? DeviceLink(id: id, peripheral: peripheral, name: name, hub: self)
+        links[peripheral.identifier] = link
+        return link
     }
 
     private func expireScan(after seconds: Double) {
@@ -79,9 +122,9 @@ final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
         guard links[key] != nil || links.count < 12 else {
             return reply(nil, "QuotaExceededError|Reload the ride before pairing another device.")
         }
-        let link = links[key] ?? DeviceLink(choice: choice, hub: self)
+        let paired = remembers ? PairedDevices.add(key, name: choice.name, services: query.services) : nil
+        let link = self.link(to: choice.peripheral, id: paired?.id ?? UUID().uuidString, name: choice.name)
         link.granted.formUnion(query.services)
-        links[key] = link
         reply(["id": link.id, "name": link.name], nil)
     }
 
@@ -97,6 +140,7 @@ final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
 
     func disconnectAll(revoke: Bool) {
         finish(nil)
+        answerRecalls([])
         for link in links.values { link.close("Ride interrupted.") }
         if revoke {
             links.removeAll()
@@ -110,6 +154,7 @@ final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
         if central.state != .poweredOn {
             for link in links.values { link.close("Bluetooth is unavailable.", cancel: false) }
         }
+        recall()
         guard let picker, picker.scanning else { return }
         switch central.state {
         case .poweredOn:
