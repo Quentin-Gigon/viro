@@ -50,6 +50,12 @@ fi
 if [[ -n "${server_pid:-}" ]]; then
   echo "Viro is running at $URL"
   echo 'Keep this window open while you ride. Close it to stop Viro.'
+  if ! "$python_bin" tools/landscapes.py --check >/dev/null 2>&1; then
+    echo
+    echo 'Viro now fetches the landscapes of the courses. That happens once and takes a few minutes.'
+    echo 'You can ride meanwhile, through drawn scenery.'
+    "$python_bin" tools/landscapes.py || echo 'That did not work. Viro tries again when you next start it.'
+  fi
   wait "$server_pid"
 else
   echo "Viro was already running at $URL"

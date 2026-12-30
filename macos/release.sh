@@ -23,6 +23,8 @@ derived="$PWD/ios/.build/Release"
 out="$PWD/dist"
 dmg="$out/Viro-$version-mac.dmg"
 
+python3 tools/landscapes.py  # They go into the app, too.
+
 xcodebuild -quiet -project ios/SihlRide.xcodeproj -scheme SihlRide -configuration Release \
   -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$derived" \
   ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=- \

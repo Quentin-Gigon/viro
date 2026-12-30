@@ -21,5 +21,8 @@ private.json
 *.p12
 *.xcarchive/
 dist/
+
+# The landscapes come from a GitHub release: tools/landscapes.py.
+/studio/survey/*/
 .ruff_cache/
 site/app/

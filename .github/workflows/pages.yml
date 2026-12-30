@@ -26,7 +26,7 @@ jobs:
       - name: Add the live demo (the real app, minus courses the demo does not use)
         run: |
           cp -R studio site/app
-          rm -rf site/app/field/zurich site/app/field/buchenegg site/app/sw.js
+          rm -rf site/app/field/zurich site/app/field/buchenegg site/app/survey/*/ site/app/survey/island.bin site/app/sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

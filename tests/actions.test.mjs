@@ -116,7 +116,7 @@ test('the app serves a phone every file the remote loads', () => {
   for (const file of needed) {
     if (/\.(mjs|html)$/.test(file))
       for (const [, path] of read('studio/' + file).matchAll(/(?:from |import\(|import |src=|href=)['"]\.\/([^'"]+)['"]/g))
-        if (!path.endsWith('.md')) needed.add(path); // ui.mjs links to the course sources, which the remote never shows
+        if (!/\.md$|-$/.test(path)) needed.add(path); // ui.mjs links to the course sources and maps, which the remote never shows
   }
   assert.ok(needed.has('actions.mjs'));
   assert.deepEqual([...needed].filter((file) => !served.has(file)), []);

@@ -82,6 +82,7 @@ version="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)"
 [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || version=0.1.0
 build="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 
+python3 tools/landscapes.py || echo "Some landscapes could not be fetched. Their courses use drawn scenery." >&2
 echo "Building Viro $version ($build) for ${name}…"
 if ! xcodebuild build -quiet -project ios/SihlRide.xcodeproj -scheme SihlRide -configuration Release \
     -destination "id=$udid" -derivedDataPath "$work/DerivedData" \

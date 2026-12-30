@@ -28,6 +28,27 @@ macos/release.sh 0.1.0      # writes dist/Viro-0.1.0-mac.dmg
 
 The version is the tag without the `v`. The build number is the number of commits, so it rises with every release.
 
+## Publish landscapes
+
+The landscapes that `tools/survey/` builds are too large for git, about 400 MB. They are zip files in GitHub releases of their own. `studio/survey/packs.json` says which ones belong to this version of Viro, with their checksums, and `tools/landscapes.py` fetches them. The scripts that build the apps run it, so the landscapes are inside every app.
+
+After you have built a landscape anew:
+
+1. Pack it under a new tag, here `landscapes-2`. This writes the zip files and updates `packs.json`. Landscapes that have not changed are left out.
+
+   ```sh
+   python3 tools/landscapes.py --pack dist/landscapes landscapes-2
+   ```
+
+2. Publish the files. `--latest=false` keeps the newest version of the app on the download page.
+
+   ```sh
+   gh release create landscapes-2 dist/landscapes/*.zip --latest=false --title "Landscapes 2" \
+     --notes "The landscapes of the courses. Viro fetches them by itself."
+   ```
+
+3. Commit `packs.json`. Keep the older releases, because older versions of Viro still fetch from them.
+
 ## What riders see without an Apple account
 
 The Mac app is signed ad hoc. macOS cannot tell who made it, so the first time a rider opens it, macOS says it could not verify the app. The rider chooses **Done**, opens **System Settings → Privacy & Security** and chooses **Open Anyway**. The README and the release notes explain this. After that the app opens normally.

@@ -560,6 +560,12 @@ body.riding:has(#hold[hidden]) > #toast {
   height: 150px;
   margin-top: 6px;
 }
+.flat-view .map-box .course-map.photo {
+  width: auto;
+  height: auto;
+  max-height: 42vh;
+  margin-inline: auto;
+}
 .flat-view .map-box .profile {
   height: 58px;
 }
@@ -643,7 +649,7 @@ body.riding:has(#hold[hidden]) > #toast {
   .flat-view .map-box {
     width: 55vw;
   }
-  .flat-view .map-box .course-map {
+  .flat-view .map-box .course-map:not(.photo) {
     height: 110px;
   }
 }
@@ -745,6 +751,10 @@ body.riding:has(#hold[hidden]) > #toast {
   }
   .flat-view .map-box .course-map {
     height: clamp(48px, 19vh, 150px);
+  }
+  .flat-view .map-box .course-map.photo {
+    height: auto;
+    max-height: clamp(48px, 24vh, 150px);
   }
   .eyeline,
   .map-stats {

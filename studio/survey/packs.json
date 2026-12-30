@@ -1,0 +1,32 @@
+{
+  "bielersee": {
+    "url": "https://github.com/Quentin-Gigon/viro/releases/download/landscapes-1/landscape-bielersee-9f9964e3.zip",
+    "bytes": 67277359,
+    "sha256": "9f9964e378cef2fa289ff7180f18fd7ebee1b40e23968eee1ce062861e7ab591"
+  },
+  "chasseral": {
+    "url": "https://github.com/Quentin-Gigon/viro/releases/download/landscapes-1/landscape-chasseral-829ae7ff.zip",
+    "bytes": 34830429,
+    "sha256": "829ae7ff2020b9206b533f1d1f3286ce9db00d545abd239cf8649d663f23a7f5"
+  },
+  "lanzarote": {
+    "url": "https://github.com/Quentin-Gigon/viro/releases/download/landscapes-1/landscape-lanzarote-8e7103a7.zip",
+    "bytes": 191484551,
+    "sha256": "8e7103a7321738b924e52029ddc8e80c90ec339d0e495cccd60ed2451aea5d46"
+  },
+  "leman": {
+    "url": "https://github.com/Quentin-Gigon/viro/releases/download/landscapes-1/landscape-leman-65c32520.zip",
+    "bytes": 57609884,
+    "sha256": "65c3252006f1bd711a4b48dab3187ec837049c7d43a16d1890da0b857bfb4837"
+  },
+  "scheidegg": {
+    "url": "https://github.com/Quentin-Gigon/viro/releases/download/landscapes-1/landscape-scheidegg-634279f7.zip",
+    "bytes": 33886473,
+    "sha256": "634279f7e9f166f47225cfdd18bd226ce6e50e4539b2e87bf5fce02ec767c197"
+  },
+  "tremola": {
+    "url": "https://github.com/Quentin-Gigon/viro/releases/download/landscapes-1/landscape-tremola-6a289fb4.zip",
+    "bytes": 19420875,
+    "sha256": "6a289fb4d395753188dbbcf361a8960081695dd455662749d2891d21912851ec"
+  }
+}

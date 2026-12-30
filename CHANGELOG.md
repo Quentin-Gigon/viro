@@ -7,14 +7,15 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 ### Courses
 
 - **Five new Swiss courses, on real roads.** Two by the water: **Lake Geneva** from the Château de Chillon to Lausanne (28.9 km), and **Lake Biel** all the way round (40.9 km). Three climbs: the **Chasseral** (18.5 km, 1,119 m up), the **Grosse Scheidegg** (17.8 km, 1,374 m up) and the Gotthard Pass on the cobbles of the old **Tremola** road (12.4 km, 936 m up).
-- **Lanzarote.** 175 km round the volcanic island with 2,480 m of climbing, on the bike course of its Ironman triathlon as mapped in 2020. It has a landscape of its own: lava and volcanoes, white houses and palms, the vines of La Geria in their pits of black ash, and the Atlantic.
-- **The new scenery follows the real road.** Vineyards, villages, woods, lava and the sea lie beside the road where they really do. The bends, the houses and the mountains are made up. Zürich, Buchenegg and the Furka Pass keep their landscape built from survey data.
+- **Lanzarote.** 175 km round the volcanic island with 2,480 m of climbing, on the bike course of its Ironman triathlon as mapped in 2020. You ride past lava and volcanoes, white villages and palms, the vines of La Geria in their pits of black ash, and the Atlantic.
+- **The new courses ride through the real landscape.** Swiss and Canarian survey data and aerial photos give the ground, the bends, the houses with their roofs, every larger tree, the vineyards and the walls beside the road, all where they really stand. The road has its real width and lines, and the Tremola its cobbles, walls and stone posts. Small things are made up, such as windows, flowers and what is written above a shop. [What is measured and what is not](studio/survey/README.md) lists it all.
+- **Course maps are aerial pictures.** The map of each real course, before and during a ride, now shows the lakes, woods, villages and mountains it runs through.
 - **Imported GPX courses stay on the home screen** until you remove them, as many as you like. They used to be gone when you closed the tab. They are kept in the browser or in the app, and are not uploaded.
 
 ### What you see
 
+- **A new rider.** The rider is now a whole person on a road bike, with a face, glasses and a helmet with vents, hands on the hoods, and legs that turn as fast as yours. The front view used to show a blank shape under the helmet.
 - **The drone turns with the road.** It looks into a bend before you reach it. On the sharp corners of Zürich the road ahead stays in the picture, and the camera swings round more calmly.
-- **The rider has a face.** The front view now shows a face, glasses and a helmet with vents, where there was only a blank shape under the helmet.
 - **In the stylised landscape, the front view has its own mountains.** It used to show a mirror image of the view ahead, so the same peaks and landmarks appeared twice. There is no longer a cut in the sky behind you either.
 - Your shadow no longer darkens the shade of a tree a second time.
 

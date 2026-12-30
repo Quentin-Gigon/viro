@@ -614,7 +614,7 @@ nav {
 }
 .route-panel {
   display: grid;
-  grid-template-columns: 135px 1fr minmax(175px, 23%);
+  grid-template-columns: 225px 1fr minmax(175px, 23%);
   align-items: center;
   gap: 28px;
   margin-top: 26px;
@@ -627,6 +627,12 @@ nav {
   max-height: 150px;
   display: block;
   color: var(--teal);
+}
+.course-map.photo {
+  aspect-ratio: 12 / 7; /* like its viewBox, so that the corners of the photo are round */
+  width: auto;
+  max-width: 100%;
+  border-radius: 10px;
 }
 .profile {
   color: var(--teal);
@@ -1220,7 +1226,7 @@ input[type='range'] {
     gap: 16px;
   }
   .route-panel {
-    grid-template-columns: 100px 1fr;
+    grid-template-columns: 170px 1fr;
     gap: 16px;
   }
   .profile-cell {
@@ -1439,6 +1445,10 @@ input[type='range'] {
   }
   .route-panel .course-map {
     max-height: 85px;
+  }
+  .route-panel .course-map.photo {
+    width: 100%;
+    max-height: none;
   }
   .major {
     margin: 25px 0 15px;

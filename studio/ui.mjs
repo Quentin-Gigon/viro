@@ -93,20 +93,24 @@ export const tool = (a, shape, title, cls = '') =>
   );
 export const mark = () =>
   '<img class="mark" src="./mark.svg" alt=""><span class="wordmark">Viro</span>';
-// Spain asks for exactly this sentence (routes/SOURCES.md).
-export const SPAIN = 'Obra derivada de MDT05-cob1 2008-2015 CC-BY 4.0 scne.es';
+// Spain asks for exactly this sentence (routes/SOURCES.md): the first product gives the profile, the second the landscape.
+export const SPAIN = 'Obra derivada de MDT05-cob1 2008-2015 y MDT02-cob2 2015-2021 CC-BY 4.0 scne.es';
+const CANARY = 'Gobierno de Canarias';
 const link = (url, text) => '<a target="_blank" rel="noopener" href="' + url + '">' + text + '</a>';
 export function routeCredit(r) {
   if (r.id === 'aurora' || r.id === 'custom') return esc(r.source);
   return (
     'Roads © ' +
     link('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors') +
-    ' (ODbL) via BRouter · Elevation: ' +
+    ' (ODbL) via BRouter · ' +
     (r.id === 'lanzarote'
-      ? link('https://www.scne.es/', SPAIN)
-      : '© ' + link('https://www.swisstopo.admin.ch/en/height-model-swissalti3d', 'swisstopo')) +
+      ? 'Elevation: ' +
+        link('https://www.scne.es/', SPAIN) +
+        ' · Landscape: Fuente: ' +
+        link('https://datos.canarias.es/', CANARY)
+      : 'Elevation and landscape: © ' + link('https://www.swisstopo.admin.ch/en/height-model-swissalti3d', 'swisstopo')) +
     ' · ' +
-    link('./routes/SOURCES.md', 'Credits')
+    link('./credits.txt', 'Credits')
   );
 }
 // The same on the ride screen, in short.
@@ -115,7 +119,7 @@ export const liveCredit = (r) =>
     ? 'Aurora Valley · Viro'
     : r.id === 'custom'
       ? 'Local GPX · Viro'
-      : '© OpenStreetMap contributors · ' + (r.id === 'lanzarote' ? SPAIN : '©swisstopo');
+      : '© OpenStreetMap contributors · ' + (r.id === 'lanzarote' ? SPAIN + ' · Fuente: ' + CANARY : '©swisstopo');
 export function profile(r, interactive = false) {
   return (
     '<svg class="profile" viewBox="0 0 500 57" preserveAspectRatio="none" aria-label="Elevation profile" role="img"><path fill="currentColor" opacity=".17" d="' +
@@ -127,11 +131,25 @@ export function profile(r, interactive = false) {
     '</svg>'
   );
 }
+/** The course from above. Real roads lie on an aerial picture that covers the same box (tools/survey/maps.py). */
 export function miniMap(r, interactive = false) {
+  const line = (color, width) =>
+    '<path d="' + r.path + '" stroke="' + color + '" stroke-width="' + width + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+  const photo = r.surveyed;
   return (
-    '<svg class="course-map" viewBox="0 0 240 140" aria-label="Course shape" role="img"><path d="' +
-    r.path +
-    '" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle fill="#fff" stroke="currentColor" stroke-width="4" r="6" cx="' +
+    '<svg class="course-map' +
+    (photo ? ' photo' : '') +
+    '" viewBox="0 0 240 140" aria-label="Course ' +
+    (photo ? 'on an aerial photo' : 'shape') +
+    '" role="img">' +
+    (photo ? '<image href="./art/map-' + r.id + '.webp" width="240" height="140"/>' + line('#0d1f26', 5.2) + line('#fff', 2.8) : line('currentColor', 5)) +
+    '<circle fill="#fff" stroke="' +
+    (photo ? '#0d1f26' : 'currentColor') +
+    '" stroke-width="' +
+    (photo ? 2.4 : 4) +
+    '" r="' +
+    (photo ? 5 : 6) +
+    '" cx="' +
     r.map[0][0] +
     '" cy="' +
     r.map[0][1] +

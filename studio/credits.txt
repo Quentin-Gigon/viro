@@ -31,4 +31,22 @@ Road geometry © OpenStreetMap contributors (ODbL) via BRouter.
 Elevation ©swisstopo, swissALTI3D. On Lanzarote: Obra derivada de MDT05-cob1
 2008-2015 CC-BY 4.0 scne.es. See routes/SOURCES.md.
 Terrain surfaces from Poly Haven (CC0), asphalt_02, leafy_grass and rock_face_03.
+
+The landscapes in survey/ and field/ are built from these data. See survey/README.md.
+Ground, aerial photos, houses, roads and walls: ©swisstopo (swissALTI3D,
+swissSURFACE3D, SWISSIMAGE, swissBUILDINGS3D, swissTLM3D).
+Height and kind of the woods: National Forest Inventory, Federal Office for the
+Environment FOEN.
+Pavements, walls and steps: official cadastral survey, cantons of Bern, Ticino and
+Uri, geodienste.ch.
+Age, use and storeys of houses: Federal Statistical Office, Federal Register of
+Buildings and Dwellings.
+Road classes, vineyards, shops and street furniture © OpenStreetMap contributors
+(ODbL).
+France beside Lake Geneva: IGN, BD ORTHO, Licence Ouverte 2.0.
+Lanzarote: Fuente: Gobierno de Canarias. Aerial photo of 2024, palm map of 2017 and
+crop map of 2025 (CC BY 4.0), topographic base 1:5,000 of 2004 to 2006 and infrared
+photo (CC BY 3.0). Heights: Obra derivada de MDT02-cob2 2015-2021 CC-BY 4.0 scne.es.
+Sky, close-up surfaces, trees and shrubs: photos and models from Poly Haven (CC0).
+The rider's body: base mesh of MakeHuman (CC0).
 QR Code Generator © 2009 Kazuhiko Arase, MIT. See vendor/qrcode.LICENSE.

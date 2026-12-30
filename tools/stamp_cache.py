@@ -19,6 +19,8 @@ STATIC = (
     "art/icon-*.png",
     "fonts/*.woff2",
     "scenery/*.webp",
+    "rider.bin",
+    "survey/squares.mjs",
     "vendor/three.module.js",
     "vendor/qrcode.mjs",
 )

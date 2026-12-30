@@ -223,8 +223,9 @@ export class RideView {
           ? 'low'
           : 'high'
         : settings.quality;
+    const turn = this.closeView();
     const flat = () => {
-      if (!this.stopped) {
+      if (!this.stopped && turn === this.viewTurn) {
         $('ride').classList.add('flat-view');
         this.closeView();
       }
@@ -235,7 +236,7 @@ export class RideView {
     }
     try {
       const { createScenery } = await import('./scenery.mjs');
-      if (this.stopped) return;
+      if (this.stopped || turn !== this.viewTurn) return;
       const canvas = $('landscape');
       canvas.addEventListener(
         'webglcontextlost',
@@ -245,18 +246,20 @@ export class RideView {
         },
         { once: true },
       );
-      // Three Swiss courses ride the surveyed terrain, roads, buildings and trees.
-      // Anything else, or a failed survey load, keeps the stylised scenery.
+      // Tablets take the graphics away from an app in the background, and give them back later.
+      canvas.addEventListener('webglcontextrestored', () => this.restoreView(), { once: true });
+      // Most courses ride through the surveyed terrain, roads, buildings and trees.
+      // Anything else, or a landscape that does not load, keeps the drawn scenery.
       let scene = null;
-      if (['alpine', 'buchenegg', 'zurich'].includes(route.id) && settings.scenery !== 'stylised') {
+      if (settings.scenery !== 'stylised') {
         try {
-          const { createField } = await import('./field/landscape.mjs');
-          scene = await createField(canvas, { profile: route, quality });
+          const { openLandscape } = await import('./landscapes.mjs');
+          scene = await openLandscape(canvas, { profile: route, quality });
         } catch (e) {
           console.warn('Surveyed scenery unavailable, using stylised view', e);
         }
       }
-      if (this.stopped) {
+      if (this.stopped || turn !== this.viewTurn) {
         scene?.dispose();
         return;
       }
@@ -276,11 +279,20 @@ export class RideView {
       console.warn('Map view active', e);
     }
   }
+  /** Returns the number of the view that may be opened next. One that is still loading then stays away. */
   closeView() {
     this.resize?.disconnect();
     cancelAnimationFrame(this.raf);
+    this.raf = null;
     this.scene?.dispose();
     this.scene = null;
+    return (this.viewTurn = (this.viewTurn || 0) + 1);
+  }
+  /** Draw the view again after the browser took the graphics away. If that keeps happening, the map stays. */
+  restoreView() {
+    if (this.stopped || (this.restored = (this.restored || 0) + 1) > 5) return;
+    $('ride').classList.remove('flat-view');
+    this.createView();
   }
   // The controls and the numbers people ride to always fit. Ascent, distance and speed make way for them, in that order.
   fit() {

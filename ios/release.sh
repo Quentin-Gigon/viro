@@ -29,6 +29,7 @@ work="$PWD/ios/.build/Store"
 key=(-allowProvisioningUpdates -authenticationKeyPath "$VIRO_ASC_KEY"
      -authenticationKeyID "$VIRO_ASC_KEY_ID" -authenticationKeyIssuerID "$VIRO_ASC_ISSUER")
 mkdir -p "$work"
+python3 tools/landscapes.py  # They go into the app, too.
 cat > "$work/upload.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

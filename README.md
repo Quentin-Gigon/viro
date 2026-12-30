@@ -2,13 +2,13 @@
 
 Viro is a free indoor cycling app for your smart trainer. You ride real roads, a fantasy valley or any GPX route you import, with workouts and gears. Nine real roads come built in, from Swiss lakes and passes to a lap of Lanzarote. [Download the Mac app](#download-the-app), or run Viro in your web browser to add a phone remote and a coach. No account, no subscription, and your rides stay on your own computer.
 
-![Riding along Lake Zürich: the rider from behind, live power, heart rate, cadence, speed and gear at the bottom, the road profile at the top right](docs/images/ride-zurich.webp)
+![Climbing the cobbled Tremola to the Gotthard Pass: the rider from behind, live power, heart rate, cadence, speed and gear at the bottom, the road profile at the top right](docs/images/ride-tremola.webp)
 
 | | |
 | --- | --- |
 | ![Climbing the Furka Pass](docs/images/ride-furka.webp) | ![Aurora Valley, a fictional loop under the northern lights](docs/images/ride-aurora.webp) |
 | The Furka Pass, built from Swiss survey data | Aurora Valley, a fictional night loop |
-| ![Riding between lava and the sea on Lanzarote, with volcanoes ahead](docs/images/ride-lanzarote.webp) | ![Riding between Lake Geneva and the terraced vineyards of Lavaux](docs/images/ride-leman.webp) |
+| ![Riding along the cliffs in the north of Lanzarote, high above the sea](docs/images/ride-lanzarote.webp) | ![Riding between Lake Geneva and the terraced vineyards of Lavaux](docs/images/ride-leman.webp) |
 | Lanzarote, a 175 km lap of the island | Lake Geneva, past the vineyards of Lavaux |
 
 ![The home screen: today's workout, a Connect trainer button and ten courses to choose from](docs/images/home.webp)
@@ -74,7 +74,7 @@ You do not need to know Terminal or git. The first start takes about five minute
 3. **Start Viro.** Open the folder and double-click **Start Viro** (it may show as **Start Viro.command**).
    - **The first time, macOS blocks it**, because Viro is not from the App Store. Click **Done** (or **OK**). Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the message about Start Viro. Confirm with your password or Touch ID, then choose **Open Anyway** again. You only do this once.
    - **If your Mac offers to install the “command line developer tools”**, click **Install** and wait for it to finish (several minutes). Viro needs the Python that comes with them. Then double-click **Start Viro** again. The Terminal window explains this too.
-4. **Viro opens.** A Terminal window says “Viro is running”, and Chrome opens Viro at `http://localhost:8791/`. **Keep the Terminal window open while you ride.** It is the part of Viro that saves your rides. To try the app without a trainer, click **Preview**. Preview never saves anything.
+4. **Viro opens.** A Terminal window says “Viro is running”, and Chrome opens Viro at `http://localhost:8791/`. **Keep the Terminal window open while you ride.** It is the part of Viro that saves your rides. The first time, it also fetches the landscapes of the courses (about 400 MB). To try the app without a trainer, click **Preview**. Preview never saves anything.
 5. **Pair your trainer.**
    - Close Zwift, the Wahoo app and any other app that might be connected to the trainer. A trainer talks to one app at a time.
    - Pedal a few strokes to wake the trainer.
@@ -87,13 +87,13 @@ You do not need to know Terminal or git. The first start takes about five minute
 
 For a short pairing test you do not want to keep, a ride under a minute offers **Discard short pairing test** when you finish.
 
-Comfortable with Terminal? You can also run `python3 bridge/server.py` from the folder and open [localhost:8791](http://localhost:8791/). There is also a bicycle menu-bar app; see the [developer guide](docs/development.md).
+Comfortable with Terminal? You can also run `python3 bridge/server.py` from the folder and open [localhost:8791](http://localhost:8791/). Run `python3 tools/landscapes.py` once to fetch the landscapes. There is also a bicycle menu-bar app; see the [developer guide](docs/development.md).
 
 ## Windows and Linux
 
 **Not yet supported.** There is no start button for them, and nobody has tested them.
 
-Viro is a web page plus a small Python program, so it may work. If you are comfortable with a terminal and want to try: install Python 3.9 or newer, run `python3 bridge/server.py` from the folder, and open `http://localhost:8791/` in Chrome or Edge. On Windows, first run `py -m pip install tzdata` and then `py bridge\server.py`. On Linux, Chrome’s Bluetooth support may need to be switched on in `chrome://flags`. Please [report what happens](https://github.com/Quentin-Gigon/viro/issues/new/choose).
+Viro is a web page plus a small Python program, so it may work. If you are comfortable with a terminal and want to try: install Python 3.9 or newer, run `python3 tools/landscapes.py` once and then `python3 bridge/server.py` from the folder, and open `http://localhost:8791/` in Chrome or Edge. On Windows, first run `py -m pip install tzdata` and then `py bridge\server.py`. On Linux, Chrome’s Bluetooth support may need to be switched on in `chrome://flags`. Please [report what happens](https://github.com/Quentin-Gigon/viro/issues/new/choose).
 
 **iPhone and iPad:** Safari cannot talk to Bluetooth trainers. Phones work well as a [remote](#phone-remote). There is a native iPhone and iPad app in the source code, but it has to be built with Xcode; it is not in the App Store. See [ios/README.md](ios/README.md).
 
@@ -199,7 +199,7 @@ Viro can show a dated session that a coach (or you, wearing your coach hat) publ
 
 The climbs and Lake Geneva are one-way. At the end you turn round and ride back.
 
-The roads, distances and climbs come from OpenStreetMap and from the height models of Switzerland and Spain. The scenery is an artistic illustration, not a photo. On Zürich, Buchenegg and the Furka Pass it is built from Swiss survey data. On the other courses it is drawn: vineyards, villages, woods, lava and the sea are where they really are, but the bends, the houses and the mountains are made up.
+The roads, distances and climbs come from OpenStreetMap and from the height models of Switzerland and Spain. The landscape is built from survey data and aerial photos too: the ground, the bends, the houses, the woods and the walls beside the road stand where they really stand. Small things are made up, such as windows, garden plants and what is written above a shop ([what is measured and what is not](studio/survey/README.md)). Aurora Valley and your own GPX routes have drawn scenery.
 
 **Your own route:** click **Import GPX** on the home screen and choose a `.gpx` file (for example exported from Strava, Komoot or Garmin). It must be one continuous track between 100 m and 600 km. If the file has no elevations, the route is flat. The course stays on your home screen until you press **Remove this course**. It is kept in that browser and not uploaded anywhere.
 
