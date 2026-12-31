@@ -7,7 +7,7 @@ const SURVEYS = ['tremola', 'scheidegg', 'chasseral', 'leman', 'bielersee', 'lan
 
 export const surveyed = (route) => FIELDS.includes(route.id) || SURVEYS.includes(route.id);
 
-/** options: the course as `profile`, and 'low' or 'high' as `quality`. Gives null for a course without survey data. */
+/** options: the course as `profile`, 'low' or 'high' as `quality`, and the `view` of the first picture. Gives null for a course without survey data. */
 export async function openLandscape(canvas, options) {
   const { id } = options.profile;
   if (FIELDS.includes(id)) return (await import('./field/landscape.mjs')).createField(canvas, options);

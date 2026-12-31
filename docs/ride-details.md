@@ -36,6 +36,8 @@ Viro pauses a ride by itself in these cases:
 | The trainer disconnected | At once |
 | Viro was hidden, or the computer slept | At once |
 
+Another window in front of the Mac app does not hide it. The ride goes on, and the screen stays on until the ride is over.
+
 **Rolling down a hill is riding too.** On a ride without a workout and without ERG you can rest your legs on a descent. The 6 seconds begin only when the road has levelled out and you are slower than about 11 km/h. In a workout the clock waits for your legs everywhere.
 
 **Pedalling ends all of these pauses.** Viro waits for a second of steady power (and in ERG for at least 50 rpm), then carries on from a light load: at most gear 6 or its virtual equivalent, or an ERG target that climbs from 65 W. In the first 10 seconds after a start or a pause, slow legs or a moment without power do not pause the ride, so you have time to get up to speed. If your legs are slow in that time, ERG goes back to its light load and tries again.
@@ -78,6 +80,7 @@ Other trainers, or a trainer that does not answer, get 18 simulated gears, sent 
 - **At the end of a one-way course you turn round and ride back.** Viro slows you down to about 14 km/h for the turn. The map says **Way back** until you reach the start, where you turn again and the next lap begins. On a loop the next lap simply follows.
 - Maps, distances, climbing profiles and grades use [OpenStreetMap and the height models of Switzerland and Spain](../studio/routes/SOURCES.md). The app provides no outdoor navigation.
 - Every course except Aurora Valley and imported ones has a landscape built from survey data and aerial photos: the ground, the road with its lines and walls, the houses, the woods and single trees stand where they really stand. [What is measured and what is made up](../studio/survey/README.md#what-is-measured-and-what-is-not) lists the rest. If a landscape cannot be loaded, the course gets drawn scenery instead.
+- A landscape appears some seconds after the start, and a little later the first time on a new computer or tablet, because its graphics card has to get ready. The ride already runs.
 - Lanzarote is the bike course of the island’s Ironman triathlon as mapped in 2020. Viro measures 175.2 km and 2,480 m of climbing, and that map gives 180.2 km and 2,551 m. The organisers change the course from time to time, and Viro has nothing to do with the race.
 - **Import GPX** takes a continuous track of 100 m to 600 km, with no gap over 3 km. Without complete elevations the route is flat. The course stays on the home screen until you press **Remove this course**, and its coordinates never leave the browser. Rides on it stay in your history. The same track imported twice is one course. A route that ends more than 250 m from its start is ridden there and back, like the climbs. Any other route counts as a loop. A ride saves its course name and virtual altitude.
 

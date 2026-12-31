@@ -506,12 +506,12 @@ void main(){
 #endif
 }`;
 
-export function createVines({ scene, casters, uniforms, matter, renderer, low }) {
+export function createVines({ scene, casters, uniforms, matter, renderer, programs, low }) {
   const near = low ? 6 : 9, middle = low ? 24 : 44, last = low ? 150 : 320;
   const fields = new Map();
   let kit = null;
 
-  /** Made when the first vineyard comes into view. Most courses have none. */
+  /** Made when the first vineyard comes near. Most courses have none. */
   function prepare() {
     const leaves = leafPictures(renderer, low), leafy = leafGeometry(grow(low)), wood = woodGeometry();
     const own = { ...uniforms, ...matter.uniforms, leaves: { value: leaves }, full: { value: near }, edge: { value: middle }, last: { value: last }, row: { value: null }, rowLight: { value: null } };
@@ -519,51 +519,65 @@ export function createVines({ scene, casters, uniforms, matter, renderer, low })
       new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: own, vertexShader, fragmentShader, defines, side: THREE.DoubleSide, alphaToCoverage: !defines.SHADOW && !defines.BAKE });
     const looks = { leaf: make(leafVertex, leafFragment), wood: make(woodVertex, woodFragment(matter)), far: make(farVertex, farFragment), shadow: make(farVertex, farFragment, { SHADOW: 1 }) };
     // The picture of four metres: the lower quarter is the view from above, the rest the view from the side.
-    const wide = low ? 512 : 1024, high = wide / 2, stage = new THREE.Scene(), at = [];
+    const wide = low ? 512 : 1024, high = wide / 2, at = [];
     for (let k = 0; k < PIECE; k++) at.push({ root: [k, 0, 0, 0], way: [1, 0, TALL, (k * 0.31 + 0.07) % 1], paint: [128, 128, 128, 0] });
     const shots = [1, 2].map((BAKE) => {
       const target = new THREE.WebGLRenderTarget(wide, high, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
       target.texture.anisotropy = 4;
       target.texture.wrapS = THREE.ClampToEdgeWrapping;
-      const parts = [[leafy, make(leafVertex, leafFragment, { BAKE })], [wood, make(woodVertex, woodFragment(matter), { BAKE })]].map(([shape, material]) => {
+      const stage = new THREE.Scene();
+      for (const [shape, material] of [[leafy, make(leafVertex, leafFragment, { BAKE })], [wood, make(woodVertex, woodFragment(matter), { BAKE })]]) {
         const m = new THREE.Mesh(planting(shape, rows(at)), material);
         m.frustumCulled = false;
         stage.add(m);
-        return m;
-      });
-      const before = renderer.getRenderTarget(), colour = new THREE.Color(), alpha = renderer.getClearAlpha();
-      renderer.getClearColor(colour);
-      renderer.setClearColor(0, 0);
+      }
+      return { target, stage };
+    });
+    own.row.value = shots[0].target.texture;
+    own.rowLight.value = shots[1].target.texture;
+    const quads = {
+      index: new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]), 1),
+      attributes: { position: new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1], 3) },
+    };
+    return { leaves, leafy, wood, quads, looks, shots, painted: false };
+  }
+
+  /** Takes the pictures. Has to be repeated until all that belongs in them is ready to be drawn. */
+  function paint() {
+    if (!fields.size || kit?.painted) return;
+    kit ||= prepare();
+    const before = renderer.getRenderTarget(), colour = new THREE.Color(), alpha = renderer.getClearAlpha();
+    renderer.getClearColor(colour);
+    renderer.setClearColor(0, 0);
+    const side = new THREE.OrthographicCamera(0, PIECE, TALL * 1.06, 0, 0.1, 10), top = new THREE.OrthographicCamera(0, PIECE, 0.32, -0.32, 0.1, 10);
+    side.position.set(0, 0, 5);
+    top.position.set(0, 5, 0);
+    top.rotation.x = -Math.PI / 2;
+    kit.painted = kit.shots.map(({ target, stage }) => {
+      const { width: wide, height: high } = target;
+      target.scissorTest = false;
       renderer.setRenderTarget(target);
       renderer.clear();
-      const side = new THREE.OrthographicCamera(0, PIECE, TALL * 1.06, 0, 0.1, 10), top = new THREE.OrthographicCamera(0, PIECE, 0.32, -0.32, 0.1, 10);
-      side.position.set(0, 0, 5);
-      top.position.set(0, 5, 0);
-      top.rotation.x = -Math.PI / 2;
-      for (const [eye, y, h] of [[top, 0, high / 4], [side, high / 4, (high * 3) / 4]]) {
+      return [[top, 0, high / 4], [side, high / 4, (high * 3) / 4]].map(([eye, y, h]) => {
         eye.updateMatrixWorld(true);
         target.viewport.set(0, y, wide, h);
         target.scissor.set(0, y, wide, h);
         target.scissorTest = true;
         renderer.setRenderTarget(target);
-        renderer.render(stage, eye);
-      }
-      renderer.setRenderTarget(before);
-      renderer.setClearColor(colour, alpha);
-      for (const m of parts) {
-        m.removeFromParent();
-        m.geometry.dispose();
-        m.material.dispose();
-      }
-      return target;
-    });
-    own.row.value = shots[0].texture;
-    own.rowLight.value = shots[1].texture;
-    const quads = {
-      index: new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]), 1),
-      attributes: { position: new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1], 3) },
-    };
-    return { leaves, leafy, wood, quads, looks, shots };
+        return programs.draw(stage, eye);
+      });
+    }).flat().every(Boolean);
+    renderer.setRenderTarget(before);
+    renderer.setClearColor(colour, alpha);
+    if (kit.painted) kit.shots.forEach(clear);
+  }
+
+  function clear({ stage }) {
+    for (const m of stage.children) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    stage.clear();
   }
 
   const rows = (list) => ({
@@ -633,7 +647,6 @@ export function createVines({ scene, casters, uniforms, matter, renderer, low })
   };
 
   function show(cell, heightAt) {
-    kit ||= prepare();
     const list = plant(cell, cell.pieces, cell.fine ? 1 : PIECE, heightAt);
     cell.meshes = [];
     cell.made = true;
@@ -658,6 +671,7 @@ export function createVines({ scene, casters, uniforms, matter, renderer, low })
     for (const c of field.patches) hide(c);
   };
   return {
+    paint,
     /** The rows of a square that has been loaded. */
     add(name, pieces, { left, top }) {
       const cells = new Map();
@@ -684,6 +698,7 @@ export function createVines({ scene, casters, uniforms, matter, renderer, low })
     /** Round the camera. Returns whether something new throws a shadow. all: do not spread the work over many frames. */
     update({ x, z }, heightAt, all = false) {
       const next = [];
+      paint();
       for (const list of fields.values())
         for (const f of list) {
           f.away = away(f, x, z);
@@ -701,7 +716,7 @@ export function createVines({ scene, casters, uniforms, matter, renderer, low })
             leaf.visible = wood.visible = c.away < middle;
           }
         }
-      if (!next.length) return false;
+      if (!next.length || !kit.painted) return false;
       next.sort((a, b) => a.away / (a.fine ? 1 : 6) - b.away / (b.fine ? 1 : 6));
       const start = performance.now();
       let cast = false;
@@ -716,7 +731,10 @@ export function createVines({ scene, casters, uniforms, matter, renderer, low })
       for (const name of [...fields.keys()]) this.drop(name);
       if (!kit) return;
       kit.leaves.dispose();
-      for (const t of kit.shots) t.dispose();
+      for (const shot of kit.shots) {
+        clear(shot);
+        shot.target.dispose();
+      }
       for (const m of Object.values(kit.looks)) m.dispose();
     },
   };

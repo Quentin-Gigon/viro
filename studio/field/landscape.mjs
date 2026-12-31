@@ -6,6 +6,7 @@ import * as THREE from '../vendor/three.module.js';
 import {mapped,loadGround,onRoad,eyeAt,rideAt,surfaceHeight} from './geometry.mjs';
 import {createRiders,PASSING} from '../rider.mjs';
 import {createRig} from '../camera.mjs';
+import {createPrograms} from '../programs.mjs';
 import {loadBuildings} from './buildings.mjs';
 import {loadStreets,streetMaps,addStreets} from './street.mjs';
 import {loadTrees} from './trees.mjs';
@@ -83,7 +84,7 @@ function makeRoad(scene,{track,info},material){
   }};
 }
 
-function sunlight(scene,renderer,uniforms,hidden,low) {
+function sunlight(scene,renderer,programs,uniforms,hidden,low) {
   // A small world-fixed depth capture covers the next bend. The structures
   // render with their own materials so that transparent foliage casts gaps.
   const size=low?768:1536, half=59;
@@ -114,7 +115,7 @@ function sunlight(scene,renderer,uniforms,hidden,low) {
       const receivers=hidden(),shown=receivers.map(m=>m.visible);
       for(const m of receivers)m.visible=false;
       renderer.setRenderTarget(target);
-      try{renderer.render(scene,light);}
+      try{if(!programs.draw(scene,light))last=-Infinity;}
       finally{
         renderer.setRenderTarget(null);
         receivers.forEach((m,i)=>{m.visible=shown[i];});
@@ -124,7 +125,7 @@ function sunlight(scene,renderer,uniforms,hidden,low) {
   };
 }
 
-export async function createField(canvas,{profile,quality}){
+export async function createField(canvas,{profile,quality,view}){
   const id=profile.id;
   if(!mapped(id))throw Error('No Swiss survey for this course');
   const low=quality==='low';
@@ -156,6 +157,7 @@ export async function createField(canvas,{profile,quality}){
   const options={scene,east:info.east,north:info.north,heightAt:surfaceHeight(field),low};
   const town=buildings(options),layers=[town,trees(options),addStreets(field,roads,options,surface)];
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:low?'low-power':'high-performance'});
+  const programs=createPrograms(renderer);
   const uniforms=Object.fromEntries(Object.entries({
     ...streetMaps(roads,textures),nearTile,farTile,surface,weather,clouds,span:new THREE.Vector2(...info.valley),
     extent:new THREE.Vector2(...info.range),sun,seconds:0,texel:0,
@@ -183,11 +185,11 @@ export async function createField(canvas,{profile,quality}){
     shade:{uniforms:atlas,tint,glsl:paint.shadeLookup('sceneShade',.0009)},
     ground:{uniforms:atlas,tint,glsl:paint.shadeLookup('groundShade')}});
   const rider=riders.spawn({color:0xd52b1e}),ghost=riders.spawn({ghost:true});
-  const shadow=sunlight(scene,renderer,uniforms,()=>[sky,land,road.group,verge.root,...riders.objects],low);
+  const shadow=sunlight(scene,renderer,programs,uniforms,()=>[sky,land,road.group,verge.root,...riders.objects],low);
   const rig=createRig(),heightAt=options.heightAt;
   const floor=(x,z)=>heightAt(info.east+x,info.north-z);
   let dead=false,w=0,h=0,scale=0,clock=0;
-  function render(frame={}){
+  function draw(frame){
     if(dead)return;
     const width=canvas.clientWidth||1,height=canvas.clientHeight||1;
     const ratio=width/height;
@@ -228,7 +230,7 @@ export async function createField(canvas,{profile,quality}){
     verge.update(d,way);
     for(const layer of layers)layer.update(info.east+camera.position.x,info.north-camera.position.z,camera);
     shadow.update(field,ridden);
-    renderer.render(scene,camera);
+    programs.draw(scene,camera);
   }
   function dispose(){
     if(dead)return;
@@ -247,5 +249,10 @@ export async function createField(canvas,{profile,quality}){
     renderer.resetState();
     renderer.dispose();
   }
-  return {render,dispose};
+  await programs.rehearse(()=>draw({view,still:true})).catch(e=>{
+    dispose(); // the drawn scenery comes instead, on the same canvas
+    throw e;
+  });
+  // It returns false while something in the picture is not ready to be drawn.
+  return {render:(frame={})=>programs.whole(()=>draw(frame)),dispose};
 }

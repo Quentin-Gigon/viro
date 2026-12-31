@@ -44,7 +44,7 @@ With Xcode installed, run `macos/build_rider.sh` from the project root and open 
 
 The device remembers a server address locally. Double-tap the ride with two fingers to reload, change the address or go back to the rides in the app. You can also enable **Edit address on next open** in the app’s iOS Settings entry. Pause and save before either action.
 
-The app supports portrait and landscape, including iPad split views. The ride and remote screens keep the display awake in the foreground. Auto-lock returns on the home screen or when the app loses focus.
+The app supports portrait and landscape, including iPad split views. The ride and remote screens keep the display awake in the foreground, on a Mac too. Auto-lock returns on the home screen or when the app loses focus.
 
 ## Browser interface
 

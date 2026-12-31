@@ -215,7 +215,13 @@ export class RideView {
         .catch(() => {});
     }
   }
-  async createView() {
+  /** One after the other: a landscape that is still loading would draw on the canvas of the next one. */
+  createView() {
+    const turn = this.closeView();
+    return (this.opening = Promise.resolve(this.opening).then(() => this.openView(turn)));
+  }
+  async openView(turn) {
+    if (this.stopped || turn !== this.viewTurn) return;
     const { settings, route } = this.run;
     const quality =
       settings.quality === 'auto'
@@ -223,7 +229,6 @@ export class RideView {
           ? 'low'
           : 'high'
         : settings.quality;
-    const turn = this.closeView();
     const flat = () => {
       if (!this.stopped && turn === this.viewTurn) {
         $('ride').classList.add('flat-view');
@@ -254,7 +259,7 @@ export class RideView {
       if (settings.scenery !== 'stylised') {
         try {
           const { openLandscape } = await import('./landscapes.mjs');
-          scene = await openLandscape(canvas, { profile: route, quality });
+          scene = await openLandscape(canvas, { profile: route, quality, view: this.view });
         } catch (e) {
           console.warn('Surveyed scenery unavailable, using stylised view', e);
         }
@@ -314,7 +319,7 @@ export class RideView {
     try {
       const { time, distance, speed } = this.motion.sample(t);
       const { grade, altitude, progress } = locate(this.run.route, distance);
-      this.scene.render({
+      const whole = this.scene.render({
         distance,
         speed,
         grade,
@@ -329,7 +334,8 @@ export class RideView {
         still: !this.run.active,
         reducedMotion: this.reduced.matches,
       });
-      if (this.run.active) this.requestFrame();
+      // Something new may still be on its way to the graphics card. It appears in a later frame.
+      if (this.run.active || whole === false) this.requestFrame();
     } catch (e) {
       this.closeView();
       $('ride').classList.add('flat-view');
