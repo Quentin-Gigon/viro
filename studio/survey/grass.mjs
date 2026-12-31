@@ -45,7 +45,7 @@ out vec4 colour;
 void main(){if(inside<-.03)discard;colour=vec4(.2,.2,.2,${((KINDS.paved + 0.5) / 32).toFixed(5)});}`;
 
 /** Two pictures of it: a sharp one of the ground round the camera, and a wide one for the tufts farther out. */
-export function createPlan({ renderer, low }) {
+export function createPlan({ renderer, programs, low }) {
   const scene = new THREE.Scene();
   scene.matrixWorldAutoUpdate = false;
   const sheet = (size, half, ahead) => {
@@ -75,7 +75,6 @@ export function createPlan({ renderer, low }) {
         if (!s.stale && s.last && Math.hypot(cx - s.last[0], cz - s.last[1]) < s.half * 0.12) continue;
         const first = !s.last, texel = (2 * s.half) / s.size;
         const px = Math.round(cx / texel) * texel, pz = Math.round(cz / texel) * texel;
-        s.stale = false;
         s.last = [cx, cz];
         s.eye.position.set(px, y + DEEP / 2, pz);
         s.eye.lookAt(px, y, pz);
@@ -83,7 +82,7 @@ export function createPlan({ renderer, low }) {
         const before = renderer.getRenderTarget();
         renderer.setRenderTarget(s.target);
         renderer.clear();
-        renderer.render(scene, s.eye);
+        s.stale = !programs.draw(scene, s.eye);
         renderer.setRenderTarget(before);
         s.uniforms.planAt.value.set(px, y + DEEP / 2, pz, s.half);
         if (!first) break;

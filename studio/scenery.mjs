@@ -11,6 +11,7 @@ import * as THREE from './vendor/three.module.js';
 import {landmarks} from './landmarks.mjs';
 import {createRiders,PASSING} from './rider.mjs';
 import {createRig,turnRate} from './camera.mjs';
+import {createPrograms} from './programs.mjs';
 
 const { PI, sin, cos, abs, min, max, sqrt, floor } = Math;
 const clamp = (x, lo, hi) => min(max(x, lo), hi);
@@ -1480,7 +1481,9 @@ function wayfinding(scene, route, profile) {
 
 /**
  * A synchronous scene handle. All material maps are packaged with this module.
- * The load callback also repaints a single still frame when a ride is paused.
+ * render() returns false while something in the picture is not there yet. A
+ * paused ride then draws another frame. The canvas stays hidden over the
+ * course artwork until the first picture is whole.
  */
 export function createScenery(canvas, options = {}) {
   const theme = ['zurich','lake','buchenegg','hills','alpine','aurora','volcanic'].includes(options.theme) ? options.theme : 'zurich';
@@ -1490,6 +1493,8 @@ export function createScenery(canvas, options = {}) {
   const renderer = new THREE.WebGLRenderer({
     canvas, alpha:true, antialias:!low, powerPreference:low?'low-power':'high-performance'
   });
+  const programs = createPrograms(renderer);
+  canvas.style.visibility='hidden';
   const scene = new THREE.Scene();
   const boards=wayfinding(scene,route,options.profile);
   const shadows = !night && !low && renderer.capabilities.isWebGL2;
@@ -1506,7 +1511,7 @@ export function createScenery(canvas, options = {}) {
   const textures = new Set();
   const loader = new THREE.TextureLoader();
   const anisotropy = min(low?2:4, renderer.capabilities.getMaxAnisotropy());
-  let dead = false, pending = 0, lastFrame, lastWidth = 0, lastHeight = 0, lastScale = 0;
+  let dead = false, pending = 0, lastWidth = 0, lastHeight = 0, lastScale = 0;
   const defines = {};
   if (night) defines.NIGHT = 1;
   if (shadows) defines.CAST_SHADOWS = 1;
@@ -1520,16 +1525,10 @@ export function createScenery(canvas, options = {}) {
   function bitmap(name, repeat = false, alpha = false) {
     const holder = { value: null };
     pending++;
-    function ready() {
-      if (--pending===0 && lastFrame && !dead) {
-        shadedIndex=null;
-        render(lastFrame);
-      }
-    }
     const url = new URL('./scenery/'+name+'.webp',import.meta.url);
     const tex = loader.load(url.href, loaded => {
       if (!dead) holder.value=loaded;
-      ready();
+      pending--;
     },undefined,() => {
       // A missing detail map should not prevent the rest of the ride.
       if (!dead) {
@@ -1539,7 +1538,7 @@ export function createScenery(canvas, options = {}) {
         textures.add(fallback);
         holder.value=fallback;
       }
-      ready();
+      pending--;
     });
     tex.premultiplyAlpha=alpha;
     if (repeat) tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -1631,7 +1630,7 @@ export function createScenery(canvas, options = {}) {
     const avatars=riders.objects, shown=avatars.map(o=>o.visible);
     for (const o of avatars) o.visible=false;
     renderer.setRenderTarget(shadeMap);
-    renderer.render(scene,lampCamera);
+    const whole=programs.draw(scene,lampCamera);
     renderer.setRenderTarget(null);
     sky.visible=true;
     avatars.forEach((o,i)=>{o.visible=shown[i];});
@@ -1639,7 +1638,7 @@ export function createScenery(canvas, options = {}) {
       mesh.material=mesh.userData.restoreMaterial;
       mesh.visible=mesh.userData.restoreVisibility;
     }
-    shadedIndex=index;
+    shadedIndex=whole?index:null;
     shadowOrigin=distance;
     shadowSnow=shared.snowLine.value;
   }
@@ -1680,9 +1679,8 @@ float groundShade(vec3 world) {
     scene.remove(group);
   }
 
-  function render(frame = {}) {
+  function draw(frame) {
     if (dead) return;
-    lastFrame=frame;
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     const ratio = w/h;
     const scale = min(globalThis.devicePixelRatio || 1,low?1.35:1.65,
@@ -1798,20 +1796,24 @@ float groundShade(vec3 world) {
         mesh.visible = mesh.material!==materials.grass || group.position.z > -69;
       }
     }
-    // Leave the canvas transparent over the course artwork until all
-    // textures have arrived. A paused ride repaints from ready() above.
     if (pending) return;
     if (shadows) {
       if (current!==shadedIndex || abs(snow-shadowSnow)>.061) drawShadowMap(current,d);
       shared.slideZ.value=d-shadowOrigin;
     }
-    renderer.render(scene,camera);
+    programs.draw(scene,camera);
+  }
+
+  function render(frame = {}) {
+    const whole=programs.whole(()=>draw(frame)) && !pending;
+    if (whole) canvas.style.visibility='';
+    return whole;
   }
 
   function dispose() {
     if (dead) return;
     dead=true;
-    lastFrame=undefined;
+    canvas.style.visibility='';
     for (const group of sections.values()) release(group);
     riders.dispose();
     boards?.dispose();

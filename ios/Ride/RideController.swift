@@ -27,6 +27,7 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
     private var pageToken: String?
     private var screen = "home"
     private var delayedDisconnects: [BridgeMessage] = []
+    private var screenHold: NSObjectProtocol?
     private var sharedDirectory: URL?
     private let shareRoot = FileManager.default.temporaryDirectory.appendingPathComponent("RideShares", isDirectory: true)
 
@@ -94,7 +95,18 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
     }
 
     private func updateIdleTimer() {
-        UIApplication.shared.isIdleTimerDisabled = trusted && screen != "home"
+        let awake = trusted && screen != "home"
+        UIApplication.shared.isIdleTimerDisabled = awake
+        #if targetEnvironment(macCatalyst)
+        // On a Mac that line has no effect. Nobody touches the keyboard during a ride, so the screen would go dark.
+        if awake, screenHold == nil {
+            screenHold = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled],
+                                                               reason: "A ride is open")
+        } else if !awake, let hold = screenHold {
+            ProcessInfo.processInfo.endActivity(hold)
+            screenHold = nil
+        }
+        #endif
         let riding = committed && screen == "ride"
         overrideUserInterfaceStyle = riding ? .dark : .light
         view.backgroundColor = riding ? .black : .rideBackdrop

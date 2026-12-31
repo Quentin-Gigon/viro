@@ -6,7 +6,7 @@ import * as THREE from '../vendor/three.module.js';
 
 const FAR = 420;
 
-export function createShadow({ renderer, uniforms, low }) {
+export function createShadow({ renderer, programs, uniforms, low }) {
   const sun = uniforms.sun.value;
   const size = low ? 1024 : 2048, half = low ? 75 : 120, step = low ? 12 : 16;
   const casters = new THREE.Scene();
@@ -33,7 +33,6 @@ export function createShadow({ renderer, uniforms, low }) {
     update(x, y, z, ahead) {
       const px = x + ahead.x * half * 0.42, pz = z + ahead.z * half * 0.42;
       if (!stale && last && Math.hypot(px - last[0], y - last[1], pz - last[2]) < step) return;
-      stale = false;
       last = [px, y, pz];
       // Whole texels, so that the edges of the shadows stay where they are.
       middle.set(px, y, pz).applyMatrix4(back);
@@ -46,7 +45,7 @@ export function createShadow({ renderer, uniforms, low }) {
       const before = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
       renderer.clear();
-      renderer.render(casters, eye);
+      stale = !programs.draw(casters, eye);
       renderer.setRenderTarget(before);
       uniforms.castMap.value = depth;
       uniforms.castFrom.value.copy(shift).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);

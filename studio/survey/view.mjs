@@ -5,6 +5,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { eyeAt, rideAt } from '../field/geometry.mjs';
 import { createRig } from '../camera.mjs';
+import { createPrograms } from '../programs.mjs';
 import { createRiders, PASSING } from '../rider.mjs';
 import { casting, createLight, SUN } from './light.mjs';
 import { createMatter } from './matter.mjs';
@@ -45,7 +46,7 @@ float ${name}(vec3 world){vec2 s=past(world-cameraPosition,vec3(0.,${off},0.));r
   return { shadow: tint, shade: { uniforms, tint, glsl: glsl('sceneShade', '1.2') }, ground: { uniforms, tint, glsl: glsl('groundShade', '1.') } };
 }
 
-export async function createSurvey(canvas, { profile, quality }) {
+export async function createSurvey(canvas, { profile, quality, view }) {
   const low = quality === 'low';
   const { course, folder, field, road: data, things: known } = await loadField(profile, low);
   // Leaves write how much of a pixel they cover as its alpha. The canvas itself must stay opaque.
@@ -54,6 +55,7 @@ export async function createSurvey(canvas, { profile, quality }) {
   if (!context) throw Error('The landscape needs WebGL 2');
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, powerPreference });
   renderer.autoClear = false;
+  const programs = createPrograms(renderer);
   const sun = course.sun ? new THREE.Vector3(...course.sun).normalize() : SUN;
   const light = await createLight({ mist: course.mist, wind: course.wind, sun, low });
   // Far land is drawn first with its own depth range. One range from the handlebar to the horizon would flicker.
@@ -66,11 +68,11 @@ export async function createSurvey(canvas, { profile, quality }) {
   near.add(sunlight, skylight);
   const matter = await createMatter({ renderer, low });
   const look = createLook({ uniforms: light.uniforms, matter, renderer, low, pale: data.header.grey });
-  const shadow = createShadow({ renderer, uniforms: light.uniforms, low });
-  const standing = { scene: near, casters: shadow.casters, uniforms: light.uniforms, matter, renderer, low };
+  const shadow = createShadow({ renderer, programs, uniforms: light.uniforms, low });
+  const standing = { scene: near, casters: shadow.casters, uniforms: light.uniforms, matter, renderer, programs, low };
   const verge = createVerge(field.track, course.nodes, course.length);
   const trees = await createTrees({ ...standing, library: course.plants, verge }), houses = createHouses(standing), stones = createStones(standing), vines = createVines(standing), walls = createWalls(standing);
-  const plan = createPlan({ renderer, low }), grass = createGrass({ scene: near, uniforms: light.uniforms, plan, low, dry: course.plants === 'island' });
+  const plan = createPlan({ renderer, programs, low }), grass = createGrass({ scene: near, uniforms: light.uniforms, plan, low, dry: course.plants === 'island' });
   const land = createLand({ course, folder, look, scenes: { near, far }, renderer, low, trees, houses, stones, vines, walls, plan, touched: shadow.touch });
   const lava = course.plants === 'island' ? createLava({ ...standing, kindAt: land.kindAt, heightAt: land.heightAt, verge }) : null;
   const road = createRoad({ scene: near, field, data, uniforms: light.uniforms, matter, renderer, low, plan });
@@ -78,11 +80,11 @@ export async function createSurvey(canvas, { profile, quality }) {
   const riders = createRiders(near, { low, ...riderLight(light.uniforms) });
   const rider = riders.spawn({ color: 0xd52b1e }), ghost = riders.spawn({ ghost: true });
   const rig = createRig();
-  const start = eyeAt(field, 0);
   /** Everything that belongs round a place, before it is shown. */
   async function ready(x, z) {
     await land.settle(x, z);
     houses.update(x, z, true);
+    await programs.rehearse(vines.paint);
     vines.update({ x, z }, land.heightAt, true);
     walls.update(x, z, true);
     lava?.update(x, z, true);
@@ -104,10 +106,6 @@ export async function createSurvey(canvas, { profile, quality }) {
     renderer.resetState();
     renderer.dispose();
   }
-  await ready(start.x, start.z).catch((e) => {
-    dispose(); // the drawn scenery comes instead, on the same canvas
-    throw e;
-  });
   // Eyes get used to the shade of a gorge or a wood, but not at once.
   const bright = (v) => 0.3 * v.x + 0.6 * v.y + 0.1 * v.z, open = light.uniforms.exposure.value;
   const ofSun = bright(light.uniforms.direct.value), ofSky = bright(light.uniforms.skylight.value);
@@ -126,7 +124,7 @@ export async function createSurvey(canvas, { profile, quality }) {
 
   const pace = createPace();
   let w = 0, h = 0, scale = 0, clock = 0, share = 1;
-  function render(frame = {}) {
+  function paint(frame) {
     if (dead) return;
     const width = canvas.clientWidth || 1, height = canvas.clientHeight || 1, ratio = width / height;
     const next = Math.min(globalThis.devicePixelRatio || 1, low ? 1.45 : 1.8, Math.sqrt((low ? 970000 : 2360000) / (width * height))) * share;
@@ -182,18 +180,26 @@ export async function createSurvey(canvas, { profile, quality }) {
     plan.update(camera.position.x, bike.y, camera.position.z, { x: -back[8] / far_, z: -back[10] / far_ });
     grass.update(camera, bike.y);
     renderer.clear();
-    renderer.render(far, distant);
+    programs.draw(far, distant);
     renderer.clearDepth();
-    renderer.render(near, camera);
+    programs.draw(near, camera);
   }
 
+  /** Everything round a place on the course, so that the next picture there is whole. */
+  async function settle(ridden) {
+    const p = eyeAt(field, Math.max(0, ridden));
+    await ready(p.x, p.z);
+    await programs.rehearse(() => paint({ distance: ridden, view, still: true }));
+  }
+  await settle(0).catch((e) => {
+    dispose(); // the drawn scenery comes instead, on the same canvas
+    throw e;
+  });
+
   return {
-    render,
-    /** Everything round a place on the course, for pictures and for a ride that starts there. */
-    settle(ridden) {
-      const p = eyeAt(field, Math.max(0, ridden));
-      return ready(p.x, p.z);
-    },
+    /** Returns false while something in the picture is not ready to be drawn. */
+    render: (frame = {}) => programs.whole(() => paint(frame)),
+    settle,
     info: renderer.info,
     /** Everything that is drawn, for measuring what it costs. */
     parts() {

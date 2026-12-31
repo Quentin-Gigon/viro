@@ -18,18 +18,25 @@ sys.path.insert(0, str(ROOT / "bridge"))
 TRACK_MOTION = """
 async () => {
     const { RideView } = await import('./ride.mjs');
-    const create = RideView.prototype.createView;
-    window.motion = { frames: 0, positions: [], paints: 0, ghosts: 0, reduced: null };
+    const { createView: create, openView: open } = RideView.prototype;
+    window.motion = { frames: 0, positions: [], paints: 0, ghosts: 0, reduced: null, opening: 0, together: 0 };
+    RideView.prototype.openView = async function(turn) {
+        motion.together = Math.max(motion.together, ++motion.opening);
+        await open.call(this, turn);
+        motion.opening--;
+    };
     RideView.prototype.createView = async function() {
         await create.call(this);
+        if (!this.scene) return; // The graphics went away while it was loading.
         const render = this.scene.render;
         const moving = () => this.run.active && this.run.elapsed >= 1;
         this.scene.render = frame => {
-            render(frame);
+            const whole = render(frame);
             motion.paints++;
             if (frame.ghost) motion.ghosts++;
             motion.reduced = frame.reducedMotion;
             if (moving()) motion.positions.push(frame.distance);
+            return whole;
         };
         const count = () => {
             if (moving()) motion.frames++;
@@ -96,12 +103,10 @@ async ({ course, quality, view, distance = 2500, altitude = 2200, grade = 2, bar
     if (bare) delete profile.land;
     const scene = createScenery(canvas, { theme: profile.scenery || course, quality, profile });
     const gl = canvas.getContext('webgl2'), pixels = new Uint8Array(w * h * 4), corner = 4 * (w * h - 1) + 3;
-    for (let i = 0; i < 200 && pixels[corner] < 255; i++) {
-        // See-through until its pictures have arrived.
-        if (i) await new Promise((r) => setTimeout(r, 50));
-        scene.render({ distance, speed: 8, grade, altitude, progress: 0.3, cadence: 85, view, reducedMotion: true });
-        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    }
+    // False until everything that belongs in the picture has arrived.
+    const draw = () => scene.render({ distance, speed: 8, grade, altitude, progress: 0.3, cadence: 85, view, reducedMotion: true });
+    for (let i = 0; i < 400 && draw() === false; i++) await new Promise((r) => setTimeout(r, 25));
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     T.Camera.prototype.lookAt = lookAt;
     const behind = new T.Vector3(0, 0.35, 1).add(camera.position).project(camera);
     let cut = 0;
@@ -133,7 +138,9 @@ async ({ course, quality, views }) => {
     for (const [k, view] of views.entries()) {
         const distance = [500, profile.length / 2, profile.length - 300][k];
         await scene.settle(distance);
-        for (let i = 0; i < 2; i++) scene.render({ distance, speed: 0, cadence: 85, view, reducedMotion: true, still: true });
+        const draw = () => scene.render({ distance, speed: 0, cadence: 85, view, reducedMotion: true, still: true });
+        for (let i = 0; i < 400 && draw() === false; i++) await new Promise((r) => setTimeout(r, 25));
+        draw();
         const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight, pixels = new Uint8Array(width * height * 4);
         gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
         const colours = new Set();
@@ -339,26 +346,35 @@ def run(folder, save):
             print("PASS landscape", what, flush=True)
             page.close()
 
-        # A tablet takes the graphics away from an app in the background. The landscape comes back.
-        if surveyed:
+        # A tablet takes the graphics away from an app in the background. The landscape comes back, also when it was
+        # still loading. Two that load at once would spoil each other's picture.
+        for ready in ("motion.paints > 3", "window.graphics") if surveyed else ():
             page = browser.new_page(viewport={"width": 1024, "height": 768}, service_workers="block")
             page.set_default_timeout(120000)
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.add_init_script("localStorage.setItem('sihl-settings',JSON.stringify({mirror:false,sounds:false}))")
+            page.add_init_script(
+                """localStorage.setItem('sihl-settings', JSON.stringify({ mirror: false, sounds: false }));
+                const get = HTMLCanvasElement.prototype.getContext;
+                HTMLCanvasElement.prototype.getContext = function (...a) {
+                    const gl = get.apply(this, a);
+                    if (this.id === 'landscape') window.graphics ||= gl.getExtension('WEBGL_lose_context');
+                    return gl;
+                };"""
+            )
             page.goto(url, wait_until="networkidle")
             page.locator(f'[data-id="{surveyed[0]}"]').first.click()
             page.evaluate(TRACK_MOTION)
             page.locator("[data-action=demo]").click()
-            page.wait_for_function("() => motion.paints > 3")
-            page.evaluate(
-                "() => { window.graphics = document.querySelector('#landscape').getContext('webgl2').getExtension('WEBGL_lose_context'); graphics.loseContext(); }"
-            )
+            page.wait_for_function(f"() => {ready}")
+            page.evaluate("graphics.loseContext()")
             page.wait_for_function("() => document.querySelector('#ride').classList.contains('flat-view')")
             before = page.evaluate("motion.paints")
             page.evaluate("graphics.restoreContext()")
             page.wait_for_function("n => motion.paints > n + 3", arg=before)
+            page.wait_for_function("() => landscape.style.visibility === ''")
             assert not page.evaluate("document.querySelector('#ride').classList.contains('flat-view')") and not errors, errors
-            print("PASS lost graphics", surveyed[0], flush=True)
+            assert page.evaluate("motion.together") == 1, "Two landscapes were loading at once"
+            print("PASS lost graphics", surveyed[0], ready, flush=True)
             page.close()
 
         page = browser.new_page(viewport={"width": 640, "height": 400}, service_workers="block")
