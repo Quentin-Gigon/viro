@@ -1796,3 +1796,63 @@ input#scrub {
 .blocks path:not([id]) {
   fill: #c9c9c9;
 }
+.ai-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 22px;
+  padding: 20px 22px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.ai-card div {
+  flex: 1;
+  min-width: 0;
+}
+.ai-card p {
+  margin-top: 6px;
+}
+.ai-card .primary {
+  flex: none;
+}
+@media (max-width: 700px) {
+  .ai-card {
+    flex-wrap: wrap;
+  }
+  .ai-card .primary {
+    flex: 1 1 100%;
+  }
+}
+#aiView,
+.ai-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ai-answer {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.ai-steps {
+  padding-left: 22px;
+  line-height: 1.6;
+}
+.ai-steps a {
+  overflow-wrap: anywhere;
+}
+textarea {
+  width: 100%;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 11px 13px;
+  border-radius: 9px;
+  border: 1px solid #cfcfcf;
+  background: white;
+  resize: vertical;
+}
+textarea:focus-visible {
+  outline: 3px solid #178cb8;
+  outline-offset: 3px;
+}

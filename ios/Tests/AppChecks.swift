@@ -24,7 +24,8 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.setURLSchemeHandler(LocalSite(root: URL(fileURLWithPath: "../studio", isDirectory: true),
-                                             store: try RideStore(folder: log), remote: .shared),
+                                             store: try RideStore(folder: log), remote: .shared,
+                                             ai: OwnAI(file: log.appendingPathComponent("ai.json"))),
                                    forURLScheme: TrustedSite.builtInScheme)
         let content = config.userContentController
         content.add(rules)
@@ -83,6 +84,11 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         check(agenda.app===true && agenda.linked===false && agenda.today===null && agenda.history.length===0, 'Unexpected first agenda');
         check(/^\\d{4}-\\d\\d-\\d\\d$/.test(agenda.date), 'Bad date');
         check((await get('strava/config')).ready===false, 'Strava reported ready');
+        const own = await get('ai');
+        check(own.provider===null && own.signIn===false && own.waiting===false, 'Unexpected AI status');
+        check(document.querySelector('.ai-card [data-action=ai]'), 'The AI coach button is missing');
+        check((await post('ai/ask', {instructions:'a',input:'b',schema:{}})).body.error==='Connect your AI first.', 'An AI answered without being connected');
+        check((await post('ai/key', {provider:'claude',key:'short'})).status===400, 'A bad key was accepted');
         check((await get('live'))===null, 'Live ride before one started');
         const start = Date.now() - 120000, samples = [];
         for (let i = 0; i < 90; i++) samples.push({ t: i + 1, at: start + (i + 1) * 1000, distance: (i + 1) * 8, speed: 8,
@@ -144,7 +150,7 @@ final class AppChecks: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
                     expect(try await ask("GET", path).0 == 403, "no key was needed for " + path)
                     expect(try await ask("GET", path, key: String(repeating: "0", count: 40)).0 == 403, "a wrong key opened " + path)
                 }
-                for path in ["/api/agenda", "/api/live", "/api/remote", "/api/ride/anything", "/index.html", "/app.mjs", "/../Ride/Info.plist", "/fonts/../app.mjs"] {
+                for path in ["/api/agenda", "/api/live", "/api/remote", "/api/ai", "/api/ride/anything", "/index.html", "/app.mjs", "/../Ride/Info.plist", "/fonts/../app.mjs"] {
                     expect(try await ask("GET", path, key: key).0 == 404, "served " + path)
                 }
                 expect(try await ask("POST", "/api/ride", key: key, body: "{}").0 == 404, "a phone could save a ride")

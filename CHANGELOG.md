@@ -4,9 +4,14 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+### Your own AI as a coach
+
+- **Connect the AI you already use.** **Add your AI coach** on the home screen connects your own ChatGPT or Claude. Say what you want to ride and how long you have, and it writes a workout in your own watts from your FTP and your recent rides. For ChatGPT you can sign in and use your plan, or use an API key. Claude needs an API key, because Anthropic does not let other apps use its subscriptions. Nothing is sent before you ask, and the key stays on your computer. [How it works and what is sent](docs/ai-coach.md).
+
 ### Riding and saving
 
 - **The pairing window tells left from right.** Zwift Ride bars show up as two devices with the same name. In the Viro app the window now says which is the left one, the one to choose.
+- **The real landscape no longer stays away when you use Viro’s own server.** A landscape asks for dozens of files at once and the server dropped some of them, so the course quietly showed the drawn scenery instead. The downloaded app on its own was not affected.
 
 ## 2027-01-02: Viro 0.4.0
 

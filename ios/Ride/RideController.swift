@@ -220,7 +220,7 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
         }
         let configuration = WKWebViewConfiguration()
         if configured.isBuiltIn {
-            guard let pages = LocalSite.bundled() else { return setup("This build has no rides inside. Enter your own server’s address.") }
+            guard let pages = LocalSite.bundled(browser: Self.browser) else { return setup("This build has no rides inside. Enter your own server’s address.") }
             configuration.setURLSchemeHandler(pages, forURLScheme: TrustedSite.builtInScheme)
             local = pages
         } else { PhoneRemote.shared.close() } // Your own server has its own phone remote.
@@ -270,6 +270,16 @@ final class RideController: UIViewController, WKNavigationDelegate, WKUIDelegate
            site?.accepts(action.request.url) != true {
             setup("The ride tried to leave the trusted address. Enter the final HTTPS address directly.")
         }
+    }
+
+    /// Where the rider signs in to ChatGPT. The browser comes back to this device, which iPhone and iPad do not allow
+    /// an app in the background to wait for. An API key works everywhere.
+    private static var browser: ((URL) -> Void)? {
+        #if targetEnvironment(macCatalyst)
+        return { UIApplication.shared.open($0) }
+        #else
+        return nil
+        #endif
     }
 
     /// The ride page never leaves its address. A link the rider taps in the app's own pages still

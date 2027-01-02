@@ -113,7 +113,7 @@ When the TestFlight builds are stable, submit the same build for review. You nee
 
 - Screenshots for iPhone, iPad and Mac, a description, keywords and a support address (the GitHub issues page works).
 - A privacy policy page at a public address. A page in this repository published with GitHub Pages is enough.
-- **App Privacy** answers: Viro collects no data.
+- **App Privacy** answers: Viro’s makers collect no data. If a rider connects their own AI, the app sends that provider a summary of their rides when they ask (see [ai-coach.md](ai-coach.md)). Check how Apple wants that declared, and that the consent shown before connecting is enough.
 - Category **Health & Fitness**, price free.
 - Review notes that say the app needs a Bluetooth smart trainer, and that **Preview** shows a full ride without one.
 

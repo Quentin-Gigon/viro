@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 import store
+from ai import OwnAI
 
 PUBLIC = Path(__file__).resolve().parents[1] / "studio"
 TYPES = {
@@ -299,6 +300,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(content)
 
+    def here(self):
+        """Whether the page is open on this computer, not on another one over Tailscale."""
+        return self.headers.get("Host", "").lower() != self.server.domain
+
     def redirect(self, location):
         self.send_response(302)
         self.send_header("Location", location)
@@ -353,6 +358,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_data(200, ride)
         if path == "/api/health":
             return self.send_data(200, {"app": "Viro", "ok": True})
+        if path == "/api/ai":
+            return self.send_data(200, self.server.ai.status(self.here()))
         if path == "/api/strava/config":
             return self.send_data(200, {"ready": bool(self.server.strava.keys)})
         if path == "/api/strava/start":
@@ -387,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_data(403, {"error": "Same-origin JSON required"})
         try:
             n = int(self.headers.get("Content-Length", -1))
-            if not 0 < n <= (MAX_BODY if self.path == "/api/ride" else 8192):
+            if not 0 < n <= {"/api/ride": MAX_BODY, "/api/ai/ask": 32768}.get(self.path, 8192):
                 return self.send_data(413, {"error": "Invalid body length"})
             data = json.loads(self.rfile.read(n))
             store.require(isinstance(data, dict), "Expected JSON object")
@@ -402,6 +409,21 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.live.pulse(data)
             elif self.path == "/api/press":
                 result = self.server.live.press(data)
+            elif self.path == "/api/ai/key":
+                self.server.ai.use_key(data)
+                result = self.server.ai.status(self.here())
+            elif self.path == "/api/ai/signin":
+                store.require(self.here(), "Sign in on the computer that runs Viro, or use an API key.")
+                self.server.ai.sign_in()
+                result = self.server.ai.status(True)
+            elif self.path == "/api/ai/stop":
+                self.server.ai.stop()
+                result = self.server.ai.status(self.here())
+            elif self.path == "/api/ai/forget":
+                told = self.server.ai.forget()
+                result = {**self.server.ai.status(self.here()), "told": told}
+            elif self.path == "/api/ai/ask":
+                result = self.server.ai.ask(data)
             elif self.path == "/api/strava/token":
                 result = self.server.strava.token(data)
             elif self.path == "/api/strava/report":
@@ -434,6 +456,7 @@ def make_server(port, domain="", owner="", linked=False, defaults=None, strava=N
     }
     server.live = Live()
     server.strava = Strava(strava_keys(strava))
+    server.ai = OwnAI()
     return server
 
 

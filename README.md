@@ -22,6 +22,7 @@ Viro is a free indoor cycling app for your smart trainer. You ride real roads, a
 - [Getting started on a Mac](#getting-started-on-a-mac)
 - [Windows and Linux](#windows-and-linux)
 - [Riding](#riding)
+- [Your own AI as a coach](#your-own-ai-as-a-coach)
 - [After the ride](#after-the-ride)
 - [Troubleshooting](#troubleshooting)
 - [Privacy](#privacy)
@@ -47,7 +48,7 @@ The Viro app is the quickest way to ride. It needs no Chrome, no Terminal and no
 
 **iPhone and iPad:** not available to download yet. Apple only lets apps onto iPhone and iPad through TestFlight and the App Store, and Viro is not there yet. It is [planned](#roadmap-feedback-and-contributing). If you have a Mac with Xcode, you can already [put the app on your own device](ios/README.md#install-on-your-own-iphone-or-ipad) with a free Apple Account. Such an app runs for 7 days, then you install it again.
 
-**What the app does and does not do.** The app holds the whole of Viro: the courses, workouts, gears, ERG, ride history and FIT, TCX and ZWO files. Your rides are saved inside the app on your device, and the app sends nothing to the internet. A phone on the same Wi-Fi can be the [remote](#phone-remote). Two things need Viro’s own server and are missing from the app: [sessions from a coach](#if-you-have-a-coach) and **Send to Strava**. To put a ride on Strava from the app, download its FIT file and upload it at strava.com. For those two, [run Viro in your browser](#getting-started-on-a-mac) instead. The app can also show your own Viro server: press **Command-comma** on a Mac (or double-tap with two fingers on iPhone and iPad) and choose **Use my own server…**.
+**What the app does and does not do.** The app holds the whole of Viro: the courses, workouts, gears, ERG, ride history and FIT, TCX and ZWO files. Your rides are saved inside the app on your device, and the app sends nothing to the internet unless you connect [your own AI](#your-own-ai-as-a-coach) and ask it. A phone on the same Wi-Fi can be the [remote](#phone-remote). Two things need Viro’s own server and are missing from the app: [sessions from a coach](#if-you-have-a-coach) and **Send to Strava**. To put a ride on Strava from the app, download its FIT file and upload it at strava.com. For those two, [run Viro in your browser](#getting-started-on-a-mac) instead. The app can also show your own Viro server: press **Command-comma** on a Mac (or double-tap with two fingers on iPhone and iPad) and choose **Use my own server…**.
 
 The app is new. It has passed the automated tests and has had one real ride so far: a 45-minute workout in ERG on a Wahoo KICKR CORE. Please [say how it went](#roadmap-feedback-and-contributing) on your trainer.
 
@@ -210,6 +211,15 @@ The roads, distances and climbs come from OpenStreetMap and from the height mode
 
 More detail on modes, gears, scenery and recording: [How Viro rides, saves and records](docs/ride-details.md).
 
+## Your own AI as a coach
+
+Do you already use ChatGPT or Claude? Press **Connect ChatGPT or Claude** on the home screen, say what you feel like and how long you have, and your AI writes the workout in your own watts. You look at it, ask for a change if you like, and ride it.
+
+- **ChatGPT:** sign in and use the plan you already pay for, or use an API key.
+- **Claude:** use an API key from the Claude Console, which is billed apart from a Claude subscription. Anthropic does not let other apps use Claude Pro or Max.
+
+This is optional, and Viro takes no money for it. An AI can be wrong and is no doctor, so look at the targets before you ride. [More about it](docs/ai-coach.md), including exactly what is sent.
+
 ## After the ride
 
 ![The ride summary with time, distance, power, a power graph and the Download FIT button](docs/images/summary.webp)
@@ -240,10 +250,11 @@ Still stuck? [Report a problem](https://github.com/Quentin-Gigon/viro/issues/new
 ## Privacy
 
 - **Your rides stay on your computer.** They are saved in a folder on the computer that runs Viro (on a Mac: `~/Library/Application Support/SihlRide`). Viro has no account and no cloud.
-- **The Viro app keeps your rides inside the app** on your device, and its own pages cannot reach the internet. Deleting the app deletes its rides, so download the FIT files you want to keep.
+- **The Viro app keeps your rides inside the app** on your device, and its own pages cannot reach the internet. Only the app itself can, to ask your own AI once you have connected one. Deleting the app deletes its rides, so download the FIT files you want to keep.
 - **Your settings and workouts stay in your browser.**
 - **Nothing is uploaded unless you choose to.** Viro only sends a ride to Strava when you press **Send to Strava**, and only if you set that up yourself. Otherwise rides leave your computer only when you download a file and upload it somewhere.
-- **No tracking.** Viro has no analytics, ads or telemetry. The app only connects to your own computer and, if you set it up, Strava. Spoken workout cues use your browser’s speech voices, and some voices are an online service, so turn spoken cues off in **Ride settings** if you prefer.
+- **Your own AI is asked only when you press the button.** It then gets what you typed, your FTP and weight, your coach’s advice for today and a summary of your last 12 rides with your notes. [The details](docs/ai-coach.md#what-is-sent-and-where-the-key-is).
+- **No tracking.** Viro has no analytics, ads or telemetry. The app only connects to your own computer and, if you set them up, Strava and your own AI. Spoken workout cues use your browser’s speech voices, and some voices are an online service, so turn spoken cues off in **Ride settings** if you prefer.
 - **Imported GPX routes** stay in your browser until you remove them.
 - The Viro server only accepts connections from the same computer, unless you set up the private Tailscale link for the phone remote.
 
