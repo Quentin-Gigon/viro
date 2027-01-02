@@ -40,7 +40,7 @@
         <a class="btn" href="#download">Download for Mac</a>
         <a class="btn btn-ghost" href="#browser">Run it in your browser</a>
       </div>
-      <p class="fine">Version 0.3.0. MIT licence. Your rides stay on your device.</p>
+      <p class="fine">Version <span data-version>0.4.0</span>. MIT licence. Your rides stay on your device.</p>
     </div>
 
     <div class="live" id="live">
@@ -65,7 +65,7 @@
 <section class="roads" id="roads" aria-labelledby="h-roads">
   <div class="wrap">
     <h2 id="h-roads">Pick your road</h2>
-    <p class="section-lede">Courses are built from OpenStreetMap roads and surveyed elevation, so the climbs are the real climbs. Three Swiss roads come with Viro today, Lanzarote is next, and any GPX route works too. Pick one and watch the rider follow its profile.</p>
+    <p class="section-lede">Courses are built from OpenStreetMap roads and surveyed elevation, so the climbs are the real climbs. Eight Swiss roads and a 175 km lap of Lanzarote come with Viro, and any GPX route works too. Here are some of them. Pick one and watch the rider follow its profile.</p>
 
     <div class="roadpicker">
       <div class="roadlist" role="tablist" aria-label="Courses">
@@ -77,6 +77,12 @@
         </button>
         <button role="tab" aria-selected="false" aria-controls="roadpanel" id="tab-alpine" data-road="alpine" tabindex="-1">
           <strong>Furka Pass</strong><span>12 km up to the high Alps</span>
+        </button>
+        <button role="tab" aria-selected="false" aria-controls="roadpanel" id="tab-leman" data-road="leman" tabindex="-1">
+          <strong>Lake Geneva</strong><span>Château de Chillon to Lausanne</span>
+        </button>
+        <button role="tab" aria-selected="false" aria-controls="roadpanel" id="tab-lanzarote" data-road="lanzarote" tabindex="-1">
+          <strong>Lanzarote</strong><span>175 km round the volcanic island</span>
         </button>
         <button role="tab" aria-selected="false" aria-controls="roadpanel" id="tab-aurora" data-road="aurora" tabindex="-1">
           <strong>Aurora Valley</strong><span>Fictional loop under the northern lights</span>
@@ -198,7 +204,7 @@
       </div>
       <div>
         <h3>Your own routes</h3>
-        <p>Import a GPX track from 100 m to 600 km and ride it, wherever in the world it is. The coordinates never leave the tab.</p>
+        <p>Import a GPX track from 100 m to 600 km and ride it, wherever in the world it is. It stays on your home screen until you remove it, and it is not uploaded.</p>
       </div>
       <div>
         <h3>Ride files</h3>
@@ -219,10 +225,10 @@
     <ul class="notes">
       <li><b>Nobody has ridden a real trainer with the downloaded Mac app yet.</b> The tests pass, but your first ride is the real test. Start on Flat road, pedal gently and stop if resistance feels wrong.</li>
       <li><b>The 24 gears use an unofficial protocol.</b> Zwift’s Bluetooth service is reverse engineered. If your trainer stops answering, Viro drops to simulated gears without pausing.</li>
-      <li><b>The Mac app is not signed with an Apple certificate yet.</b> macOS asks you to approve it once in System Settings.</li>
+      <li><b>The Mac app is not signed with an Apple certificate yet.</b> macOS asks you to approve it once, in System Settings or with <a href="#download">one line in Terminal</a>.</li>
       <li><b>iPhone and iPad are not in the App Store yet.</b> With a Mac and Xcode you can install it on your own device with a free Apple Account, and it runs for 7 days at a time.</li>
       <li><b>Coach sessions and Send to Strava need Viro’s server.</b> The Mac app leaves them out. Run Viro in your browser to use them.</li>
-      <li><b>The scenery is an illustration.</b> Roads and elevation are real, but buildings and bends are approximate. It is not for outdoor navigation.</li>
+      <li><b>Not everything you see is real.</b> Roads and elevation are. The six newest courses use surveyed land, houses and trees with some made-up details. On the others, buildings and bends are approximate. It is not for outdoor navigation.</li>
     </ul>
   </div>
 </section>
@@ -234,7 +240,10 @@
       <div class="dlcard">
         <h3>Mac app</h3>
         <p>macOS 14 or newer, Apple silicon or Intel. Open the disk image, drag Viro to Applications and approve it once under Privacy &amp; Security.</p>
-        <a class="btn" href="https://github.com/Quentin-Gigon/viro/releases/latest">Download Viro 0.3.0</a>
+        <a class="btn" data-mac-download href="https://github.com/Quentin-Gigon/viro/releases/latest">Download Viro <span data-version>0.4.0</span></a>
+        <p class="dlnote"><b>If macOS blocks it.</b> The app has no Apple certificate yet. After you have dragged it to Applications, you can allow it with one line in Terminal instead of going through System Settings:</p>
+        <pre><code>xattr -dr com.apple.quarantine /Applications/Viro.app</code></pre>
+        <p class="dlnote">It tells macOS to skip its download check for Viro only. Use it only for a copy you downloaded here, and again after each update.</p>
       </div>
       <div class="dlcard" id="browser">
         <h3>In your browser</h3>
@@ -253,7 +262,7 @@ python3 bridge/server.py</code></pre>
 <footer>
   <div class="wrap foot">
     <p><b>Viro</b> is free software under the <a href="https://github.com/Quentin-Gigon/viro/blob/main/LICENSE">MIT licence</a>. <a href="https://github.com/Quentin-Gigon/viro">Source on GitHub</a>.</p>
-    <p>Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Elevation for the Swiss courses © <a href="https://www.swisstopo.admin.ch/">swisstopo</a>. Scenery drawn with Three.js. Type: Barlow, SIL Open Font Licence.</p>
+    <p>Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Elevation for the Swiss courses © <a href="https://www.swisstopo.admin.ch/">swisstopo</a>. Lanzarote: Obra derivada de MDT05-cob1 2008-2015 y MDT02-cob2 2015-2021 CC-BY 4.0 <a href="https://www.scne.es/">scne.es</a>. Fuente: <a href="https://datos.canarias.es/">Gobierno de Canarias</a>. Scenery drawn with Three.js. Type: Barlow, SIL Open Font Licence.</p>
     <p>Viro is not affiliated with Zwift, Wahoo, Strava, Garmin or any trainer maker. Those names belong to their owners.</p>
   </div>
 </footer>
