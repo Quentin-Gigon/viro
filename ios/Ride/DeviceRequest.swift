@@ -34,6 +34,26 @@ enum RideProfile {
     }
 }
 
+/// Zwift Ride bars are two devices with one name. The left one passes on the buttons of both, so that is the one to
+/// pair. Each tells its side in the manufacturer data: Zwift's company number, then 8 for left or 7 for right.
+enum RideSide: UInt8 {
+    case right = 7, left = 8
+
+    init?(manufacturerData data: Data) {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 3, bytes[0] == 0x4A, bytes[1] == 0x09 else { return nil }
+        self.init(rawValue: bytes[2])
+    }
+
+    func title(_ name: String) -> String {
+        name + (self == .left ? " · Left (choose this one)" : " · Right")
+    }
+
+    var advice: String? {
+        self == .left ? nil : "Its buttons work through the left one"
+    }
+}
+
 struct DeviceRequest {
     struct Filter {
         let services: Set<CBUUID>
