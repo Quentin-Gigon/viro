@@ -124,6 +124,6 @@ Points a reviewer may raise:
 
 ## Not done yet
 
-- Nobody has ridden a real trainer with the downloaded, sandboxed Mac app. The automated checks cover the pages, the ride log and the Bluetooth interface against simulated devices only.
+- The downloaded, sandboxed Mac app has had one ride on a real trainer: a 45-minute workout in ERG on a Wahoo KICKR CORE on 2 January 2027, with the app showing the pages of a Viro server. Everything else, including a ride with the app on its own, has only run against simulated devices.
 - **Send to Strava** does not work in the app. Strava’s sign-in needs a secret that cannot ship inside an app, and a new Strava API app only accepts its owner until Strava approves it for more athletes. It needs a small hosted sign-in service and Strava’s approval.
 - A coach’s sessions need Viro’s server and are hidden in the app. The phone remote works in the app over the same Wi-Fi (`ios/Ride/PhoneRemote.swift`), which is why the Mac app has the `network.server` entitlement.

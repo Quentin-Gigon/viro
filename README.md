@@ -49,7 +49,7 @@ The Viro app is the quickest way to ride. It needs no Chrome, no Terminal and no
 
 **What the app does and does not do.** The app holds the whole of Viro: the courses, workouts, gears, ERG, ride history and FIT, TCX and ZWO files. Your rides are saved inside the app on your device, and the app sends nothing to the internet. A phone on the same Wi-Fi can be the [remote](#phone-remote). Two things need Viro’s own server and are missing from the app: [sessions from a coach](#if-you-have-a-coach) and **Send to Strava**. To put a ride on Strava from the app, download its FIT file and upload it at strava.com. For those two, [run Viro in your browser](#getting-started-on-a-mac) instead. The app can also show your own Viro server: press **Command-comma** on a Mac (or double-tap with two fingers on iPhone and iPad) and choose **Use my own server…**.
 
-The app is new. It has passed the automated tests, but nobody has ridden a real trainer with the downloaded app yet. Please [say how it went](#roadmap-feedback-and-contributing).
+The app is new. It has passed the automated tests and has had one real ride so far: a 45-minute workout in ERG on a Wahoo KICKR CORE. Please [say how it went](#roadmap-feedback-and-contributing) on your trainer.
 
 ## What you need
 
