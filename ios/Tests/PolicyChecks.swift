@@ -99,6 +99,12 @@ struct PolicyChecks {
         check(!query.matches(name: "other", services: [bluetoothID(ftms)!], company: nil))
         check(query.matches(name: "", services: [bluetoothID(cp)!, bluetoothID(ftms)!], company: nil))
         check(query.matches(name: "", services: [], company: 0x094a))
+        check(RideSide(manufacturerData: Data([0x4A, 0x09, 8, 0x13, 0x37])) == .left)
+        check(RideSide(manufacturerData: Data([0x4A, 0x09, 7])) == .right)
+        for bytes: [UInt8] in [[], [0x4A, 0x09], [0x4A, 0x09, 3], [0x4C, 0x00, 8], [0x09, 0x4A, 8]] {
+            check(RideSide(manufacturerData: Data(bytes)) == nil)
+        }
+        check(RideSide.left.title("Zwift Ride") == "Zwift Ride · Left (choose this one)")
         check(bluetoothID("not a UUID") == nil)
         check(DeviceRequest(["filters": []]) == nil)
         check(DeviceRequest(["filters": [["namePrefix": ""]]]) == nil)

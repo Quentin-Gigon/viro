@@ -181,13 +181,15 @@ final class BluetoothHub: NSObject, @preconcurrency CBCentralManagerDelegate {
         var services = Set(advertisement[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? [])
         services.formUnion(advertisement[CBAdvertisementDataOverflowServiceUUIDsKey] as? [CBUUID] ?? [])
         var company: Int?
+        var side: RideSide?
         if let data = advertisement[CBAdvertisementDataManufacturerDataKey] as? Data, data.count >= 2 {
             company = Int(data[0]) | Int(data[1]) << 8
+            side = RideSide(manufacturerData: data)
         }
         guard request.matches(name: localName, services: services, company: company) else { return }
         let label = localName.isEmpty ? "Unnamed device" : localName
         let detail = RSSI.intValue == 127 ? "Bluetooth Low Energy" : "Signal \(RSSI.intValue) dBm"
-        picker.add(.init(peripheral: peripheral, name: label, detail: detail))
+        picker.add(.init(peripheral: peripheral, name: label, detail: detail, side: side))
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
