@@ -39,13 +39,18 @@ The Viro app is the quickest way to ride. It needs no Chrome, no Terminal and no
 2. Open the downloaded file and drag **Viro** onto **Applications**.
 3. Open **Viro** from your Applications folder.
    - **The first time, macOS says it could not verify the app.** Viro is not yet signed with an Apple developer certificate. Click **Done**. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the message about Viro. Confirm with your password or Touch ID. You only do this once.
+   - **Or use Terminal instead.** Once Viro is in Applications, this line tells macOS to skip its download check for Viro only. Use it only for a copy you downloaded from this project, and again after each update:
+
+     ```sh
+     xattr -dr com.apple.quarantine /Applications/Viro.app
+     ```
 4. Click **Connect trainer** and allow Bluetooth when your Mac asks. Then follow steps 5 to 7 of [Getting started on a Mac](#getting-started-on-a-mac).
 
 **iPhone and iPad:** not available to download yet. Apple only lets apps onto iPhone and iPad through TestFlight and the App Store, and Viro is not there yet. It is [planned](#roadmap-feedback-and-contributing). If you have a Mac with Xcode, you can already [put the app on your own device](ios/README.md#install-on-your-own-iphone-or-ipad) with a free Apple Account. Such an app runs for 7 days, then you install it again.
 
 **What the app does and does not do.** The app holds the whole of Viro: the courses, workouts, gears, ERG, ride history and FIT, TCX and ZWO files. Your rides are saved inside the app on your device, and the app sends nothing to the internet unless you connect [your own AI](#your-own-ai-as-a-coach) and ask it. A phone on the same Wi-Fi can be the [remote](#phone-remote). Two things need Viro’s own server and are missing from the app: [sessions from a coach](#if-you-have-a-coach) and **Send to Strava**. To put a ride on Strava from the app, download its FIT file and upload it at strava.com. For those two, [run Viro in your browser](#getting-started-on-a-mac) instead. The app can also show your own Viro server: press **Command-comma** on a Mac (or double-tap with two fingers on iPhone and iPad) and choose **Use my own server…**.
 
-The app is new. It has passed the automated tests, but nobody has ridden a real trainer with the downloaded app yet. Please [say how it went](#roadmap-feedback-and-contributing).
+The app is new. It has passed the automated tests and has had one real ride so far: a 45-minute workout in ERG on a Wahoo KICKR CORE. Please [say how it went](#roadmap-feedback-and-contributing) on your trainer.
 
 ## What you need
 

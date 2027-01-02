@@ -14,6 +14,8 @@
     zurich:    { img: 'zurich',    alt: 'Illustration of the Zürich Lakefront course', up: 36 },
     buchenegg: { img: 'buchenegg', alt: 'Illustration of the Buchenegg climb',          up: 290 },
     alpine:    { img: 'alpine',    alt: 'Illustration of the Furka Pass',               up: 890 },
+    leman:     { img: 'ride-leman',     alt: 'Riding between Lake Geneva and the terraced vineyards of Lavaux in Viro', up: 185 },
+    lanzarote: { img: 'ride-lanzarote', alt: 'Riding along the cliffs in the north of Lanzarote in Viro', up: '2,480' },
     aurora:    { img: 'aurora',    alt: 'Illustration of the fictional Aurora Valley under the northern lights', up: 98,
                  km: 10.0, name: 'Aurora Valley',
                  desc: 'A fictional loop under the northern lights. It has no real road behind it, so it is a gentle place to test your setup.' }
