@@ -26,6 +26,7 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 ### Riding and saving
 
 - **The ride no longer stands still while a landscape gets ready.** The first time a computer showed a landscape, its graphics card needed 2 to 13 seconds to prepare, and the ride clock, the buttons and the trainer waited for it. Now they carry on, and the landscape appears when it is ready.
+- **The real landscape no longer stays away when you use Viro’s own server.** A landscape asks for dozens of files at once and the server dropped some of them, so the course quietly showed the drawn scenery instead. The downloaded app on its own was not affected.
 - **The Mac app keeps the screen on while a ride is open.** It could go dark in the middle of a ride, because nobody touches the keyboard.
 - **The app remembers your trainer.** In the Viro app you choose your trainer, heart-rate strap and handlebars once. After a reload, or the next time you open the app, **Reconnect trainer** is enough, on the screen or on the phone, and the strap and handlebars come back when the ride starts. Chrome and Edge do not allow this and still ask after a reload.
 - **A nearly full disk no longer empties the home screen.** Viro’s server could not even read your plan and your rides then. Now it can, and if the ride log really cannot be opened, the home screen says so. A ride that could not be saved stays in the browser and is sent again later, as before.
