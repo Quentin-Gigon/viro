@@ -2,7 +2,7 @@
 
 All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
-## Unreleased
+## 2027-01-02: Viro 0.4.0
 
 ### Courses
 

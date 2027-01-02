@@ -22,6 +22,7 @@ jobs:
     runs-on: macos-latest
     permissions:
       contents: write
+      actions: write # Start the Website workflow after a release.
     env:
       HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' }}
       HAS_ASC_KEY: ${{ secrets.ASC_KEY_P8 != '' }}
@@ -93,7 +94,7 @@ jobs:
           if [[ -n "${VIRO_SIGN_IDENTITY:-}" && -n "${VIRO_ASC_KEY:-}" ]]; then
             open="Open the file, drag **Viro** to **Applications** and open it."
           else
-            open="Open the file and drag **Viro** to **Applications**. This build is not yet signed with an Apple developer certificate, so the first time you open it macOS says it could not check the app. Choose **Done**, open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. You only do this once."
+            open="Open the file and drag **Viro** to **Applications**. This build is not yet signed with an Apple developer certificate, so the first time you open it macOS says it could not check the app. Choose **Done**, open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. You only do this once. Or, once Viro is in Applications, run \`xattr -dr com.apple.quarantine /Applications/Viro.app\` in Terminal."
           fi
           {
             echo "## Download"
@@ -106,6 +107,13 @@ jobs:
           } > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" dist/Viro-*.dmg dist/Viro-*.sha256 \
             --title "Viro $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
+
+      # A release made with the workflow's own token starts no other workflow by itself.
+      - name: Put the new version on the website
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main
 
       - name: Send to TestFlight
         if: startsWith(github.ref, 'refs/tags/v') && env.HAS_ASC_KEY == 'true'
