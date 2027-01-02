@@ -8,6 +8,7 @@ final class DevicePicker: UITableViewController {
         let peripheral: CBPeripheral
         let name: String
         let detail: String
+        let side: RideSide?
     }
 
     var onScan: (() -> Void)?
@@ -40,10 +41,14 @@ final class DevicePicker: UITableViewController {
     }
 
     func add(_ choice: Choice) {
-        guard choices.count < 60, !choices.contains(where: {
-            $0.peripheral.identifier == choice.peripheral.identifier
-        }) else { return }
-        choices.append(choice)
+        if let known = choices.firstIndex(where: { $0.peripheral.identifier == choice.peripheral.identifier }) {
+            // The side can arrive in a later message than the name.
+            guard choices[known].side == nil, choice.side != nil else { return }
+            choices[known] = choice
+        } else {
+            guard choices.count < 60 else { return }
+            choices.append(choice)
+        }
         tableView.reloadData()
     }
 
@@ -80,8 +85,10 @@ final class DevicePicker: UITableViewController {
             cell.selectionStyle = .none
         } else if scanning {
             let choice = choices[indexPath.row]
-            content.text = choice.name
-            content.secondaryText = choice.detail
+            content.text = choice.side?.title(choice.name) ?? choice.name
+            content.textProperties.numberOfLines = 0
+            content.secondaryText = [choice.side?.advice, choice.detail].compactMap { $0 }.joined(separator: " · ")
+            content.secondaryTextProperties.numberOfLines = 0
             content.image = UIImage(systemName: "sensor.tag.radiowaves.forward")
             cell.accessoryType = indexPath == selected ? .checkmark : .none
         } else {

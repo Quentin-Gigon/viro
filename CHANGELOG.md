@@ -2,6 +2,12 @@
 
 All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
+## Unreleased
+
+### Riding and saving
+
+- **The pairing window tells left from right.** Zwift Ride bars show up as two devices with the same name. In the Viro app the window now says which is the left one, the one to choose.
+
 ## 2027-01-02: Viro 0.4.0
 
 ### Courses
