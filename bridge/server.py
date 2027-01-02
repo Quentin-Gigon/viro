@@ -417,11 +417,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_data(200, result)
 
 
+class Server(ThreadingHTTPServer):
+    # A landscape asks for dozens of files at once. With the default of 5 waiting connections some were dropped,
+    # and one missing file is enough to fall back to the drawn scenery.
+    request_queue_size = 128
+
+
 def make_server(port, domain="", owner="", linked=False, defaults=None, strava=None):
     if bool(domain) != bool(owner):
         raise ValueError("Both tailnet hostname with port and owner login are required.")
     store.initialize()
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = Server(("127.0.0.1", port), Handler)
     server.domain, server.owner, server.linked = domain.lower(), owner, linked
     server.defaults = {
         k: v for k, v in (defaults or {}).items() if k in ("ftp", "kg") and type(v) in (int, float)

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -570,6 +571,24 @@ class BridgeTests(unittest.TestCase):
             self.assertNotIn("acc", line)
             self.assertEqual(route("/api/strava/report", body={"message": "x" * 9000})[0], 413)
             self.assertEqual(route("/api/strava/report", body={"status": 1}, headers={"Origin": "http://evil.example"})[0], 403)
+
+
+class BurstTest(unittest.TestCase):
+    def test_many_files_at_once(self):
+        """A landscape asks for dozens of files at once. All have to wait their turn, even while the server is busy."""
+        with tempfile.TemporaryDirectory() as home, patch.multiple(
+            store, ROOT=Path(home), DB=Path(home) / "rides.sqlite"
+        ):
+            app = server.make_server(0)
+            waiting = []
+            try:
+                # Nobody answers yet, so every connection has to fit in the queue.
+                for _ in range(60):
+                    waiting.append(socket.create_connection(app.server_address, timeout=2))
+            finally:
+                for connection in waiting:
+                    connection.close()
+                app.server_close()
 
 
 if __name__ == "__main__":
