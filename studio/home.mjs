@@ -25,6 +25,7 @@ import { total, library, locked, timeText, RAMP } from './workouts.mjs';
 import { coachAdvice, summarize, rampResult } from './session.mjs';
 import { review, attachReview } from './review.mjs';
 import { strava, sentActivity, activityUrl, stravaAccount, UPLOAD_PAGE, APPS_PAGE } from './strava.mjs';
+import { aiCard, aiButton } from './ai.mjs';
 export const picture = (r) => (r.id === 'custom' ? 'alpine' : r.id);
 const about = (r) => esc(r.description) + (r.oneWay ? ' At the end you turn round and ride back.' : '');
 const actions = (id) => 'data-id="' + esc(id) + '"';
@@ -86,7 +87,7 @@ export function home(s) {
         timeText(complete.planned) +
         '. Add a note for your coach about why you stopped.'
       : p.note;
-  const status = coach ? 'Endurance Coach' : p.source === 'library' ? 'Workout library' : 'Your workout';
+  const status = coach ? 'Endurance Coach' : p.source === 'library' ? 'Workout library' : p.source === 'ai' ? 'Your AI coach' : 'Your workout';
   const paired = trainer.connected;
   const canPair = !!navigator.bluetooth?.requestDevice;
   const start = paired
@@ -134,6 +135,7 @@ export function home(s) {
      </div>
      ${btn('remote', 'Phone remote', 'phone', 'tabular')}
     </div>
+    ${aiCard(s)}
     <div class="section-head"><h2>Choose your route</h2><div class="row">${btn('gpx', 'Import GPX', 'upload', 'textbutton')}</div></div>
     <div class="routes ${s.courses.length > 4 ? 'many' : ''}">${s.courses
       .map(
@@ -216,13 +218,13 @@ export function modePanel(s) {
 }
 export function workoutList(s) {
   const list = workouts(s);
-  return `<div class="section-head major"><h1>Workouts</h1><div class="row">${btn('zwo', 'Import ZWO', 'upload') + btn('build', 'Create workout', 'plus', 'primary')}</div></div>
+  return `<div class="section-head major"><h1>Workouts</h1><div class="row">${aiButton(s) + btn('zwo', 'Import ZWO', 'upload') + btn('build', 'Create workout', 'plus', 'primary')}</div></div>
    <p class="explain">Library targets use ${s.settings.ftp} W FTP. Coach sessions use prescribed watts. ${button('settings', 'Edit settings', 'inline')}</p>
    ${coachAdvice(s.agenda) ? '<div class="notice coach-advice">' + icon('bolt') + '<span>' + esc(coachAdvice(s.agenda)) + '</span></div>' : ''}
    <div class="workout-grid">${list
      .map(
        (p) => `<article class="workout-card">
-      <div class="row split"><span class="origin">${p.source === 'coach' ? 'Endurance Coach' : p.source === 'library' ? 'Library' : p.source === 'import' ? 'Imported' : 'Custom'}</span>
+      <div class="row split"><span class="origin">${p.source === 'coach' ? 'Endurance Coach' : p.source === 'library' ? 'Library' : p.source === 'import' ? 'Imported' : p.source === 'ai' ? 'Your AI coach' : 'Custom'}</span>
       ${s.custom.some((c) => c.id === p.id) ? button('removeWorkout', icon('trash', 17), 'tool', actions(p.id) + ' aria-label="Delete workout"') : ''}</div>
       <h3>${esc(p.title)}</h3><div class="specs">${tiny('clock', total(p) ? sec(total(p)) : 'Open time')}${tiny('bolt', range(p))}</div>
       <p>${esc(p.note)}</p>${total(p) ? blocks(p) : profile(s.route)}
@@ -333,6 +335,7 @@ export function settings(s) {
           '</label>',
       )
       .join('')}
+    ${s.ai ? '<div class="row">' + aiButton(s) + '</div>' : ''}
     ${strava.ready ? '<div id="stravaAccount"></div>' : ''}
     <button class="primary" type="submit">${icon('check')}Save settings</button></form>`,
   );

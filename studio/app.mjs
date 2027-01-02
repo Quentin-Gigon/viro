@@ -25,6 +25,7 @@ import { actionForKey } from './actions.mjs';
 import { showControls, heard } from './manual.mjs';
 import { buildFit, buildTcx } from './export.mjs';
 import { stravaReady, sendToStrava, connectStrava, disconnectStrava } from './strava.mjs';
+import { loadAI, aiAction, aiSubmit } from './ai.mjs';
 import * as ui from './home.mjs';
 
 let active = null,
@@ -59,6 +60,7 @@ const s = {
   settings: { ...defaults, ...readLocal('settings', {}) },
   custom: readLocal('workouts', []),
   offline: false,
+  ai: null,
 };
 function updateDevice() {
   if (!s.agenda) return;
@@ -445,7 +447,7 @@ function about() {
     `<div class="brand">${mark()}</div><p>A private cycling studio for your trainer. Pair in Viro Rider on Mac, the native iOS app, or Chrome or Edge on Mac. Your phone can also serve as a remote.</p>
    <h3>On the bike</h3><p>${button('controls', 'See what every handlebar button, key and phone button does', 'inline')}. If the ride pauses because you stopped pedalling, pedal again to carry on. Stop if anything hurts.</p>
    <h3>Data & accuracy</h3><p>Power comes from the trainer. Heart rate and cadence need sensor data. Speed, distance and ascent are virtual. Average power includes coasting. Target time counts readings within 10% or 10 W, whichever is larger.</p>
-   <p>Your coach only suggests. Coach power and heart-rate limits are alerts, never locks: you always have the last say. Gear changes use Zwift virtual gears on trainers that support them, otherwise simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this browser. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
+   <p>Your coach only suggests. Coach power and heart-rate limits are alerts, never locks: you always have the last say. Gear changes use Zwift virtual gears on trainers that support them, otherwise simulated resistance. Only trainer sessions are saved to your private server. GPX coordinates stay in this browser. If you connect your own AI, it gets your question and a summary of your recent rides when you ask it. Uploads to Garmin and Strava are manual. Preview never adds to training load.</p>
    <h3>Credits</h3><p>Built on Jamie Marsland’s Golden Hour Ride. Three.js, Barlow by Jeremy Tribby, surfaces, sky and plants from Poly Haven, the rider from MakeHuman. <a href="./credits.txt" target="_blank" rel="noopener">Licences and credits</a>.</p>
    <p>Roads © OpenStreetMap contributors via BRouter. Elevation and landscape ©swisstopo, and on Lanzarote: ${SPAIN}, landscape: Fuente: Gobierno de Canarias. <a href="./routes/SOURCES.md" target="_blank" rel="noopener">Course sources</a>.</p>`,
   );
@@ -504,6 +506,8 @@ async function act(a, id, el) {
     await active.action(a);
     return;
   }
+  // No await for any other button: some must do their work within the click.
+  if (/^ai([A-Z]|$)/.test(a)) return aiAction(a, id, s, { paint, save: saveCustom });
   switch (a) {
     case 'close':
       close();
@@ -774,6 +778,7 @@ document.addEventListener('submit', async (e) => {
     }
     if (form.id === 'builder') saveBuilder(form);
     if (form.id === 'feedbackForm') await feedback(form);
+    if (form.id === 'aiKey' || form.id === 'aiAsk') await aiSubmit(form, s, { paint });
   } catch (error) {
     toast(error.message, 6500);
   } finally {
@@ -848,6 +853,7 @@ async function init() {
     import('./showcase.mjs').then((m) => m.run({ s, start, getActive: () => active, course: showcase }));
     return;
   }
+  loadAI(s).then(() => s.ai && paint());
   setInterval(() => phone.pulse(), 1000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

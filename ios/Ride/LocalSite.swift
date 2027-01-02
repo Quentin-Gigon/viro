@@ -3,8 +3,8 @@ import WebKit
 
 /// Serves the copy of Viro inside the app at viro://app/, so the app rides with no server.
 /// It answers the same `/api/` paths as `bridge/server.py`. Rides stay in the app's own folder.
-/// `PhoneRemote` lets a phone on the same Wi-Fi follow the ride. A coach and Send to Strava need a Viro
-/// server and report as not set up here.
+/// `PhoneRemote` lets a phone on the same Wi-Fi follow the ride. A coach's sessions and Send to Strava need a
+/// Viro server and report as not set up here. `OwnAI` asks the rider's own AI, once they have connected one.
 final class LocalSite: NSObject, WKURLSchemeHandler {
     private static let types = [
         "html": "text/html", "mjs": "text/javascript", "js": "text/javascript", "css": "text/css",
@@ -20,22 +20,28 @@ final class LocalSite: NSObject, WKURLSchemeHandler {
     private let root: URL
     private let store: RideStore?
     private let remote: PhoneRemote
+    private let ai: OwnAI
+    /// Questions to the rider's AI that are still open. Everything else is answered before start returns.
+    private var open: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     /// `root` is the folder holding index.html. A store that cannot open leaves preview rides working.
-    init(root: URL, store: RideStore?, remote: PhoneRemote) {
+    init(root: URL, store: RideStore?, remote: PhoneRemote, ai: OwnAI) {
         self.root = root.resolvingSymlinksInPath()
         self.store = store
         self.remote = remote
+        self.ai = ai
         super.init()
         remote.page = { [weak self] path in self?.file(path) }
     }
 
-    static func bundled() -> LocalSite? {
+    /// `browser` opens the page where the rider signs in to ChatGPT, or is nil where that cannot work.
+    @MainActor static func bundled(browser: ((URL) -> Void)?) -> LocalSite? {
         guard let root = Bundle.main.resourceURL?.appendingPathComponent("studio", isDirectory: true),
               FileManager.default.fileExists(atPath: root.appendingPathComponent("index.html").path) else {
             return nil
         }
-        return LocalSite(root: root, store: try? RideStore.standard(), remote: .shared)
+        return LocalSite(root: root, store: try? RideStore.standard(), remote: .shared,
+                         ai: .standard(browser: browser))
     }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
@@ -43,7 +49,22 @@ final class LocalSite: NSObject, WKURLSchemeHandler {
         guard let url = request.url, TrustedSite.builtIn.accepts(url) else {
             return task.didFailWithError(URLError(.badURL))
         }
-        let (status, mime, body) = respond(method: request.httpMethod ?? "GET", path: url.path, body: request.httpBody)
+        let method = request.httpMethod ?? "GET"
+        if url.path == "/api/ai" || url.path.hasPrefix("/api/ai/") {
+            let id = ObjectIdentifier(task)
+            open[id] = Task { @MainActor [weak self, ai] in
+                let (status, value) = await ai.answer(method, url.path, request.httpBody)
+                // A task that the page has given up must not be answered any more.
+                guard let self, self.open.removeValue(forKey: id) != nil else { return }
+                self.finish(task, url, method, self.json(status, value))
+            }
+            return
+        }
+        finish(task, url, method, respond(method: method, path: url.path, body: request.httpBody))
+    }
+
+    private func finish(_ task: WKURLSchemeTask, _ url: URL, _ method: String, _ answer: (Int, String, Data)) {
+        let (status, mime, body) = answer
         let api = url.path.hasPrefix("/api/")
         let text = mime.hasPrefix("text/") || mime == "application/json"
         let headers = [
@@ -59,12 +80,13 @@ final class LocalSite: NSObject, WKURLSchemeHandler {
             return task.didFailWithError(URLError(.cannotParseResponse))
         }
         task.didReceive(response)
-        if request.httpMethod != "HEAD" { task.didReceive(body) }
+        if method != "HEAD" { task.didReceive(body) }
         task.didFinish()
     }
 
-    // Every answer is complete before start returns, so there is nothing to cancel.
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
+        open.removeValue(forKey: ObjectIdentifier(task))
+    }
 
     private func json(_ status: Int, _ value: Any) -> (Int, String, Data) {
         let data = (try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed)) ?? Data("null".utf8)

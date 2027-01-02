@@ -4,6 +4,10 @@ All notable changes to Viro are listed here. Dates are in YYYY-MM-DD format.
 
 ## Unreleased
 
+### Your own AI as a coach
+
+- **Connect the AI you already use.** **Add your AI coach** on the home screen connects your own ChatGPT or Claude. Say what you want to ride and how long you have, and it writes a workout in your own watts from your FTP and your recent rides. For ChatGPT you can sign in and use your plan, or use an API key. Claude needs an API key, because Anthropic does not let other apps use its subscriptions. Nothing is sent before you ask, and the key stays on your computer. [How it works and what is sent](docs/ai-coach.md).
+
 ### Courses
 
 - **Five new Swiss courses, on real roads.** Two by the water: **Lake Geneva** from the Château de Chillon to Lausanne (28.9 km), and **Lake Biel** all the way round (40.9 km). Three climbs: the **Chasseral** (18.5 km, 1,119 m up), the **Grosse Scheidegg** (17.8 km, 1,374 m up) and the Gotthard Pass on the cobbles of the old **Tremola** road (12.4 km, 936 m up).

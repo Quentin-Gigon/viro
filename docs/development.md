@@ -9,8 +9,9 @@ Viro is a plain web app with a small Python server. There is no build step and n
 | `bridge/server.py` | Python standard-library HTTP server. Listens on `127.0.0.1:8791`, serves `studio/` and a small JSON API (`/api/agenda`, `/api/ride`, `/api/live`, `/api/screen`, `/api/press`, `/api/feedback`, `/api/strava/*`, `/api/health`). Optional owner-only access through Tailscale Serve. |
 | `bridge/store.py` | SQLite storage for dated plans and completed rides, in `SIHL_HOME` (default `~/Library/Application Support/SihlRide`). |
 | `bridge/coach.py`, `bridge/coach_report.py` | Command line for a coach to publish dated sessions, and a read-only adapter to merge rides into other records. See [coach.md](coach.md). |
+| `bridge/ai.py` | The rider’s own ChatGPT or Claude: keeps the key or sign-in and asks the questions. See [ai-coach.md](ai-coach.md). |
 | `bridge/private_config.py` | Writes the private config (`private.json`) for Tailscale access, keeping any `strava` section. |
-| `studio/` | The app: ES modules, CSS, fonts, course data and vendored Three.js. `app.mjs` is the entry point. `bluetooth.mjs` handles FTMS and Cycling Power, `zwift.mjs` the experimental Zwift virtual shifting, `controls.mjs` the handlebars, `actions.mjs` what every button, key and phone control does, `session.mjs` the ride clock and its pauses, `ride.mjs` the ride screen, `remote.mjs` the phone remote, `lobby.mjs` the home screen as the phone sees it, `export.mjs` FIT and TCX, `strava.mjs` uploads, `camera.mjs` the views, `figure.mjs` the rider (`rider.mjs` until it has loaded), `ghost.mjs` the best ride as a ghost. `landscapes.mjs` picks the landscape of a course: from survey data in [`survey/`](../studio/survey/README.md) and `field/`, or drawn by `scenery.mjs`. `programs.mjs` keeps the ride going while the graphics card gets ready for them. |
+| `studio/` | The app: ES modules, CSS, fonts, course data and vendored Three.js. `app.mjs` is the entry point. `bluetooth.mjs` handles FTMS and Cycling Power, `zwift.mjs` the experimental Zwift virtual shifting, `controls.mjs` the handlebars, `actions.mjs` what every button, key and phone control does, `session.mjs` the ride clock and its pauses, `ride.mjs` the ride screen, `remote.mjs` the phone remote, `lobby.mjs` the home screen as the phone sees it, `export.mjs` FIT and TCX, `strava.mjs` uploads, `ai.mjs` the rider’s own AI as a coach, `camera.mjs` the views, `figure.mjs` the rider (`rider.mjs` until it has loaded), `ghost.mjs` the best ride as a ghost. `landscapes.mjs` picks the landscape of a course: from survey data in [`survey/`](../studio/survey/README.md) and `field/`, or drawn by `scenery.mjs`. `programs.mjs` keeps the ride going while the graphics card gets ready for them. |
 | `studio/sw.js` | Service worker for offline preview. Its asset list is stamped by `tools/stamp_cache.py`. |
 | `Start Viro.command` | Mac double-click launcher. |
 | `macos/` | `build.sh` builds the bicycle menu-bar host (`~/Applications/Viro.app`), which starts and stops the server. `build_rider.sh` builds Viro Rider, a local Mac build of the app. `release.sh` builds the Mac app people download. See [release.md](release.md). |
@@ -76,6 +77,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install playwright
 .venv/bin/python -m playwright install chromium
 .venv/bin/python tests/browser_smoke.py
+.venv/bin/python tests/ai_smoke.py
 .venv/bin/python tests/scenery_smoke.py
 ```
 
@@ -86,6 +88,7 @@ python3 -m venv .venv
 - [Coach delivery and private hosting](coach.md): dated sessions, the menu-bar host, Tailscale access.
 - [Phone remote](phone-remote.md)
 - [Send to Strava](strava.md)
+- [Your own AI as a coach](ai-coach.md)
 
 ## Background
 
