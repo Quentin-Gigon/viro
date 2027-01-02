@@ -624,11 +624,11 @@ async function act(a, id, el) {
       );
       break;
     case 'dropCourse':
+      await dropCourse(id); // first, or a reload right after brings it back
       s.courses = s.courses.filter((c) => c.key !== id);
       if (s.route.key === id) s.route = courseFor(s.plan);
       close();
       paint();
-      await dropCourse(id);
       break;
     case 'removeRow':
       el.closest('.editor-row').remove();
